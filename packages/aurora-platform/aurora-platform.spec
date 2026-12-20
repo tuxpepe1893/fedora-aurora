@@ -3,7 +3,7 @@
 
 Name: aurora-platform
 Version: 44
-Release: 83%{?dist}
+Release: 84%{?dist}
 Summary: Aurora Apple Silicon hardware stack
 License: MIT
 URL: https://github.com/aurora-silicon/fedora-aurora
@@ -122,6 +122,10 @@ Requires: aurora-wifi-firmware
 # use VA-API decode in hardware (images install it; this brings it to Macs
 # that update with dnf).
 Requires: avd-fw libva-v4l2-request-avd
+# Dragon Player looks for FFmpeg's decoder named "h264". The VA driver and
+# libopenh264 alone cannot provide it. Cover upgrades with weak dependencies
+# disabled and allow an existing full FFmpeg installation.
+Requires: ((libavcodec-freeworld or ffmpeg-libs) if dragon)
 # Rusticl OpenCL for the Apple GPU (images install it; this brings it to
 # Macs that update with dnf, which otherwise keep running without an ICD).
 Requires: mesa-aurora-libOpenCL
@@ -481,6 +485,9 @@ fi
 %{_unitdir}/user@.service.d/60-aurora-gdm-monitors-sync.conf
 
 %changelog
+* Sat Dec 19 2026 DjDeveloperr <43033058+DjDeveloperr@users.noreply.github.com> - 44-84
+- Require a native H.264 decoder on Dragon Player installations (#486).
+
 * Tue Dec 15 2026 DjDeveloperr <hey@djdev.me> - 44-83
 - Match drm/aurora (drm_aurora) and per-generation drm/asahi platform drivers
   (aurora-g15, aurora-g16, aurora-g18) in 62-aurora-gpu-render-only.rules.

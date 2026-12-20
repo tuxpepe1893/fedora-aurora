@@ -104,6 +104,32 @@ grep -q '/45/' "$proof/aurora-repo.txt"
 dnf5 check | tee "$proof/dnf-check.txt"
 dnf5 upgrade --assumeno --refresh 2>&1 | tee "$proof/after-upgrade.txt"
 grep -q 'Nothing to do' "$proof/after-upgrade.txt"
+# Match Dragon Player's decoder lookup on KDE upgrades. Use the SONAME the
+# installed player requires, so a second FFmpeg ABI cannot hide a missing codec.
+if rpm -q dragon >/dev/null; then
+  python3 - <<'PYCODE' | tee "$proof/dragon-codec.txt"
+import ctypes
+from pathlib import Path
+import re
+import subprocess
+
+requires = subprocess.check_output(['rpm', '-q', '--requires', 'dragon'], text=True)
+soname = re.search(r'^libavcodec\.so\.\d+', requires, re.MULTILINE)
+if not soname:
+    raise SystemExit('Cannot identify the libavcodec ABI used by Dragon Player')
+codec = ctypes.CDLL(soname.group())
+lookup = codec.avcodec_find_decoder_by_name
+lookup.argtypes = [ctypes.c_char_p]
+lookup.restype = ctypes.c_void_p
+for line in Path('/proc/self/maps').read_text().splitlines():
+    if '/' + soname.group() in line:
+        print('Dragon Player libavcodec:', line.split()[-1])
+        break
+if not lookup(b'h264'):
+    raise SystemExit('Dragon Player cannot find the native h264 decoder')
+print('Dragon Player h264 decoder available')
+PYCODE
+fi
 # The Fedora 45 kernel is installed, with its device trees, and the boot
 # chain was rebuilt from it.
 krel=$(rpm -q --qf '%{VERSION}-%{RELEASE}.%{ARCH}\n' kernel-aurora-core | sort -V | tail -1)
