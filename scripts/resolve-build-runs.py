@@ -17,8 +17,10 @@ import argparse
 import datetime
 import importlib.util
 import json
+import os
 from pathlib import Path
 import re
+import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -40,6 +42,18 @@ def packages(root):
                   if path.stem == path.parent.name)
 
 
+def unchanged_recipes(root, commit):
+    """Compare all recipe tree IDs in two Git calls, including nested files and modes."""
+    def entries(ref):
+        listing = subprocess.check_output(
+            ['git', '-C', str(root), 'ls-tree', '-d', '-z', ref, '--', 'packages/'])
+        return set(listing.split(b'\0'))
+
+    # Intersect complete records so both the directory name and object ID must match.
+    return {os.fsdecode(row.split(b'\t', 1)[1]).removeprefix('packages/')
+            for row in entries(commit) & entries('HEAD') if row}
+
+
 def eligible_packages(root, run, repository):
     commit = run.get('head_sha', '')
     if (run.get('conclusion') != 'success' or run.get('head_repository', {}).get('full_name') != repository
@@ -55,9 +69,9 @@ def eligible_packages(root, run, repository):
     except Exception:
         return set()
     current = json.loads((root / 'sources.json').read_text())
+    unchanged = unchanged_recipes(root, commit)
     return {name for name in packages(root)
-            if lib.tree_id(root, commit, f'packages/{name}') == lib.tree_id(root, 'HEAD', f'packages/{name}')
-            and previous.get(name) == current.get(name)}
+            if name in unchanged and previous.get(name) == current.get(name)}
 
 
 def successful_runs(repository, now=None, api=lib.gh_api):

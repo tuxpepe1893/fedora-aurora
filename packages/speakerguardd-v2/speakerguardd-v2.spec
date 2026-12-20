@@ -1,6 +1,6 @@
-%global commit c6a228dbda0bf34fb8344f11307c01bd80c0f31c
+%global commit 92a20075735ce4d74a54af2d5d3cdc54eb91d4ad
 %global shortcommit %{lua:print(string.sub(rpm.expand("%{commit}"), 1, 12))}
-%global snapdate 20261218
+%global snapdate 20261219
 %global selinuxtype targeted
 %global modulename speakerguardd
 # The crates this package ships; the rig and benchmark crates stay out.
@@ -8,7 +8,7 @@
 
 Name: speakerguardd-v2
 Version: 1.0.0~alpha.2
-Release: 0.84.%{snapdate}git%{shortcommit}%{?dist}
+Release: 0.85.%{snapdate}git%{shortcommit}%{?dist}
 Summary: In-graph speaker protection for Apple Silicon Macs (speakerguardd 1.0)
 # aurora-speaker-tuning is based on aurora-audio-dsp by saku, also MIT.
 License: MIT
@@ -256,6 +256,9 @@ fi
 %ghost %verify(not md5 size mode mtime) %{_sharedstatedir}/selinux/%{selinuxtype}/active/modules/200/%{modulename}
 
 %changelog
+* Sat Dec 19 2026 DjDeveloperr <43033058+DjDeveloperr@users.noreply.github.com> - 1.0.0~alpha.2-0.85.20261219git92a20075735c
+- Retry incomplete audio handovers, withhold grants on sink errors and require fresh xrun counters.
+
 * Fri Dec 18 2026 Ryan Murray <ryan@aurorasilicon.org> - 1.0.0~alpha.2-0.84.20261218gitc6a228dbda0b
 - Track aurora-silicon/speakerguardd main at c6a228dbda0b: make sgv2.hold.<m> the
   priority-0 timer driver in sgv2.pregrant.<m> so the pre-grant/withdrawal

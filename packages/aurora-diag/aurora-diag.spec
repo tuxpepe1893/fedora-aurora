@@ -1,7 +1,7 @@
-%global commit 865530f74b409f0a2c9bdc60ba37f883fc8a1401
+%global commit 7dee4265eca18850583681e0d9275438c3ad00ef
 Name: aurora-diag
 Version: 0.6.0
-Release: 4%{?dist}
+Release: 5%{?dist}
 Summary: Bring-up diagnostics for Apple silicon Macs (development only)
 License: MIT
 URL: https://github.com/aurora-silicon/aurora-diag
@@ -53,6 +53,9 @@ make install DESTDIR=%{buildroot} PREFIX=%{_prefix}
 %{_datadir}/applications/org.aurorasilicon.Diag.desktop
 
 %changelog
+* Sat Dec 19 2026 DjDeveloperr <43033058+DjDeveloperr@users.noreply.github.com> - 0.6.0-5
+- Check drm_aurora telemetry and GPU readiness. Report passive speaker coverage as partial.
+
 * Tue Dec 15 2026 Ryan Murray <ryan@aurorasilicon.org> - 0.6.0-4
 - Refresh aurora-diag pin to aurora-silicon/aurora-diag 865530f74b (audio/clocks/display/GPU/KMS hardening and djcheck JSON fallback).
 

@@ -47,6 +47,19 @@ class ResolveTests(unittest.TestCase):
         return lambda run_id: {f'rpm-{name}': {'id': run_id * 10 + i, 'digest': 'sha256:x', 'size_in_bytes': 1}
                                for i, name in enumerate(mapping.get(run_id, []))}
 
+    def test_recipe_tree_comparison_requires_the_same_path_and_nested_modes(self):
+        helper = self.root / 'packages/mesa-aurora/f45/build'
+        helper.parent.mkdir()
+        helper.write_text('build\n')
+        before = self.commit()
+        helper.chmod(0o755)
+        recipe = self.root / 'packages/new/new.spec'
+        recipe.parent.mkdir()
+        recipe.write_text('Release: 1\n')
+        self.commit()
+        self.assertEqual(module.eligible_packages(self.root, self.run_record(1, before), REPOSITORY),
+                         {'aura', 'kernel-aurora'})
+
     def test_newest_build_per_package_and_publish_only_unpublished_runs(self):
         self.git('tag', 'testing-1', self.first)
         (self.root / 'packages/aura/aura.spec').write_text('Release: 2\n')

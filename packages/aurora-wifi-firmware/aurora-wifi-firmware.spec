@@ -1,10 +1,10 @@
-%global commit de421065cb69ba666317bbc92561da4b453a636e
+%global commit 0f75fbea9d035a34605fb130460a51488ebbfe4a
 %global shortcommit %{lua:print(string.sub(rpm.expand("%{commit}"), 1, 12))}
-%global snapdate 20261218
+%global snapdate 20261219
 
 Name: aurora-wifi-firmware
 Version: 0.3
-Release: 10.%{snapdate}git%{shortcommit}%{?dist}
+Release: 11.%{snapdate}git%{shortcommit}%{?dist}
 Summary: Keep the Wi-Fi and Bluetooth firmware on the stub firmware's restore image
 License: MIT
 URL: https://github.com/aurora-silicon/aurora-installer/tree/main/tools/wifi-firmware
@@ -59,6 +59,9 @@ install -Dm644 %{SOURCE1} %{buildroot}%{_presetdir}/80-aurora-wifi-firmware.pres
 %{_presetdir}/80-aurora-wifi-firmware.preset
 
 %changelog
+* Sat Dec 19 2026 DjDeveloperr <43033058+DjDeveloperr@users.noreply.github.com> - 0.3-11.20261219git0f75fbea9d03
+- Wait for the network only for restore image reads and pending association checks.
+
 * Fri Dec 18 2026 Ryan Murray <ryan@aurorasilicon.org> - 0.3-10.20261218gitde421065cb69
 - Ignore AppleDouble and Finder metadata when converting firmware.
 

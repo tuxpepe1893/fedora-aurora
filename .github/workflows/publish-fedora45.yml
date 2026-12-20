@@ -26,12 +26,19 @@ jobs:
           ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
         run: |
           set -euo pipefail
-          # Even a skipped publisher completes. Following it after a failed
-          # targeted rebuild would keep requesting the same broken recipe.
-          plan=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/attempts/$ATTEMPT/jobs?per_page=100" \
-            --jq '.jobs[] | select(.name == "plan") | .conclusion')
+          # Even a skipped or no-op publisher completes. Following a skipped plan
+          # after a failed rebuild would keep requesting the same broken recipe,
+          # and following a no-op plan (collect and request-builds both skipped)
+          # would dispatch an unnecessary Fedora 45 run on every hourly schedule.
+          summary=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/attempts/$ATTEMPT/jobs?per_page=100" \
+            --jq '[(first(.jobs[] | select(.name == "plan") | .conclusion) // ""), ([.jobs[] | select((.name == "collect" or .name == "request-builds") and (.conclusion // "") != "" and .conclusion != "skipped")] | length)] | @tsv')
+          IFS=$'\t' read -r plan worked <<< "$summary"
           if [[ $plan != success ]]; then
             echo "Skipping Fedora 45 because the Fedora 44 plan did not succeed."
+            exit 0
+          fi
+          if [[ ${worked:-0} == 0 ]]; then
+            echo "Skipping Fedora 45 because the Fedora 44 run had no changes to publish or rebuild."
             exit 0
           fi
           gh workflow run publish.yml --repo "$GITHUB_REPOSITORY" --ref main -f fedora-release=45

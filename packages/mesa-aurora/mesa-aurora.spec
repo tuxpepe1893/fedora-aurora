@@ -1,9 +1,9 @@
-%global commit bf3dbbe67b2d6cdf0fe826aace5b565f412405c0
+%global commit 8cbfbe740bd51b0c701d642e65992db5ff98e9f0
 %global mesa_libclc_version 22.1.8.3
 %global debug_package %{nil}
 Name: mesa-aurora
 Version: 27.0.0
-Release: 9%{?dist}.aurora
+Release: 10%{?dist}.aurora
 Summary: Aurora OpenGL, Vulkan and VA-API drivers for Apple Silicon and PCIe eGPUs
 License: MIT
 URL: https://github.com/aurora-silicon/mesa
@@ -258,6 +258,11 @@ strings "$vulkan_driver" | grep -F "Mesa " | grep -F "(git-$(echo %{commit} | cu
 %{_libdir}/libRusticlOpenCL.so
 
 %changelog
+* Sun Dec 20 2026 Aurora Silicon <hey@djdev.me> - 27.0.0-10
+- Track aurora-wip at 8cbfbe740bd5: Mesa 27.0.0 aurora-agx support for
+  drm/aurora, mesa#3083 (keep display fd when no other GPU preferred), and
+  GPU memory/performance fixes (mesa#3052-mesa#3084).
+
 * Fri Dec 18 2026 Aurora Silicon <hey@djdev.me> - 27.0.0-9
 - Track rtb-1 at bf3dbbe67b2d: mesa#2947 (AGX3C 8-slot ALU encoder ov[] buffers)
   and mesa#2958 (G17G general varyings with unused VS exports; M5 text fix).

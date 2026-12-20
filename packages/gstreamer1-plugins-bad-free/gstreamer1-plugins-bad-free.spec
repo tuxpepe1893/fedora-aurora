@@ -29,8 +29,8 @@
 #global shortcommit %(c=%{gitcommit}; echo ${c:0:5})
 
 Name:           gstreamer1-plugins-bad-free
-Version:        1.28.9
-Release:        1%{?dist}.aurora3
+Version:        1.28.10
+Release:        1%{?dist}.aurora1
 Summary:        GStreamer streaming media framework "bad" plugins
 
 # main code is LGPL-2.1-or-later AND LGPL-2.0-or-later
@@ -940,6 +940,10 @@ EOF
 
 
 %changelog
+* Sat Dec 19 2026 DjDeveloperr <hey@djdev.me> - 1.28.10-1.aurora1
+- Rebase onto Fedora's gstreamer1-plugins-bad-free-1.28.10-1, retaining
+  Aurora VP9, H.264 DPB, and P210 V4L2 codecs patches.
+
 * Sat Dec 05 2026 Ryan Murray <ryan@aurorasilicon.org> - 1.28.9-1.aurora3
 - v4l2codecs: capture P210 (10-bit 4:2:2) from V4L2 stateless decoders,
   built against and requiring the Aurora gstreamer1-plugins-base that

@@ -3,11 +3,11 @@
 ExcludeArch: %{ix86}
 
 Name:    kinfocenter
-Version: 6.8.2
+Version: 6.8.4
 %if 0%{?fedora} >= 45
 Release: 2%{?dist}.aurora1
 %else
-Release: 1%{?dist}.aurora
+Release: 1%{?dist}.aurora1
 %endif
 Summary: KDE Info Center
 
@@ -81,6 +81,8 @@ Requires: aha
 Requires: clinfo
 Requires: pulseaudio-utils
 Requires: libdisplay-info-tools
+# Required for Battery info
+Requires: qt6-qtgraphs
 # 'sensors' section. Recommends as this pulls in Perl which is excluded on Kinoite
 Recommends: lm_sensors
 
@@ -128,6 +130,11 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/kcm_about-distro.desk
 %{_libexecdir}/kinfocenter-vulkan-helper
 
 %changelog
+* Sat Dec 19 2026 DjDeveloperr <hey@djdev.me> - 6.8.4-2.aurora1
+- Rebase onto Fedora 6.8.4 (6.8.4-1 on Fedora 44, 6.8.4-2 on Fedora 45, #876):
+  add upstream qt6-qtgraphs dependency for Battery info and keep Aurora's
+  unknown installed memory patch.
+
 * Sun Dec 13 2026 Ryan Murray <ryan@aurorasilicon.org> - 6.8.2-2.aurora1
 - Rebuild for the Qt 6.12 private ABI on Fedora 45 (#774)
 

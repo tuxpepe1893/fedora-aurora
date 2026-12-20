@@ -1,0 +1,5 @@
+{
+  "repository": "https://src.fedoraproject.org/rpms/plasma-login-manager.git",
+  "branch": "f45",
+  "commit": "58e24bb8cb716e881ecfbef5ab5fa6d9f2b44cba"
+}

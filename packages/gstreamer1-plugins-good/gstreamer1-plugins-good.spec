@@ -34,11 +34,11 @@
 #global shortcommit %(c=%{gitcommit}; echo ${c:0:5})
 
 Name:           gstreamer1-plugins-good
-Version:        1.28.9
+Version:        1.28.10
 %if 0%{?fedora} >= 45
-Release:        2%{?dist}.aurora3
+Release:        2%{?dist}.aurora1
 %else
-Release:        1%{?dist}.aurora5
+Release:        1%{?dist}.aurora1
 %endif
 Summary:        GStreamer plugins with good code and licensing
 
@@ -402,6 +402,11 @@ find $RPM_BUILD_ROOT -name '*.la' -exec rm -fv {} ';'
 
 
 %changelog
+* Sat Dec 19 2026 DjDeveloperr <hey@djdev.me> - 1.28.10-1.aurora1
+- Rebase onto Fedora's gstreamer1-plugins-good-1.28.10-1 (F44) / 1.28.10-2
+  (F45), retaining all Aurora V4L2/ProRes/Matroska/P216/P416 patches and
+  the Fedora 45 Qt 6.12 private API floor.
+
 * Sun Dec 13 2026 Ryan Murray <ryan@aurorasilicon.org> - 1.28.9-2.aurora1
 - Rebuild for the Qt 6.12 private ABI on Fedora 45 (#774)
 

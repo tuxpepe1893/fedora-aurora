@@ -8,8 +8,8 @@
 #global shortcommit %(c=%{gitcommit}; echo ${c:0:5})
 
 Name:           gstreamer1-plugins-base
-Version:        1.28.9
-Release:        1%{?dist}.aurora2
+Version:        1.28.10
+Release:        1%{?dist}.aurora1
 Summary:        GStreamer streaming media framework base plugins
 
 License:        LGPL-2.1-or-later
@@ -517,6 +517,10 @@ chrpath --delete $RPM_BUILD_ROOT%{_bindir}/gst-play-1.0
 %endif
 
 %changelog
+* Sat Dec 19 2026 DjDeveloperr <hey@djdev.me> - 1.28.10-1.aurora1
+- Rebase onto Fedora's gstreamer1-plugins-base-1.28.10-1, retaining Aurora
+  P210 and P216/P416 patches.
+
 * Sat Dec 05 2026 Ryan Murray <ryan@aurorasilicon.org> - 1.28.9-1.aurora1
 - Add the P210 (10-bit 4:2:2) video format to libgstvideo, with its DRM
   mapping, and provide aurora-gstvideo-p210 for the V4L2 request plugin.

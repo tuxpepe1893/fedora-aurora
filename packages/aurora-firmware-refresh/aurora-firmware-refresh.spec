@@ -1,8 +1,8 @@
-%global commit de421065cb69ba666317bbc92561da4b453a636e
+%global commit 0f75fbea9d035a34605fb130460a51488ebbfe4a
 %global refreshdir %{_prefix}/lib/aurora-firmware-refresh
 
 Name: aurora-firmware-refresh
-Version: 20261218
+Version: 20261219
 Release: 1%{?dist}
 Summary: Refresh the firmware supplied by the Aurora installer
 License: MIT
@@ -54,6 +54,9 @@ PYTHONPATH=%{buildroot}%{refreshdir} %{python3} -B %{SOURCE2}
 %{refreshdir}/
 
 %changelog
+* Sat Dec 19 2026 DjDeveloperr <43033058+DjDeveloperr@users.noreply.github.com> - 20261219-1
+- Use the same installer firmware helpers as aurora-wifi-firmware.
+
 * Fri Dec 18 2026 Ryan Murray <ryan@aurorasilicon.org> - 20261218-1
 - Ignore AppleDouble and Finder metadata when converting firmware.
 

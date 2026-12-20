@@ -101,12 +101,20 @@ def metadata(path):
     return tuple(row)
 
 
-def expected_sources(fedora=44):
-    specs = [fedoralib.recipe_files(ROOT, name, fedora)[name + ".spec"] for name in fedoralib.package_names(ROOT)]
+def expected_source_recipes(fedora=44):
     options = [] if fedora == 44 else ["--define", "fedora 45", "--define", "dist .fc45"]
-    return {subprocess.check_output([
-        'rpmspec', '--srpm', '-q', '--qf', '%{NAME}-%{VERSION}-%{RELEASE}.%|NOSOURCE?{no}:{}|src.rpm', *options, str(spec),
-    ], text=True).strip() for spec in specs}
+    recipes = {}
+    for name in fedoralib.package_names(ROOT):
+        spec = fedoralib.recipe_files(ROOT, name, fedora)[name + ".spec"]
+        source = subprocess.check_output([
+            'rpmspec', '--srpm', '-q', '--qf', '%{NAME}-%{VERSION}-%{RELEASE}.%|NOSOURCE?{no}:{}|src.rpm', *options, str(spec),
+        ], text=True).strip()
+        recipes[source] = name
+    return recipes
+
+
+def expected_sources(fedora=44):
+    return set(expected_source_recipes(fedora))
 
 
 def verify_signature(path, database):
@@ -360,12 +368,17 @@ def main():
         if manifest.get("fedora", 44) != args.fedora_release:
             parser.error("Base snapshot belongs to another Fedora release")
         verify_base(args.base, ROOT / 'keys/RPM-GPG-KEY-aurora', (ROOT / 'keys/fingerprint.txt').read_text().strip())
+    expected_by_source = expected_source_recipes(args.fedora_release)
     try:
-        names = assemble(args.base, args.candidates, args.output, expected_sources(args.fedora_release),
+        names = assemble(args.base, args.candidates, args.output, set(expected_by_source),
                          srpms_output=args.srpms_output)
     except IncompleteSnapshot as error:
         if args.missing_output:
-            args.missing_output.write_text(' '.join(sorted(n.rsplit('-', 2)[0] for n in error.missing)) + '\n')
+            missing_recipes = sorted({
+                expected_by_source.get(source, source.rsplit('-', 2)[0])
+                for source in error.missing
+            })
+            args.missing_output.write_text(' '.join(missing_recipes) + '\n')
         raise
     except MissingRequiredPackage as error:
         if args.missing_output:

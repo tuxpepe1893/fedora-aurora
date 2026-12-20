@@ -58,14 +58,16 @@ fi
                       "github.event.workflow_run.conclusion == 'success'", collect.split('runs-on:', 1)[0])
         self.assertIn("needs.plan.outputs.dry-run != 'true'", REQUEST)
 
-    def test_follower_requires_a_successful_plan_in_the_triggering_attempt(self):
+    def test_follower_requires_a_successful_plan_and_work_in_the_triggering_attempt(self):
         self.assertIn("github.event.workflow_run.event != 'workflow_dispatch'", FOLLOW)
-        for status in ('skipped', 'failure', 'cancelled', ''):
+        for status in ('skipped\t0', 'failure\t0', 'cancelled\t0', '\t0', 'success\t0', 'skipped\t1'):
             with self.subTest(status=status):
                 self.assertEqual(self.dispatch(FOLLOW, status, RUN_ID='123', ATTEMPT='2'), [])
-        self.assertEqual(self.dispatch(FOLLOW, 'success', RUN_ID='123', ATTEMPT='2'), [
-            'workflow', 'run', 'publish.yml', '--repo', 'test/repo', '--ref', 'main',
-            '-f', 'fedora-release=45'])
+        for status in ('success\t1', 'success\t2'):
+            with self.subTest(status=status):
+                self.assertEqual(self.dispatch(FOLLOW, status, RUN_ID='123', ATTEMPT='2'), [
+                    'workflow', 'run', 'publish.yml', '--repo', 'test/repo', '--ref', 'main',
+                    '-f', 'fedora-release=45'])
 
 
 if __name__ == '__main__':

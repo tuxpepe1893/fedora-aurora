@@ -1,0 +1,148 @@
+Subject: [PATCH] indexer: trust fanotify directory flags and rescan on overflow
+
+With FAN_ONDIR requested the kernel distinguishes directory events.
+Pass that knowledge through the private monitor signal. GLib may
+still be monitoring individual directories on the same instance, so
+keep the metadata fallback for ambiguous events from that backend.
+
+A queue overflow has no directory handle. Invalidate unpaired events
+and request the indexing tree's normal full check for missed changes.
+
+--- a/src/indexer/tracker-monitor.c
++++ b/src/indexer/tracker-monitor.c
+@@ -107,9 +107,13 @@
+ 		              NULL, NULL,
+ 		              NULL,
+ 		              G_TYPE_NONE,
+-		              2,
+-		              G_TYPE_OBJECT,
+-		              G_TYPE_BOOLEAN);
++		              3,
++		              G_TYPE_OBJECT,
++		              G_TYPE_BOOLEAN,
++		              G_TYPE_BOOLEAN);
++	g_signal_new ("events-lost", G_TYPE_FROM_CLASS (klass),
++		              G_SIGNAL_RUN_LAST, 0, NULL, NULL, NULL,
++		              G_TYPE_NONE, 0);
+ 	signals[ITEM_MOVED] =
+ 		g_signal_new ("item-moved",
+ 		              G_TYPE_FROM_CLASS (klass),
+@@ -273,11 +277,12 @@
+ void
+ tracker_monitor_emit_deleted (TrackerMonitor *monitor,
+                               GFile          *file,
+-                              gboolean        is_directory)
++                              gboolean        is_directory,
++                              gboolean        type_known)
+ {
+ 	g_signal_emit (monitor,
+ 	               signals[ITEM_DELETED], 0,
+-	               file, is_directory);
++	               file, is_directory, type_known);
+ }
+ 
+ void
+--- a/src/indexer/tracker-monitor-private.h
++++ b/src/indexer/tracker-monitor-private.h
+@@ -34,7 +34,8 @@
+                                               gboolean        is_directory);
+ void tracker_monitor_emit_deleted (TrackerMonitor *monitor,
+                                    GFile          *file,
+-                                   gboolean        is_directory);
++                                   gboolean        is_directory,
++                                   gboolean        type_known);
+ void tracker_monitor_emit_moved (TrackerMonitor *monitor,
+                                  GFile          *file,
+                                  GFile          *other_file,
+--- a/src/indexer/tracker-monitor-fanotify.c
++++ b/src/indexer/tracker-monitor-fanotify.c
+@@ -163,7 +163,7 @@
+ 			break;
+ 		case EVENT_DELETE:
+ 			tracker_monitor_emit_deleted (TRACKER_MONITOR (monitor),
+-			                              file, is_directory);
++			                              file, is_directory, TRUE);
+ 			break;
+ 		default:
+ 			g_assert_not_reached ();
+@@ -346,6 +346,18 @@
+ 			g_warning ("Fanotify ABI mismatch, monitoring is disabled");
+ 			return G_SOURCE_REMOVE;
+ 		}
++
++		if (event->mask & FAN_Q_OVERFLOW) {
++			/* Neither a cached write nor a pending move can be
++			 * paired reliably across lost events. */
++			g_clear_object (&monitor->moved_file);
++			g_hash_table_remove_all (monitor->cached_events);
++			g_signal_emit_by_name (monitor, "events-lost");
++			goto cont;
++		}
++
++		if (event->event_len < sizeof (*event) + sizeof (*fid))
++			goto cont;
+ 
+ 		/* We expect data as FID, not as a file descriptor */
+ 		if (event->fd != FAN_NOFD) {
+--- a/src/indexer/tracker-monitor-glib.c
++++ b/src/indexer/tracker-monitor-glib.c
+@@ -683,7 +683,7 @@
+ 		tracker_monitor_emit_attributes_updated (monitor, file, is_directory);
+ 		break;
+ 	case G_FILE_MONITOR_EVENT_DELETED:
+-		tracker_monitor_emit_deleted (monitor, file, is_directory);
++		tracker_monitor_emit_deleted (monitor, file, is_directory, FALSE);
+ 		break;
+ 	case G_FILE_MONITOR_EVENT_MOVED:
+ 		tracker_monitor_emit_moved (monitor, file, other_file, is_directory);
+--- a/src/indexer/tracker-file-notifier.c
++++ b/src/indexer/tracker-file-notifier.c
+@@ -1235,9 +1235,19 @@
+ }
+ 
+ static void
++monitor_events_lost_cb (TrackerMonitor *monitor,
++                        gpointer        user_data)
++{
++	TrackerFileNotifier *notifier = user_data;
++
++	tracker_indexing_tree_update_all (notifier->indexing_tree);
++}
++
++static void
+ monitor_item_deleted_cb (TrackerMonitor *monitor,
+                          GFile          *file,
+                          gboolean        is_directory,
++                         gboolean        type_known,
+                          gpointer        user_data)
+ {
+ 	TrackerFileNotifier *notifier = user_data;
+@@ -1250,7 +1260,7 @@
+ 		tracker_monitor_remove_recursively (monitor, file);
+ 	}
+ 
+-	if (!is_directory) {
++	if (!is_directory && !type_known) {
+ 		TrackerSparqlStatement *stmt;
+ 		g_autoptr (TrackerSparqlCursor) cursor = NULL;
+ 		const gchar *mimetype;
+@@ -1600,6 +1610,9 @@
+ 		                  notifier);
+ 		g_signal_connect (notifier->monitor, "item-attribute-updated",
+ 		                  G_CALLBACK (monitor_item_attribute_updated_cb),
++		                  notifier);
++		g_signal_connect (notifier->monitor, "events-lost",
++		                  G_CALLBACK (monitor_events_lost_cb),
+ 		                  notifier);
+ 		g_signal_connect (notifier->monitor, "item-deleted",
+ 		                  G_CALLBACK (monitor_item_deleted_cb),
+--- a/tests/indexer/tracker-monitor-test.c
++++ b/tests/indexer/tracker-monitor-test.c
+@@ -327,6 +327,7 @@
+ test_monitor_events_deleted_cb (TrackerMonitor *monitor,
+                                 GFile          *file,
+                                 gboolean        is_directory,
++                                gboolean        type_known,
+                                 gpointer        user_data)
+ {
+ 	TrackerMonitorTestFixture *fixture = user_data;

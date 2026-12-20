@@ -153,7 +153,7 @@ ExcludeArch: i686
 %if %{?system_nss}
 %global nspr_version 4.38.2
 %global nspr_build_version %{nspr_version}
-%global nss_version 3.133
+%global nss_version 3.134
 %global nss_build_version %{nss_version}
 %endif
 
@@ -197,14 +197,14 @@ ExcludeArch: i686
 
 Summary:        Mozilla Firefox Web browser
 Name:           firefox
-Version:        161.0
+Version:        162.0
 Release:        1%{?dist}.aurora6
 URL:            https://www.mozilla.org/firefox/
 # Automatically converted from old format: MPLv1.1 or GPLv2+ or LGPLv2+ - review is highly recommended.
 License:        LicenseRef-Callaway-MPLv1.1 OR GPL-2.0-or-later OR LicenseRef-Callaway-LGPLv2+
 Source0:        https://archive.mozilla.org/pub/firefox/releases/%{version}%{?pre_version}/source/firefox-%{version}%{?pre_version}.source.tar.xz
 %if %{with langpacks}
-Source1:        firefox-langpacks-%{version}%{?pre_version}-20261123.tar.xz
+Source1:        firefox-langpacks-%{version}%{?pre_version}-20261204.tar.xz
 %endif
 Source2:        cbindgen-vendor.tar.xz
 Source3:        dump_syms-vendor.tar.xz
@@ -240,16 +240,19 @@ Source47:       org.mozilla.firefox.desktop
 Source48:       org.mozilla.firefox.appdata.xml.in
 Source49:       wasi.patch.template
 # Created by:
-# git clone --recursive https://github.com/WebAssembly/wasi-sdk.git
-# cd wasi-sdk && git-archive-all --force-submodules wasi-sdk-30.tar.gz
-Source50:       wasi-sdk-30.tar.gz
+#git clone --recursive https://github.com/WebAssembly/wasi-sdk.git --depth 1 --branch wasi-sdk-30 wasi-sdk-30
+#rm -rf wasi-sdk-30/.git
+#cd wasi-sdk-30/src/llvm-project/
+#rm -rf bolt clang-tools-extra clang cross-project-tests flang flang-rt libclc libunwind lld lldb llvm-libgcc mlir offload openmp polly llvm/benchmarks llvm/bindings llvm/docs llvm/examples llvm/include llvm/lib llvm/test llvm/tools llvm/unittests
+#cd -
+#tar -cJf wasi-sdk-30.tar.xz wasi-sdk-30
+Source50:       wasi-sdk-30.tar.xz
 
 # Build patches
 Patch44:        build-arm-libopus.patch
 Patch71:        0001-GLIBCXX-fix-for-GCC-12.patch
 Patch78:        firefox-i686-build.patch
 Patch85:        build-wasm32-wasip1.patch
-Patch90:        pgo-simple-programs-2.patch
 
 # Fedora specific patches
 Patch215:        firefox-enable-addons.patch
@@ -270,12 +273,11 @@ Patch600:        pgo.patch
 Patch602:        mozilla-1516803.patch
 Patch603:        firefox-gcc-always-inline.patch
 Patch604:        0001-Bug-2085342-Hash-the-little-endian-ICU-data-in-icu_d.patch
+Patch605:        pgo-simple-programs-2.patch
 
 # Aurora: V4L2 stateless decoders in RDD (Mozilla bug 2080696)
 Patch900:       rdd-v4l2-request.patch
 BuildRequires:  kernel-headers >= 6.5
-# Aurora: Wayland SHM video textures are Texture2D (Mozilla bug 2084900 backport)
-Patch901:       wayland-shm-texture2d.patch
 # Aurora: admit Borealis (VK_DRIVER_ID_AURORA_BOREALIS = 35) in wgpu-hal for WebGPU
 Patch902:       wgpu-borealis-adapter.patch
 # Aurora: recognize Mesa AGX GL_RENDERER in WebGL SanitizeRenderer
@@ -544,7 +546,6 @@ This package contains results of tests executed during build.
 cat %{SOURCE49} | sed -e "s|LIBCLANG_RT_PLACEHOLDER|`pwd`/wasi-sdk-30/build/sysroot/install/wasi-resource-dir/lib/wasm32-unknown-wasip1/libclang_rt.builtins.a|" > wasi.patch
 patch -p1 -b --suffix .wasi < wasi.patch
 %endif
-%patch -P90 -p2 -b .pgo-simple
 
 # Fedora patches
 %patch -P215 -p1 -b .addons
@@ -559,15 +560,15 @@ patch -p1 -b --suffix .wasi < wasi.patch
 # PGO patches
 %if %{build_with_pgo}
 %if !%{with build_with_clang}
-%patch -P600 -p2 -b .pgo
+%patch -P600 -p1 -b .pgo
 %patch -P602 -p1 -b .1516803
 %endif
 %endif
 %patch -P603 -p1 -b .inline
 %patch -P604 -p1 -b .0001-Bug-2085342-Hash-the-little-endian-ICU-data-in-icu-d
+%patch -P605 -p1 -b .pgo-simple-programs
 
 %patch -P900 -p1 -b .rdd-v4l2-request
-%patch -P901 -p1 -b .wayland-shm-texture2d
 %patch -P902 -p1 -b .wgpu-borealis-adapter
 %patch -P903 -p1 -b .sanitize-agx-renderer
 %patch -P904 -p1 -b .v4l2m2m-hw-encode
@@ -753,12 +754,17 @@ directory = "`pwd`"
 EOL
 cd -
 
-CARGO_HOME=`pwd`/my_rust_vendor/.cargo NINJA_FLAGS=-v CC=clang CXX=clang++ env -u CFLAGS -u CXXFLAGS -u FFLAGS -u VALFLAGS -u RUSTFLAGS -u LDFLAGS -u LT_SYS_LIBRARY_PATH cmake -G Ninja -B build/toolchain -S . -DWASI_SDK_BUILD_TOOLCHAIN=ON -DCMAKE_INSTALL_PREFIX=build/install
-CARGO_HOME=`pwd`/my_rust_vendor/.cargo NINJA_FLAGS=-v CC=clang CXX=clang++ env -u CFLAGS -u CXXFLAGS -u FFLAGS -u VALFLAGS -u RUSTFLAGS -u LDFLAGS -u LT_SYS_LIBRARY_PATH cmake --build build/toolchain --target install
-
 CARGO_HOME=`pwd`/my_rust_vendor/.cargo NINJA_FLAGS=-v CC=clang CXX=clang++ env -u CFLAGS -u CXXFLAGS -u FFLAGS -u VALFLAGS -u RUSTFLAGS -u LDFLAGS -u LT_SYS_LIBRARY_PATH cmake -G Ninja -B build/sysroot -S . \
     -DCMAKE_INSTALL_PREFIX=build/install \
-    -DCMAKE_TOOLCHAIN_FILE=build/install/share/cmake/wasi-sdk.cmake \
+    -DCMAKE_C_COMPILER_WORKS=ON \
+    -DCMAKE_CXX_COMPILER_WORKS=ON \
+    -DCMAKE_C_COMPILER=%{_bindir}/clang \
+    -DCMAKE_CXX_COMPILER=%{_bindir}/clang++ \
+    -DCMAKE_C_COMPILER_TARGET=wasm32-wasip1 \
+    -DCMAKE_CXX_COMPILER_TARGET=wasm32-wasip1 \
+    -DWASI_SDK_TARGETS=wasm32-wasip1 \
+    -DCMAKE_AR=%{_bindir}/llvm-ar \
+    -DCMAKE_RANLIB=%{_bindir}/llvm-ranlib \
     -DCMAKE_C_COMPILER_WORKS=ON \
     -DCMAKE_CXX_COMPILER_WORKS=ON
 CARGO_HOME=`pwd`/my_rust_vendor/.cargo NINJA_FLAGS=-v CC=clang CXX=clang++ env -u CFLAGS -u CXXFLAGS -u FFLAGS -u VALFLAGS -u RUSTFLAGS -u LDFLAGS -u LT_SYS_LIBRARY_PATH cmake --build build/sysroot --target install
@@ -1212,17 +1218,14 @@ fi
 #---------------------------------------------------------------------
 
 %changelog
-* Mon Dec 07 2026 Aurora Silicon <hey@djdev.me> - 161.0-1.aurora6
-- Rebuild of Fedora's firefox-161.0-1.
+* Sat Dec 19 2026 Aurora Silicon <hey@djdev.me> - 162.0-1.aurora6
+- Rebuild of Fedora's firefox-162.0-1.
 - Allow V4L2 stateless (Request API) decoders in the RDD sandbox.
 - Allow sysinfo in the RDD sandbox, so Mesa's zink driver can create the
   GBM device behind VA-API DMABuf surfaces.
 - No debuginfo, no Rust debug info and no WASI SDK build, to fit the native
   builder.
 - Build with Fedora's cbindgen package instead of the bundled copy.
-- Tag SHM video frames on the Wayland WebRender compositor path as Texture2D
-  (backport from Mozilla bug 2084900): fixes the parent-process panic
-  "ps_quad_textured TEXTURE_RECT variant not loaded" on GLES with HDR on.
 - Admit Borealis (VK_DRIVER_ID_AURORA_BOREALIS, driver ID 35) in wgpu-hal and
   enable dom.webgpu.enabled by default for hardware WebGPU on Apple Silicon.
 - Recognize Mesa's "AGX" GL_RENDERER prefix in WebGL SanitizeRenderer to
@@ -1232,6 +1235,9 @@ fi
   media.use-remote-encoder.video.platform by default.
 - Build aarch64 with clang, lld, ThinLTO and mozjemalloc, as Mozilla builds
   its Linux aarch64 release (no PGO: it does not fit the native builder).
+
+* Fri Dec 04 2026 Martin Stransky <stransky@redhat.com> - 162.0-1
+- Update to latest upstream (162.0)
 
 * Mon Nov 23 2026 Martin Stransky <stransky@redhat.com> - 161.0-1
 - Update to latest upstream (161.0)

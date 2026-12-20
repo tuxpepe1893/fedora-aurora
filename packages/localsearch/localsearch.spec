@@ -9,12 +9,12 @@
 Name:           localsearch
 %if 0%{?fedora} >= 45
 Version:        3.12.0
-Release:        2%{?dist}.aurora1
+Release:        2%{?dist}.aurora2
 %global series 3.12
 %global tinysparql_version 3.11
 %else
 Version:        3.11.2
-Release:        1%{?dist}.aurora1
+Release:        1%{?dist}.aurora2
 %global series 3.11
 %global tinysparql_version 3.8
 %endif
@@ -24,7 +24,9 @@ Summary:        Localsearch and metadata extractors
 License:        GPL-2.0-or-later AND LGPL-2.1-or-later
 URL:            https://gnome.pages.gitlab.gnome.org/localsearch/
 Source0:        https://download.gnome.org/sources/%{name}/%{series}/%{name}-%{version}.tar.xz
+Source1:        test-monitor-delete.c
 Patch0:         0001-extractor-drain-commits-before-idle.patch
+Patch1:         0002-indexer-recover-from-bulk-deletes.patch
 
 BuildRequires:  asciidoc
 BuildRequires:  gcc
@@ -94,6 +96,13 @@ This package contains various miners and metadata extractors for tinysparql.
 %find_lang localsearch3
 
 
+%check
+%{__cc} %{build_cflags} -D_GNU_SOURCE -I%{_vpath_builddir} -I%{_vpath_builddir}/src/common \
+    -Isrc/common -Isrc/indexer src/common/tracker-debug.c src/indexer/tracker-monitor.c \
+    src/indexer/tracker-monitor-glib.c %{SOURCE1} -o test-monitor-delete \
+    $(pkg-config --cflags --libs tinysparql-3.0 gio-unix-2.0) %{build_ldflags}
+./test-monitor-delete
+
 %post
 %systemd_user_post %{systemd_units}
 
@@ -132,6 +141,10 @@ This package contains various miners and metadata extractors for tinysparql.
 
 
 %changelog
+* Sat Dec 19 2026 DjDeveloperr <43033058+DjDeveloperr@users.noreply.github.com>
+- Avoid synchronous MIME lookups for fanotify deletions and reconcile
+  indexed roots after a queue overflow.
+
 * Tue Dec 15 2026 Ryan Murray <ryan@aurorasilicon.org>
 - Drain in-flight and queued metadata commits in the extractor before arming
   the inactivity shutdown timer or transitioning to Idle

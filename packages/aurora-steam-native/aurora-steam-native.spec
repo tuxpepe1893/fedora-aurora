@@ -1,11 +1,11 @@
 # Aurora's Steam: the aurora-steam-native launcher for Valve's native ARM64
 # Linux client, plus `steam` so that `dnf install steam` installs it. Valve's
 # client is downloaded per user on the first start; nothing from Valve ships.
-%global commit e5b26cafd889a5eb194009a03f7cdcff3719dfcc
+%global commit 44e93652cd067c9ba32f9c7c5479eaf88146ebf5
 %global lib %{_libexecdir}/aurora-steam-native
 Name: aurora-steam-native
 Version: 0
-Release: 11.gite5b26ca%{?dist}
+Release: 13.git44e9365%{?dist}
 Summary: Valve's native ARM64 Steam client in a 4 KiB page process tree
 License: MIT
 URL: https://github.com/aurora-silicon/aurora-steam-native
@@ -137,6 +137,15 @@ python3 %{SOURCE6} install-steam-arm64.py
 %{_datadir}/applications/steam.desktop
 
 %changelog
+* Sat Dec 19 2026 DjDeveloperr <hey@djdev.me> - 0-13.git44e9365
+- Align the shared source with aurora-proton's GE-Proton11-9 ntdll patches.
+
+* Sat Dec 19 2026 DjDeveloperr <hey@djdev.me> - 0-12.git88e471c
+- Refresh aurora-steam-native pin to aurora-silicon/aurora-steam-native 88e471cfc8
+  (PRs #58-#60: Debian ICD support in aurora-fex-vk, win32u Vulkan VR NULL
+  guard patch for aurora-proton, and ~/.steam/bin32/bin64 + arm64 overlay layer
+  registration in steam-native4k).
+
 * Sat Dec 19 2026 DjDeveloperr <hey@djdev.me> - 0-11.gite5b26ca
 - Refresh aurora-steam-native pin to aurora-silicon/aurora-steam-native e5b26cafd8
   (PRs #53-#57: aurora-fex-vk, aurora-core-pin/aurora-core-pinner, Apple Silicon

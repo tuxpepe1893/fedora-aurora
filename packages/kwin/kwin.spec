@@ -1,10 +1,6 @@
 Name:    kwin
-Version: 6.8.2
-%if 0%{?fedora} >= 45
-Release: 4%{?dist}.aurora1
-%else
-Release: 3%{?dist}.aurora3
-%endif
+Version: 6.8.4
+Release: 3%{?dist}.aurora2
 Summary: KDE Window manager
 
 License: BSD-2-Clause AND BSD-3-Clause AND CC0-1.0 AND GPL-2.0-only AND GPL-2.0-or-later AND GPL-3.0-only AND GPL-3.0-or-later AND LGPL-2.0-only AND LGPL-2.0-or-later AND LGPL-2.1-only AND LGPL-2.1-or-later AND LGPL-3.0-only AND (GPL-2.0-only OR GPL-3.0-only) AND (LGPL-2.1-only OR LGPL-3.0-only) AND MIT
@@ -18,18 +14,23 @@ Source0: http://download.kde.org/%{stable_kf6}/plasma/%{maj_ver_kf6}.%{min_ver_k
 Source10: macros.kwin.in
 
 ## upstream patches
-# compositor: handle possibly missing render device
-# https://invent.kde.org/plasma/kwin/-/commit/c9d720793bbcef9483ab290673032d39441c0e6f
-Patch1: c9d720793bbcef9483ab290673032d39441c0e6f.patch
+
+# scene/surfaceitem_wayland: ignore screencast views for primary view selection
+# https://invent.kde.org/plasma/kwin/-/commit/610e4f3b0fa4c97838f28c981321e8ec2068aef2
+Patch0:   610e4f3b0fa4c97838f28c981321e8ec2068aef2.patch
 
 ## proposed patches
 
 # Aurora: ambient white point in Night Light, on by default where a light
 # sensor reports colour
-Patch0: 0001-nightlight-ambient-white-point.patch
+Patch1: 0001-nightlight-ambient-white-point.patch
 # Aurora: the Mission Control key (F3 on Apple keyboards, Qt::Key_LaunchA)
 # also toggles the overview, next to Meta+W
 Patch2: 0002-overview-mission-control-key.patch
+# Keep fractional-scale output sizes independent of the desktop origin
+Patch3: 0003-output-viewport.patch
+# Keep a snapped output edge free of windows confined to an adjacent display
+Patch4: 0004-output-boundary.patch
 
 
 # Base
@@ -140,6 +141,7 @@ Requires:       qt6-qtmultimedia%{?_isa}
 Requires:       qt6-qtdeclarative%{?_isa}
 Requires:       aurorae%{?_isa}
 Requires:       iio-sensor-proxy%{?_isa}
+Requires:       plasma-milou%{?_isa}
 
 # Before kwin was split out from kde-workspace into a subpackage
 Conflicts:      kde-workspace%{?_isa} < 4.11.14-2
@@ -309,6 +311,15 @@ sed -i \
 
 
 %changelog
+* Sat Dec 19 2026 DjDeveloperr <hey@djdev.me> - 6.8.4-3.aurora2
+- Preserve viewport dimensions at fractional output scales.
+
+* Sat Dec 19 2026 DjDeveloperr <hey@djdev.me> - 6.8.4-3.aurora1
+- Rebase onto Fedora 6.8.4-3 across Fedora 44 and 45 (#876): drop c9d72079
+  (upstream in 6.8.4), pick up Fedora's 610e4f3b screencast primary-view fix
+  and plasma-milou runtime dependency, and keep Aurora's ambient white point
+  and Mission Control overview patches.
+
 * Sun Dec 13 2026 Ryan Murray <ryan@aurorasilicon.org> - 6.8.2-4.aurora1
 - Rebuild for the Qt 6.12 private ABI on Fedora 45 (#774)
 

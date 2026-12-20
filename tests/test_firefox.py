@@ -87,6 +87,18 @@ class FirefoxRecipeTests(unittest.TestCase):
                       "- Rebuild of Fedora's firefox-161.0-2.\n", text)
         self.assertIn('* Fri Nov 06 2026 Fedora Packager', text)
 
+    def test_spec_edit_drops_upstreamed_wayland_shm_texture2d_on_162(self):
+        spec_162 = FEDORA_SPEC.replace('Version:        161.0', 'Version:        162.0')
+        text = importer.edit_spec(spec_162, '0' * 40, 'Sat Dec 19 2026')
+        self.assertIn('Patch900:       rdd-v4l2-request.patch\n', text)
+        self.assertNotIn('wayland-shm-texture2d.patch', text)
+        self.assertNotIn('%patch -P901', text)
+        self.assertIn('Patch902:       wgpu-borealis-adapter.patch\n', text)
+        self.assertIn('Patch903:       sanitize-agx-renderer.patch\n', text)
+        self.assertIn('Patch904:       v4l2m2m-hw-encode.patch\n', text)
+        self.assertIn('%patch -P900 -p1 -b .rdd-v4l2-request\n'
+                      '%patch -P902 -p1 -b .wgpu-borealis-adapter\n', text)
+
     def test_spec_edit_builds_aarch64_like_mozilla(self):
         text = importer.edit_spec(FEDORA_SPEC, '0' * 40, 'Wed Nov 11 2026')
         self.assertIn('%ifarch aarch64\n%bcond build_with_clang 1\n%else\n%bcond build_with_clang 0\n%endif\n', text)
@@ -107,14 +119,19 @@ class FirefoxRecipeTests(unittest.TestCase):
 
     def test_imported_recipe_carries_the_patch_and_is_marked_heavy(self):
         spec = (PACKAGE / 'firefox.spec').read_text()
+        version = re.search(r'(?m)^Version:\s+(\S+)$', spec)[1]
         self.assertTrue(spec.startswith('# aurora-builder: heavy\n'))
         self.assertRegex(spec, r'(?m)^Release:\s+\d+%\{\?dist\}\.aurora\d+$')
         self.assertRegex(spec, r'(?m)^Patch900:\s+rdd-v4l2-request\.patch$')
         self.assertRegex(spec, r'(?m)^%patch -P900 -p1 ')
         self.assertTrue((PACKAGE / 'rdd-v4l2-request.patch').is_file())
-        self.assertRegex(spec, r'(?m)^Patch901:\s+wayland-shm-texture2d\.patch$')
-        self.assertRegex(spec, r'(?m)^%patch -P901 -p1 ')
-        self.assertTrue((PACKAGE / 'wayland-shm-texture2d.patch').is_file())
+        if importer.needs_wayland_shm_texture2d(version):
+            self.assertRegex(spec, r'(?m)^Patch901:\s+wayland-shm-texture2d\.patch$')
+            self.assertRegex(spec, r'(?m)^%patch -P901 -p1 ')
+            self.assertTrue((PACKAGE / 'wayland-shm-texture2d.patch').is_file())
+        else:
+            self.assertNotIn('wayland-shm-texture2d.patch', spec)
+            self.assertFalse((PACKAGE / 'wayland-shm-texture2d.patch').exists())
         self.assertRegex(spec, r'(?m)^Patch902:\s+wgpu-borealis-adapter\.patch$')
         self.assertRegex(spec, r'(?m)^%patch -P902 -p1 ')
         self.assertTrue((PACKAGE / 'wgpu-borealis-adapter.patch').is_file())
@@ -164,7 +181,12 @@ class FirefoxRecipeTests(unittest.TestCase):
 
     def test_wayland_shm_frames_are_texture2d(self):
         # GLES WebRender never builds TEXTURE_RECT shaders; SHM frames are
-        # plain GL_TEXTURE_2D textures (upstream bug 2084900).
+        # plain GL_TEXTURE_2D textures (upstream bug 2084900, merged in 162).
+        spec = (PACKAGE / 'firefox.spec').read_text()
+        version = re.search(r'(?m)^Version:\s+(\S+)$', spec)[1]
+        if not importer.needs_wayland_shm_texture2d(version):
+            self.assertFalse((PACKAGE / 'wayland-shm-texture2d.patch').exists())
+            return
         patch = (PACKAGE / 'wayland-shm-texture2d.patch').read_text()
         self.assertIn('+  auto textureType = UseExternalTextures() ? wr::ImageBufferKind::Texture2D\n', patch)
         self.assertIn('-                                          wr::ImageBufferKind::TextureRect)\n', patch)
@@ -206,6 +228,12 @@ class FirefoxRecipeTests(unittest.TestCase):
     def test_tracker_pull_request_ignores_unrelated_proposal_failures(self):
         workflow = (ROOT / '.github/workflows/track-firefox.yml').read_text()
         self.assertIn(
+            "- name: Import Fedora's current Firefox\n"
+            "        id: import\n"
+            "        run: |",
+            workflow,
+        )
+        self.assertIn(
             "- name: Merge a proposal that passed\n"
             "        id: merge\n"
             "        if: github.event_name != 'pull_request'",
@@ -213,9 +241,11 @@ class FirefoxRecipeTests(unittest.TestCase):
         )
         self.assertIn(
             "- name: Propose Fedora's current Firefox\n"
-            "        run: |\n"
-            "          set -euo pipefail\n"
-            "          git config user.name 'github-actions[bot]'",
+            "        env:",
+            workflow,
+        )
+        self.assertIn(
+            'git merge -q --no-edit -X theirs "$main" -m "Merge main into $branch"',
             workflow,
         )
         self.assertIn(

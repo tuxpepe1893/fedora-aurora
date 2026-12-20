@@ -296,6 +296,34 @@ class RepositoryTests(unittest.TestCase):
         self.assertIn('--srpms-output complete-srpms', workflow)
         self.assertIn('mv complete-srpms candidate/srpms', workflow)
 
+    def test_missing_output_maps_srpm_names_to_recipe_directories(self):
+        # Recipes whose spec Name differs from their packages/<dir> name (such as
+        # packages/networkmanager-aurora -> NetworkManager and packages/upower-aurora -> upower)
+        # must emit the recipe directory names to --missing-output so rpms.yml's ci-plan.py
+        # accepts them when publish.yml dispatches recovery builds.
+        mesa_src = 'mesa-aurora-27.0-5.fc45.aurora.src.rpm'
+        nm_src = 'NetworkManager-1.58.1-3.fc45.aurora1.src.rpm'
+        upower_src = 'upower-1.91.5-7.fc45.aurora.src.rpm'
+        self.rpm(self.candidates, 'mesa.rpm', 'mesa-aurora', mesa_src)
+        missing_out = self.root / 'missing-packages.txt'
+        expected_map = {
+            mesa_src: 'mesa-aurora',
+            nm_src: 'networkmanager-aurora',
+            upower_src: 'upower-aurora',
+        }
+        argv = [
+            'assemble-repository.py',
+            '--fedora-release', '45',
+            '--candidates', str(self.candidates),
+            '--output', str(self.root / 'out'),
+            '--missing-output', str(missing_out),
+        ]
+        with patch.object(assembly, 'expected_source_recipes', return_value=expected_map), \
+                patch.object(assembly.sys, 'argv', argv):
+            with self.assertRaises(assembly.IncompleteSnapshot):
+                assembly.main()
+        self.assertEqual(missing_out.read_text().strip(), 'networkmanager-aurora upower-aurora')
+
 
 class RequiredFirefoxTests(unittest.TestCase):
     """A snapshot carries Aurora's firefox and firefox-langpacks together, or fails."""

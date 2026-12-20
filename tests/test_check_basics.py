@@ -525,6 +525,113 @@ class CheckBasicsTests(unittest.TestCase):
         result = self.fedora(main, entry, files, core=[name for name in SIGNED_CORE_MODULES if name != 'increment'])
         self.assertIn('insmod increment: /grub2/arm64-efi/increment.mod is not on the boot filesystem', result.stdout)
 
+    def test_fedora_marker_aurora_boot_handoff_passes_and_fails_closed(self):
+        # aurora-platform#112 harden-grub.py locates /boot by marker file on the
+        # startup disk and hands off $aurora_boot without a Boot UUID search.
+        def build(stub, main, files=('vmlinuz-7.3.0', 'initramfs-7.3.0.img'), marker=True):
+            esp, boot = self.base / 'esp', self.base / 'boot'
+            for directory in ('EFI/BOOT', 'EFI/fedora'):
+                write(esp / directory / 'grub.cfg', stub)
+                write(esp / directory / 'grubaa64.efi', grub_core('part_gpt', 'ext2', 'blscfg'))
+            if marker:
+                write(boot / f'grub2/aurora-boot-{BOOT}')
+            write(boot / 'grub2/grub.cfg', main)
+            write(boot / 'loader/entries/a-7.3.0.conf',
+                  'title Aurora\nlinux /vmlinuz-7.3.0\ninitrd /initramfs-7.3.0.img\n')
+            for name in files:
+                write(boot / name)
+            return self.check('--profile', 'minimal', '--esp', str(esp), '--boot-dir', str(boot),
+                              '--boot-uuid', BOOT, '--efi-uuid', '1E08-14ED', '--grub-flavor', 'fedora')
+
+        stub = (
+            PREAMBLE
+            + 'regexp --set=1:aurora_esp \'^\\(([^)]+)\\)\' "$cmdpath"\n'
+            + 'if [ -z "$aurora_esp" ]; then regexp --set=1:aurora_esp \'^\\(([^)]+)\\)\' "$fw_path"; fi\n'
+            + 'regexp --set=1:aurora_disk \'^([^,]+),\' "$root"\n'
+            + 'if [ -z "$aurora_disk" ]; then regexp --set=1:aurora_disk \'^([^,]+),\' "$aurora_esp"; fi\n'
+            + 'set aurora_boot=\n'
+            + 'if [ -n "$aurora_disk" ]; then\n'
+            + '  for aurora_number in 1 2 3 4; do\n'
+            + f'    if test -f "($aurora_disk,gpt$aurora_number)/grub2/aurora-boot-{BOOT}"; then\n'
+            + '      if [ -n "$aurora_boot" ]; then\n'
+            + '        echo "Multiple Boot partitions have the same Aurora marker."\n'
+            + '        set aurora_boot=\n'
+            + '        break\n'
+            + '      fi\n'
+            + '      set aurora_boot="$aurora_disk,gpt$aurora_number"\n'
+            + '    fi\n'
+            + '  done\n'
+            + 'fi\n'
+            + 'if [ -n "$aurora_boot" ]; then\n'
+            + '  set root="$aurora_boot"\n'
+            + '  export aurora_boot\n'
+            + '  set prefix=($root)/grub2\n'
+            + '  export prefix\n'
+            + '  configfile ($root)/grub2/grub.cfg\n'
+            + 'fi\n'
+        )
+        main = (
+            PREAMBLE
+            + 'regexp --set=1:aurora_esp \'^\\(([^)]+)\\)\' "$cmdpath"\n'
+            + 'if [ -z "$aurora_esp" ]; then regexp --set=1:aurora_esp \'^\\(([^)]+)\\)\' "$fw_path"; fi\n'
+            + 'regexp --set=1:aurora_disk \'^([^,]+),\' "$root"\n'
+            + 'if [ -z "$aurora_disk" ]; then regexp --set=1:aurora_disk \'^([^,]+),\' "$aurora_esp"; fi\n'
+            + 'set root="$aurora_boot"\n'
+            + 'insmod blscfg\nblscfg\n'
+        )
+        result = build(stub, main)
+        self.assertEqual(result.returncode, 0, result.stdout)
+        # Missing BLS initrd is still caught through the marker handoff.
+        self.fresh()
+        result = build(stub, main, files=('vmlinuz-7.3.0',))
+        self.assertNotEqual(result.returncode, 0, result.stdout)
+        self.assertIn('a-7.3.0.conf: initrd: /initramfs-7.3.0.img is not on the boot filesystem', result.stdout)
+        # Omitting export aurora_boot leaves main with an empty $aurora_boot.
+        self.fresh()
+        result = build(stub.replace('  export aurora_boot\n', ''), main)
+        self.assertNotEqual(result.returncode, 0, result.stdout)
+        self.assertIn('() is not a filesystem of this image', result.stdout)
+        # Unguarded use of $aurora_boot outside [ -n "$aurora_boot" ] fails closed.
+        self.fresh()
+        unguarded = stub.rsplit('if [ -n "$aurora_boot" ]; then\n', 1)[0] + 'set root="$aurora_boot"\nconfigfile ($root)/grub2/grub.cfg\n'
+        result = build(unguarded, main)
+        self.assertNotEqual(result.returncode, 0, result.stdout)
+        self.assertIn('$root is only known when GRUB runs', result.stdout)
+
+    def test_arch_probe_aurora_boot_handoff_passes(self):
+        esp, boot = self.base / 'esp', self.base / 'boot'
+        stub = (
+            PREAMBLE
+            + 'regexp --set=1:aurora_disk \'^([^,]+),\' "$root"\n'
+            + 'set aurora_boot=\n'
+            + 'if [ -n "$aurora_disk" ]; then\n'
+            + '  for aurora_number in 1 2 3 4; do\n'
+            + '    if test -d "($aurora_disk,gpt$aurora_number)/boot/grub"; then\n'
+            + '      probe --set=aurora_uuid --fs-uuid "($aurora_disk,gpt$aurora_number)"\n'
+            + f'      if [ "$aurora_uuid" = "{BOOT}" ]; then\n'
+            + '        set aurora_boot="$aurora_disk,gpt$aurora_number"\n'
+            + '        break\n'
+            + '      fi\n'
+            + '    fi\n'
+            + '  done\n'
+            + 'fi\n'
+            + 'if [ -n "$aurora_boot" ]; then\n'
+            + '  set root="$aurora_boot"\n'
+            + '  export aurora_boot\n'
+            + '  set prefix=($root)/grub\n'
+            + '  export prefix\n'
+            + '  configfile ($root)/grub/grub.cfg\n'
+            + 'fi\n'
+        )
+        write(esp / 'EFI/BOOT/BOOTAA64.EFI', grub_core('normal', 'part_gpt', 'ext2') + b'/EFI/BOOT')
+        write(esp / 'EFI/BOOT/grub.cfg', stub)
+        write(boot / 'grub/grub.cfg', 'set root="$aurora_boot"\nlinux /vmlinuz\ninitrd /initramfs.img\n')
+        write(boot / 'vmlinuz')
+        write(boot / 'initramfs.img')
+        result = self.check('--profile', 'minimal', '--esp', str(esp), '--boot-dir', str(boot),
+                            '--boot-uuid', BOOT, '--efi-uuid', '1E08-14ED', '--grub-flavor', 'arch')
+        self.assertEqual(result.returncode, 0, result.stdout)
+
     def test_stub_must_name_the_boot_uuid(self):
         self.assert_fails('minimal', lambda root: write(self.base / 'esp/EFI/BOOT/grub.cfg', PREAMBLE),
                           'by UUID on the startup disk')

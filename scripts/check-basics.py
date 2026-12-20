@@ -776,13 +776,62 @@ def grub_condition(words, variables):
     return either(test)
 
 
-def grub_merge(paths):
-    """The variables after one of several paths ran: a value they disagree on is unknown."""
-    merged = {}
-    for name in set().union(*paths):
-        values = [path.get(name, '') for path in paths]
-        merged[name] = values[0] if all(value == values[0] for value in values) else GRUB_UNKNOWN
-    return merged
+def grub_merge_states(states):
+    """The (variables, nonempty) after one of several paths ran: a value paths
+    disagree on is unknown, while nonempty keeps a single resolved non-empty
+    value when every path is either empty or that same value."""
+    merged, nonempty = {}, {}
+    for name in set().union(*(variables for variables, _ in states)):
+        values = [variables.get(name, '') for variables, _ in states]
+        if all(value == values[0] for value in values):
+            merged[name] = values[0]
+            if values[0] is GRUB_UNKNOWN:
+                known = [ne.get(name) for _, ne in states]
+                if known[0] is not None and all(value == known[0] for value in known):
+                    nonempty[name] = known[0]
+            continue
+        merged[name] = GRUB_UNKNOWN
+        resolved = set()
+        for variables, ne in states:
+            value = variables.get(name, '')
+            if value == '':
+                continue
+            if value is GRUB_UNKNOWN:
+                value = ne.get(name)
+            if not value:
+                resolved = None
+                break
+            resolved.add(value)
+        if resolved and len(resolved) == 1:
+            nonempty[name] = next(iter(resolved))
+    return merged, nonempty
+
+
+def grub_var_name(token):
+    match = re.fullmatch(r'\$\{([A-Za-z_][A-Za-z0-9_]*)\}|\$([A-Za-z_][A-Za-z0-9_]*)', token)
+    return (match[1] or match[2]) if match else None
+
+
+def grub_located_partition(test, files, probed_uuids):
+    """If a test proves a partition expression names one of this image's
+    filesystems (an Aurora boot marker or a probed filesystem UUID), return
+    (device_expression, filesystem_name)."""
+    for flag, path in zip(test, test[1:]):
+        if flag in ('-f', '-e'):
+            match = re.fullmatch(r'\(([^)]+)\)(/.+/aurora-boot-([0-9A-Fa-f-]+))', path)
+            if match:
+                expr, marker, uuid = match[1], match[2], match[3]
+                device = files.device(uuid)
+                if device and files.exists((device, marker)):
+                    return expr, device
+    if len(test) == 3 and test[1] in ('=', '=='):
+        for var_tok, val_tok in ((test[0], test[2]), (test[2], test[0])):
+            var = grub_var_name(var_tok)
+            if var and var in probed_uuids:
+                device = files.device(val_tok)
+                if device:
+                    return probed_uuids[var], device
+    return None
 
 
 class GrubFiles:
@@ -837,12 +886,22 @@ def grub_variables(root, prefix):
     return variables
 
 
-def grub_references(text, name, files, variables, bls_entries=None, depth=0):
+def grub_references(text, name, files, variables, bls_entries=None, depth=0,
+                    nonempty=None, exported=None, visited=None):
     """Problems with what one configuration names: modules, fonts, files, UUIDs."""
     problems = []
+    if nonempty is None:
+        nonempty = {}
+    if exported is None:
+        exported = set(variables)
+    if visited is None:
+        visited = set()
 
-    def execute(statements, variables, guards):
-        frames = []  # if: [reachable, decided, probes, before, paths]; loops: [True, ...]
+    def execute(statements, variables, guards, nonempty, exported):
+        # if: [reachable, decided, probes, (vars, ne, exp), paths, located];
+        # loops: [reachable, False, set(), None, (vars, ne, exp), None]
+        frames = []
+        probed_uuids = {}
         pending = []
         index = 0
 
@@ -851,6 +910,13 @@ def grub_references(text, name, files, variables, bls_entries=None, depth=0):
 
         def probed():
             return guards | {path for frame in frames for path in frame[2]}
+
+        def assign(key, value):
+            located = next((frame[5][1] for frame in reversed(frames)
+                            if frame[5] and frame[5][0] == value), None)
+            variables[key] = located if located is not None else grub_value(value, variables)
+            nonempty.pop(key, None)
+            probed_uuids.pop(key, None)
 
         def check(line, what, word):
             if grub_expand(word, variables) == ('', []):
@@ -868,35 +934,52 @@ def grub_references(text, name, files, variables, bls_entries=None, depth=0):
                 return None
             return place
 
-        def follow(line, place, scope):
+        def follow(line, place, scope, scope_ne, scope_exp):
             if depth + 1 >= GRUB_DEPTH:
                 report(line, f'{place[1]}: sources nest deeper than {GRUB_DEPTH}')
                 return
+            visited.add(place)
             problems.extend(grub_references(files.read(place) or '', grub_file_name(place), files, scope,
-                                            bls_entries, depth + 1))
+                                            bls_entries, depth + 1, scope_ne, scope_exp, visited))
 
         def command(line, words):
             head, args = words[0], words[1:]
             operands = [arg for arg in args if not arg.startswith('-')]
             if head == 'set' and args and '=' in args[0]:
                 key, value = args[0].split('=', 1)
-                variables[key] = grub_value(value, variables)
+                assign(key, value)
                 if key == 'theme':
                     check(line, 'theme', value)
             elif re.match(r'[A-Za-z_][A-Za-z0-9_]*=', head) and not args:
                 key, value = head.split('=', 1)
-                variables[key] = grub_value(value, variables)
+                assign(key, value)
             elif head == 'unset':
                 for key in args:
                     variables.pop(key, None)
+                    nonempty.pop(key, None)
+                    probed_uuids.pop(key, None)
+            elif head == 'export':
+                for key in operands:
+                    exported.add(key)
             elif head.startswith('search'):
                 search(line, head, args)
             elif head in ('regexp', 'probe'):
+                target_var = None
                 for position, arg in enumerate(args):
                     target = arg[6:] if arg.startswith('--set=') else (
                         args[position + 1] if arg in ('--set', '-s') and position + 1 < len(args) else None)
                     if target:
-                        variables[target.split(':')[-1]] = GRUB_UNKNOWN
+                        target_var = target.split(':')[-1]
+                        variables[target_var] = GRUB_UNKNOWN
+                        nonempty.pop(target_var, None)
+                        probed_uuids.pop(target_var, None)
+                if head == 'probe' and target_var and ('--fs-uuid' in args or '-u' in args):
+                    dev_args = [arg for pos, arg in enumerate(args)
+                                if not arg.startswith('-') and args[pos - 1:pos] not in (['--set'], ['-s'])]
+                    if dev_args:
+                        match = re.fullmatch(r'\(([^)]+)\)', dev_args[-1])
+                        if match:
+                            probed_uuids[target_var] = match[1]
             elif head == 'insmod':
                 for module in operands:
                     if module not in files.core:
@@ -913,12 +996,17 @@ def grub_references(text, name, files, variables, bls_entries=None, depth=0):
                         key, equals, value = entry.partition('=')
                         if equals and not entry.startswith('#') and (not wanted or key in wanted):
                             variables[key] = value
+                            nonempty.pop(key, None)
+                            probed_uuids.pop(key, None)
             elif head in ('source', 'configfile') and operands:
                 place = check(line, head, operands[0])
                 if place and head == 'source':
-                    follow(line, place, variables)
+                    follow(line, place, variables, nonempty, exported)
                 elif place:
-                    follow(line, place, dict(variables, config_directory=f'({place[0]}){place[1].rsplit("/", 1)[0]}'))
+                    child_vars = {k: v for k, v in variables.items() if k in exported}
+                    child_vars['config_directory'] = f'({place[0]}){place[1].rsplit("/", 1)[0]}'
+                    child_ne = {k: v for k, v in nonempty.items() if k in exported}
+                    follow(line, place, child_vars, child_ne, set(exported))
             elif head in ('linux', 'devicetree', 'chainloader') and operands:
                 check(line, head, operands[0])
             elif head == 'initrd':
@@ -962,6 +1050,8 @@ def grub_references(text, name, files, variables, bls_entries=None, depth=0):
                 position += 1
             target = target or 'root'
             uuid = grub_value(key or '', variables)
+            nonempty.pop(target, None)
+            probed_uuids.pop(target, None)
             if mode == 'uuid' and uuid:
                 device = files.device(uuid)
                 if device is None:
@@ -970,11 +1060,19 @@ def grub_references(text, name, files, variables, bls_entries=None, depth=0):
             else:
                 variables[target] = GRUB_UNKNOWN  # by label or file: GRUB decides at boot
 
+        def restore(snapshot):
+            before_vars, before_ne, before_exp = snapshot
+            variables.clear()
+            variables.update(before_vars)
+            nonempty.clear()
+            nonempty.update(before_ne)
+            exported.clear()
+            exported.update(before_exp)
+
         def branch_end(frame):
             if frame[0]:
-                frame[4].append(dict(variables))
-            variables.clear()
-            variables.update(frame[3])
+                frame[4].append((dict(variables), dict(nonempty)))
+            restore(frame[3])
 
         while index < len(statements):
             line, words = statements[index]
@@ -983,7 +1081,8 @@ def grub_references(text, name, files, variables, bls_entries=None, depth=0):
                 if words[0] == 'else' and frames and frames[-1][3] is not None:
                     frame = frames[-1]
                     branch_end(frame)
-                    frame[0], frame[2] = not frame[1] and all(outer[0] for outer in frames[:-1]), set()
+                    frame[0], frame[2], frame[5] = (
+                        not frame[1] and all(outer[0] for outer in frames[:-1]), set(), None)
                     frame[1] = frame[1] or frame[0]
                 words = words[1:]
             if not words:
@@ -1008,14 +1107,14 @@ def grub_references(text, name, files, variables, bls_entries=None, depth=0):
                 report(line, '} closes nothing')
             elif head in ('if', 'elif'):
                 if head == 'if':
-                    frames.append([True, False, set(), dict(variables), []])
+                    frames.append([True, False, set(), (dict(variables), dict(nonempty), set(exported)), [], None])
                 elif not frames or frames[-1][3] is None:
                     report(line, 'elif outside an if')
                     continue
                 else:
                     branch_end(frames[-1])
                 frame, condition = frames[-1], words[1:]
-                frame[0] = False
+                frame[0], frame[5] = False, None
                 if not frame[1] and all(outer[0] for outer in frames[:-1]):
                     if condition and grub_test(condition) is None:
                         command(line, condition)
@@ -1023,49 +1122,69 @@ def grub_references(text, name, files, variables, bls_entries=None, depth=0):
                     frame[0], frame[1] = decided is not False, decided is True
                 test = grub_test(condition) or []
                 frame[2] = {path for flag, path in zip(test, test[1:]) if flag in GRUB_PROBES}
+                if frame[0]:
+                    frame[5] = grub_located_partition(test, files, probed_uuids)
+                    if (len(test) == 2 and test[0] == '-n') or len(test) == 1:
+                        var = grub_var_name(test[-1])
+                        if var and variables.get(var) is GRUB_UNKNOWN and var in nonempty:
+                            variables[var] = nonempty[var]
             elif head == 'fi':
                 if not frames or frames[-1][3] is None:
                     report(line, 'fi closes nothing')
                     continue
                 frame = frames.pop()
                 branch_end(frame)
-                paths = frame[4] if frame[1] else frame[4] + [frame[3]]
+                before_vars, before_ne, _ = frame[3]
+                paths = frame[4] if frame[1] else frame[4] + [(before_vars, before_ne)]
+                merged_vars, merged_ne = grub_merge_states(paths) if paths else (before_vars, before_ne)
                 variables.clear()
-                variables.update(grub_merge(paths) if paths else frame[3])
+                variables.update(merged_vars)
+                nonempty.clear()
+                nonempty.update(merged_ne)
             elif head in ('for', 'while', 'until'):
                 if head != 'for' and all(frame[0] for frame in frames):
                     command(line, words[1:])
                 if head == 'for' and len(words) > 1:
                     variables[words[1]] = GRUB_UNKNOWN
-                frames.append([all(frame[0] for frame in frames), False, set(), None, dict(variables)])
+                    nonempty.pop(words[1], None)
+                    probed_uuids.pop(words[1], None)
+                frames.append([all(frame[0] for frame in frames), False, set(), None,
+                               (dict(variables), dict(nonempty), set(exported)), None])
             elif head == 'done':
                 if not frames or frames[-1][3] is not None:
                     report(line, 'done closes nothing')
                     continue
-                before = frames.pop()[4]
-                merged = grub_merge([before, dict(variables)])
+                before_vars, before_ne, _ = frames.pop()[4]
+                merged_vars, merged_ne = grub_merge_states(
+                    [(before_vars, before_ne), (dict(variables), dict(nonempty))])
                 variables.clear()
-                variables.update(merged)
+                variables.update(merged_vars)
+                nonempty.clear()
+                nonempty.update(merged_ne)
             elif all(frame[0] for frame in frames):
                 command(line, words)
         if frames:
             report(statements[-1][0] if statements else 0, 'an if or loop is never closed')
         # Menu entries and functions run after the configuration, each in a copy.
         for body, body_guards in pending:
-            execute(body, dict(variables), body_guards)
+            execute(body, dict(variables), body_guards, dict(nonempty), set(exported))
 
-    execute(list(grub_statements(text)), variables, set())
+    execute(list(grub_statements(text)), variables, set(), nonempty, exported)
     return problems
 
 
 def grub_configuration_problems(files, stubs, grub_dir, main, bls_entries=None):
     """The ESP stubs [(name, text, their directory)] and the configurations
-    they hand over to, then /boot's grub.cfg as GRUB reads it from /boot."""
+    they hand over to, then /boot's grub.cfg if no stub already reached it."""
     problems = []
+    visited = set()
     for name, text, directory in stubs:
-        problems += grub_references(text, name, files, grub_variables('esp', directory), bls_entries)
-    problems += grub_references(main, grub_file_name(('boot', f'{grub_dir}/grub.cfg')), files,
-                                grub_variables('boot', grub_dir), bls_entries)
+        problems += grub_references(text, name, files, grub_variables('esp', directory), bls_entries,
+                                    visited=visited)
+    main_place = ('boot', f'{grub_dir}/grub.cfg')
+    if main_place not in visited:
+        problems += grub_references(main, grub_file_name(main_place), files,
+                                    grub_variables('boot', grub_dir), bls_entries)
     return list(dict.fromkeys(problems))
 
 

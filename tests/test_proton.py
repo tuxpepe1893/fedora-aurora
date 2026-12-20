@@ -37,8 +37,12 @@ class ProtonPreparation(unittest.TestCase):
                                       ('compatibilitytool.vdf', b'GE-Proton11-9-aarch64', 0o644),
                                       ('LICENSE', b'GE license text\n', 0o644),
                                       ('LICENSE.OFL', b'OFL license text\n', 0o644),
+                                      ('files/lib/wine/dxvk/aarch64-windows/d3d11.dll', b'original arm', 0o644),
+                                      ('files/lib/wine/dxvk/i386-windows/d3d11.dll', b'original x86', 0o644),
+                                      ('files/lib/wine/aarch64-windows/ntdll.dll', b'original pe', 0o644),
                                       ('files/lib/wine/aarch64-unix/ntdll.so', b'original fixture', 0o644),
                                       ('files/lib/wine/aarch64-unix/winepulse.so', b'original pulse', 0o644),
+                                      ('files/lib/wine/aarch64-unix/win32u.so', b'original win32u', 0o644),
                                       ('files/lib/wine/aarch64-unix/libarm64ecfex.so', b'orig ec unix', 0o644),
                                       ('files/lib/wine/aarch64-unix/libwow64fex.so', b'orig wow unix', 0o644),
                                       ('files/lib/wine/aarch64-windows/libarm64ecfex.dll', b'orig ec dll', 0o644),
@@ -62,7 +66,7 @@ class ProtonPreparation(unittest.TestCase):
         self.env.pop('STEAM_EXTRA_COMPAT_TOOLS_PATHS', None)
         self.env.pop('AURORA_STEAM_PROTON', None)
 
-    def revision(self, name, with_fex=True, with_pulse=True, with_vkd3d=True):
+    def revision(self, name, with_fex=True, with_pulse=True, with_win32u=True, with_vkd3d=True):
         path = self.packaged / name
         path.mkdir()
         shutil.copyfile(ROOT / 'packages/aurora-proton/prepare-proton.py', path / 'prepare-proton.py')
@@ -76,20 +80,25 @@ class ProtonPreparation(unittest.TestCase):
         if with_fex:
             (path / 'fex/aarch64-unix').mkdir(parents=True)
             (path / 'fex/aarch64-windows').mkdir(parents=True)
-            fex_files = {
+            paired_files = {
+                'files/lib/wine/aarch64-windows/ntdll.dll': ('ntdll.dll', b'patched pe'),
                 'files/lib/wine/aarch64-unix/libarm64ecfex.so': ('fex/aarch64-unix/libarm64ecfex.so', b'patched ec unix'),
                 'files/lib/wine/aarch64-unix/libwow64fex.so': ('fex/aarch64-unix/libwow64fex.so', b'patched wow unix'),
                 'files/lib/wine/aarch64-windows/libarm64ecfex.dll': ('fex/aarch64-windows/libarm64ecfex.dll', b'patched ec dll'),
                 'files/lib/wine/aarch64-windows/libwow64fex.dll': ('fex/aarch64-windows/libwow64fex.dll', b'patched wow dll'),
             }
             replacements = {'files/lib/wine/aarch64-unix/ntdll.so': {'source': 'ntdll.so', 'sha256': ntdll_sha}}
-            for target_rel, (src_rel, content) in fex_files.items():
+            for target_rel, (src_rel, content) in paired_files.items():
                 (path / src_rel).write_bytes(content)
                 replacements[target_rel] = {'source': src_rel, 'sha256': bootstrap.digest(path / src_rel)}
             if with_pulse:
                 (path / 'winepulse.so').write_bytes(b'patched pulse')
                 replacements['files/lib/wine/aarch64-unix/winepulse.so'] = {
                     'source': 'winepulse.so', 'sha256': bootstrap.digest(path / 'winepulse.so')}
+            if with_win32u:
+                (path / 'win32u.so').write_bytes(b'patched win32u')
+                replacements['files/lib/wine/aarch64-unix/win32u.so'] = {
+                    'source': 'win32u.so', 'sha256': bootstrap.digest(path / 'win32u.so')}
             if with_vkd3d:
                 (path / 'vkd3d-proton/aarch64-windows').mkdir(parents=True)
                 for dll, content in (('d3d12.dll', b'patched d3d12'), ('d3d12core.dll', b'patched d3d12core')):
@@ -124,6 +133,8 @@ class ProtonPreparation(unittest.TestCase):
         self.assertEqual(settings.read_text(), 'user_settings = {"PROTON_LOG": "1"}\n')
         self.assertFalse((self.source / 'user_settings.py').exists())
         self.assertEqual((target / 'files/lib/wine/aarch64-unix/ntdll.so').read_bytes(), b'patched fixture')
+        self.assertEqual((target / 'files/lib/wine/aarch64-windows/ntdll.dll').read_bytes(), b'patched pe')
+        self.assertEqual((target / 'files/lib/wine/aarch64-unix/win32u.so').read_bytes(), b'patched win32u')
         self.assertEqual((target / 'files/lib/wine/aarch64-unix/libarm64ecfex.so').read_bytes(), b'patched ec unix')
         self.assertEqual((target / 'files/lib/wine/aarch64-unix/libwow64fex.so').read_bytes(), b'patched wow unix')
         self.assertEqual((target / 'files/lib/wine/aarch64-windows/libarm64ecfex.dll').read_bytes(), b'patched ec dll')
@@ -146,12 +157,42 @@ class ProtonPreparation(unittest.TestCase):
             for rel in (f'aarch64-unix/{name}.so', f'aarch64-windows/{name}.dll'):
                 self.assertEqual((new / wine / rel).read_bytes(), (current / 'fex' / rel).read_bytes())
 
+    def test_tampered_ntdll_dll_prevents_publishing_either_half(self):
+        (self.source / 'ntdll.dll').write_bytes(b'tampered')
+        with mock.patch.object(bootstrap, 'extract') as extract:
+            with self.assertRaisesRegex(ValueError, 'ntdll.dll'):
+                bootstrap.prepare(self.source, self.home / 'data', self.home / 'cache', self.archive)
+            extract.assert_not_called()
+        self.assertFalse((self.home / 'data/aurora-proton' / self.source.name).exists())
+
     def test_tampered_packaged_winepulse_is_rejected_before_extraction(self):
         (self.source / 'winepulse.so').write_bytes(b'tampered')
         with mock.patch.object(bootstrap, 'extract') as extract:
             with self.assertRaisesRegex(ValueError, 'winepulse.so'):
                 bootstrap.prepare(self.source, self.home / 'data', self.home / 'cache', self.archive)
             extract.assert_not_called()
+
+    def test_tampered_packaged_win32u_is_rejected_before_extraction(self):
+        (self.source / 'win32u.so').write_bytes(b'tampered')
+        with mock.patch.object(bootstrap, 'extract') as extract:
+            with self.assertRaisesRegex(ValueError, 'win32u.so'):
+                bootstrap.prepare(self.source, self.home / 'data', self.home / 'cache', self.archive)
+            extract.assert_not_called()
+
+    def test_dxvk_replacement_only_changes_the_selected_architecture(self):
+        rel = 'dxvk/aarch64-windows/d3d11.dll'
+        dll = self.source / rel
+        dll.parent.mkdir(parents=True)
+        dll.write_bytes(b'patched arm')
+        path = self.source / 'manifest.json'
+        manifest = json.loads(path.read_text())
+        manifest['replacements']['files/lib/wine/' + rel] = {'source': rel, 'sha256': bootstrap.digest(dll)}
+        path.write_text(json.dumps(manifest))
+        result = self.run_prepare()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        wine = Path(result.stdout.strip()) / 'files/lib/wine'
+        self.assertEqual((wine / rel).read_bytes(), b'patched arm')
+        self.assertEqual((wine / 'dxvk/i386-windows/d3d11.dll').read_bytes(), b'original x86')
 
     def test_tampered_packaged_fex_dll_is_rejected_before_extraction(self):
         (self.source / 'fex/aarch64-windows/libarm64ecfex.dll').write_bytes(b'tampered dll')
@@ -177,6 +218,8 @@ class ProtonPreparation(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         target = Path(result.stdout.strip())
         self.assertEqual((target / 'files/lib/wine/aarch64-unix/ntdll.so').read_bytes(), b'patched fixture')
+        self.assertEqual((target / 'files/lib/wine/aarch64-windows/ntdll.dll').read_bytes(), b'original pe')
+        self.assertEqual((target / 'files/lib/wine/aarch64-unix/win32u.so').read_bytes(), b'original win32u')
         self.assertEqual((target / 'files/lib/wine/aarch64-windows/libarm64ecfex.dll').read_bytes(), b'orig ec dll')
 
     def test_distro_revision_change_keeps_old_copy_and_uses_new_payload(self):
@@ -515,6 +558,47 @@ class ProtonPreparation(unittest.TestCase):
         self.assertEqual(row['launcher'], '/usr/bin/steam')
 
 
+class ProtonDXVK(unittest.TestCase):
+    def setUp(self):
+        spec = importlib.util.spec_from_file_location('verify_proton', ROOT / 'packages/aurora-proton/verify-proton.py')
+        self.verify = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.verify)
+        self.wine = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        (self.wine / 'kernel32.dll').touch()
+
+    def check(self, **changes):
+        def readobj(tool, mode, path):
+            defaults = {
+                '--file-headers': 'Machine: IMAGE_FILE_MACHINE_ARM64 (0xAA64)',
+                '--coff-exports': 'Ordinal: 1\n  Name: Function\n  RVA: 0x1200\n'
+                                  'Ordinal: 2\n  Name: \n  RVA: 0x0\n'
+                                  'Ordinal: 3\n  Name: \n  RVA: 0x1204\n',
+                '--coff-imports': 'Import {\n  Name: kernel32.dll\n  Symbol: Function (1)\n}',
+            }
+            if path == 'built/d3d9.dll':
+                defaults.update(changes)
+            return defaults[mode]
+
+        with mock.patch.object(self.verify, 'output', side_effect=readobj), mock.patch('builtins.print'):
+            self.verify.verify_graphics('ge', 'built', self.wine, self.verify.DXVK_DLLS)
+
+    def test_accepts_matching_interfaces_and_ignores_empty_export_slots(self):
+        self.check(**{'--coff-exports': 'Ordinal: 1\n  Name: Function\n  RVA: 0x2100\n'
+                                       'Ordinal: 3\n  Name: \n  RVA: 0x2104\n'})
+
+    def test_rejects_missing_ordinal_only_export(self):
+        with self.assertRaisesRegex(ValueError, 'd3d9.dll PE exports differ'):
+            self.check(**{'--coff-exports': 'Ordinal: 1\n  Name: Function\n  RVA: 0x2100\n'})
+
+    def test_rejects_different_machine(self):
+        with self.assertRaisesRegex(ValueError, 'machine differs'):
+            self.check(**{'--file-headers': 'Machine: IMAGE_FILE_MACHINE_AMD64'})
+
+    def test_rejects_unresolved_import(self):
+        with self.assertRaisesRegex(ValueError, 'unresolved imports'):
+            self.check(**{'--coff-imports': 'Import {\n  Name: kernel32.dll\n  Symbol: Missing (2)\n}'})
+
+
 class ProtonSources(unittest.TestCase):
     def test_winepulse_runtime_libraries_are_required_on_minimal_installs(self):
         spec = (ROOT / 'packages/aurora-proton/aurora-proton.spec').read_text()
@@ -553,7 +637,7 @@ class ProtonSources(unittest.TestCase):
             self.assertEqual(pin['extra_sources'][sub_name]['sha256'], sub_record['sha256'], sub_name)
             self.assertEqual(pin['extra_sources'][sub_name]['source_url'], sub_record['source_url'], sub_name)
         pinned = {record['archive_file'] for record in pin['extra_sources'].values()}
-        self.assertEqual(len(pinned), 25)
+        self.assertEqual(len(pinned), 30)
         self.assertLessEqual(pinned, set(sources.values()))
         for record in pin['extra_sources'].values():
             self.assertNotIn('redistribute_source', record)
@@ -562,6 +646,24 @@ class ProtonSources(unittest.TestCase):
         self.assertEqual(hashlib.sha256(vendored.read_bytes()).hexdigest(), patch['sha256'])
         vkd3d_patches = re.search(r'(?m)^%global vkd3d_patches (.+)$', spec).group(1).split()
         self.assertEqual(len(vkd3d_patches), 18)
+        macros = dict(re.findall(r'(?m)^%global (\w+) (.+)$', spec))
+        self.assertEqual(macros['ntdll_patches'].split(), [
+            'wine-arm64-alert-futex.patch',
+            'wine-arm64-alert-adaptive-spin.patch',
+            'wine-arm64-slim-syscall-dispatcher.patch',
+            'wine-ntdll-virtual-query-seqlock.patch',
+            'wine-uninterrupted-section-abort.patch',
+            'wine-arm64-el0-qpc.patch',
+            'ge-proton11-9/wine-arm64-futex-queue-fast-wake.patch',
+            'wine-ntdll-unwind-seqlock-cache.patch',
+        ])
+        self.assertEqual(macros['dxvk_commit'], pin['extra_sources']['dxvk']['commit'])
+        self.assertEqual(macros['dxvk_patches'].split(), ['event-query-routing', 'storage-oom'])
+        self.assertEqual(len(macros['ge_dxvk_patches'].split()), 10)
+        verify_spec = importlib.util.spec_from_file_location('verify_proton', vendored.with_name('verify-proton.py'))
+        verify = importlib.util.module_from_spec(verify_spec)
+        verify_spec.loader.exec_module(verify)
+        self.assertCountEqual(macros['dxvk_dlls'].split(), [name + '.dll' for name in verify.DXVK_DLLS])
         self.assertIn('Requires: mesa-aurora-vulkan-drivers%{?_isa} >= 27.0.0-8', spec)
         self.assertIn('Requires: mesa-aurora-vulkan-drivers%{?_isa} >= 1:27.0.0-8', spec)
 

@@ -1,8 +1,8 @@
-%global commit 95c98aad346f0e4bd5719c03530b5db0550f55a4
+%global commit 5d899997d3526d0d99be4193f4b7453ae4c7657c
 %global selinuxtype targeted
 Name: aurora-firstboot
 Version: 0.1.13
-Release: 18%{?dist}
+Release: 19%{?dist}
 Summary: Aurora per-install root encryption and Linux account setup
 License: MIT
 URL: https://github.com/aurora-silicon/aurora-platform
@@ -163,6 +163,7 @@ fi
 /usr/lib/aurora/
 /usr/lib/dracut/modules.d/97aurora-root/
 %{_unitdir}/aurora-firstboot.service
+%{_unitdir}/aurora-gpu-ready.service
 %{_unitdir}/aurora-disk-rekey.service
 %{_unitdir}/aurora-recovery-key.service
 %{_unitdir}/aurora-recovery-key-done.path
@@ -174,6 +175,10 @@ fi
 %{_unitdir}/aurora-initrd-keymap.path
 %{_unitdir}/aurora-initrd-keymap.service
 %{_unitdir}/display-manager.service.d/aurora-firstboot.conf
+%dir %{_unitdir}/greetd.service.d
+%{_unitdir}/greetd.service.d/aurora-gpu-ready.conf
+%dir %{_unitdir}/plasmalogin.service.d
+%{_unitdir}/plasmalogin.service.d/aurora-gpu-ready.conf
 %{_unitdir}/getty@.service.d/aurora-firstboot.conf
 %{_unitdir}/kmsconvt@.service.d/aurora-firstboot.conf
 %{_unitdir}/kmscon.service.d/aurora-firstboot.conf
@@ -219,6 +224,10 @@ fi
 %{_datadir}/selinux/packages/%{selinuxtype}/aurora_secboot.pp
 
 %changelog
+* Sat Dec 19 2026 DjDeveloperr <hey@djdev.me> - 0.1.13-19
+- Refresh aurora-firstboot pin to aurora-platform 5d899997d352 (aurora-platform#121: prioritize Apple GPU probe and wait for render node before display manager via aurora-gpu-ready.service, plus per-install filesystem IDs #112 and power-modes EAS/battery-scoped balanced/opt-in secondary cluster offlining #111/#117).
+- Package aurora-gpu-ready.service, greetd.service.d/aurora-gpu-ready.conf, and plasmalogin.service.d/aurora-gpu-ready.conf (with directory ownership).
+
 * Wed Dec 16 2026 DjDeveloperr <hey@djdev.me> - 0.1.13-18
 - Refresh aurora-firstboot pin to aurora-platform 95c98aad346f (initrd-root refuses to boot when the boot disk holds two partitions with this image's ESP serial, Boot UUID or Root UUID, and names them).
 

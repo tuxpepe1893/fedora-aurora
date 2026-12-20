@@ -3,9 +3,9 @@ ExcludeArch: %{ix86}
 Name:    ksystemstats
 Version: 6.8.4
 %if 0%{?fedora} >= 45
-Release: 2%{?dist}.aurora
+Release: 3%{?dist}.aurora
 %else
-Release: 1%{?dist}.aurora
+Release: 2%{?dist}.aurora
 %endif
 Summary: KSystemStats is a daemon that collects statistics about the running system.
 
@@ -83,6 +83,10 @@ Requires: %{name}%{?_isa} = %{version}-%{release}
 %caps(cap_perfmon=ep) %{_libexecdir}/ksystemstats_xe_helper
 
 %changelog
+* Sat Dec 19 2026 DjDeveloperr <hey@djdev.me> - 6.8.4-3.aurora
+- Match the M3+ drm_aurora platform driver in LinuxBackend alongside aurora
+  and asahi (6.8.4-2.fc44.aurora on Fedora 44, 6.8.4-3.fc45.aurora on Fedora 45).
+
 * Mon Dec 14 2026 Dj <dj@aurorasilicon.org> - 6.8.4-1.aurora
 - Package ksystemstats 6.8.4 with Apple Silicon AGX GPU (usage, VRAM,
   frequency, temperature, power via agx_stats, gpu_memory, and macsmc_hwmon)

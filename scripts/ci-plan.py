@@ -66,8 +66,9 @@ def last_main_build(sha):
 if event_name == "push" and not requested:
     before = last_main_build(os.environ["GITHUB_SHA"]) or ""
 if requested:
-    if not set(requested) <= set(names):
-        raise SystemExit("Unknown requested package")
+    unknown = sorted(set(requested) - set(names))
+    if unknown:
+        raise SystemExit(f"Unknown requested package: {' '.join(unknown)}")
     result = sorted(set(requested))
 elif event_name not in ("push", "pull_request") or not before.strip("0"):
     result = names

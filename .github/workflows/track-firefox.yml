@@ -58,9 +58,38 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           fetch-depth: 0
+      - name: Import Fedora's current Firefox
+        id: import
+        run: |
+          set -euo pipefail
+          python3 scripts/import-fedora-firefox.py | tee -a "$GITHUB_STEP_SUMMARY"
+          version=$(sed -n 's/^Version:[[:space:]]*//p' packages/firefox/firefox.spec)
+          f44=$(python3 -c 'import json; print(json.load(open("packages/firefox/distgit.json"))["commit"][:7])')
+          f45=$(python3 -c 'import json; print(json.load(open("packages/firefox/f45/distgit.json"))["commit"][:7])')
+          [[ -n $version && -n $f44 && -n $f45 ]] || { echo "::error::could not read version/distgit commits from imported firefox recipe"; exit 1; }
+          branch=auto/firefox-$version-$f44-$f45
+          import_dir="$RUNNER_TEMP/firefox-import"
+          rm -rf "$import_dir"
+          mkdir -p "$import_dir"
+          cp -a packages/firefox/. "$import_dir"
+          git add -A packages/firefox
+          tree=$(git write-tree --prefix=packages/firefox/)
+          git reset -q --hard
+          git clean -fdq packages/firefox
+          {
+            echo "version=$version"
+            echo "f44=$f44"
+            echo "f45=$f45"
+            echo "branch=$branch"
+            echo "tree=$tree"
+            echo "dir=$import_dir"
+          } >> "$GITHUB_OUTPUT"
       - name: Merge a proposal that passed
         id: merge
         if: github.event_name != 'pull_request'
+        env:
+          IMPORT_BRANCH: ${{ steps.import.outputs.branch }}
+          IMPORT_TREE: ${{ steps.import.outputs.tree }}
         run: |
           set -euo pipefail
           git config user.name 'github-actions[bot]'
@@ -71,7 +100,6 @@ jobs:
           shared=$(python3 -c 'import importlib.util as u; s=u.spec_from_file_location("i","scripts/import-rpm-build.py"); m=u.module_from_spec(s); s.loader.exec_module(m); print(" ".join(m.SHARED))')
           failed=0
           git switch -q --detach
-          base=$(git rev-parse HEAD)
           for ref in $(git for-each-ref --format='%(refname:strip=4)' 'refs/remotes/origin/auto/firefox-*'); do
             branch=auto/$ref
             [[ $ref == firefox-* ]] || continue
@@ -80,18 +108,21 @@ jobs:
               act git push origin --delete "$branch"
               continue
             fi
+            tree=$(git rev-parse -q --verify "origin/$branch:packages/firefox" || true)
+            if [[ $branch != "$IMPORT_BRANCH" || $tree != "$IMPORT_TREE" ]]; then
+              say "$branch ${head:0:12}: stale (does not match current import $IMPORT_BRANCH); skipping merge"
+              continue
+            fi
             stale=
             for path in $shared; do
               [[ $(git rev-parse "$head:$path") == $(git rev-parse "HEAD:$path") ]] || stale=$path
             done
             if [[ -n $stale ]]; then
-              say "$branch: $stale changed on main; merging main and rebuilding"
-              git switch -q --detach "$head"
-              git merge -q --no-edit "$base"
-              act git push origin "HEAD:refs/heads/$branch"
-              act gh workflow run rpms.yml --repo "$REPOSITORY" --ref "$branch" -f packages=firefox
-              act gh workflow run checks.yml --repo "$REPOSITORY" --ref "$branch"
-              git switch -q --detach "$base"
+              say "$branch ${head:0:12}: $stale changed on main; skipping merge so proposal refreshes"
+              continue
+            fi
+            if [[ $(git rev-parse HEAD:packages/firefox) == "$IMPORT_TREE" ]]; then
+              say "$branch ${head:0:12}: main already matches current import; skipping merge"
               continue
             fi
             rpm=$(gh api "repos/$REPOSITORY/actions/workflows/rpms.yml/runs?head_sha=$head&event=workflow_dispatch&per_page=20" \
@@ -119,7 +150,6 @@ jobs:
               continue
             fi
             git merge -q --no-ff "$head" -m "Merge Fedora Firefox rebuild $ref"
-            base=$(git rev-parse HEAD)
             act git push origin HEAD:main
             act git push origin --delete "$branch"
             for release in 44 45; do
@@ -129,26 +159,60 @@ jobs:
           done
           echo "failed=$failed" >> "$GITHUB_OUTPUT"
       - name: Propose Fedora's current Firefox
+        env:
+          IMPORT_VERSION: ${{ steps.import.outputs.version }}
+          IMPORT_F44: ${{ steps.import.outputs.f44 }}
+          IMPORT_F45: ${{ steps.import.outputs.f45 }}
+          IMPORT_BRANCH: ${{ steps.import.outputs.branch }}
+          IMPORT_TREE: ${{ steps.import.outputs.tree }}
+          IMPORT_DIR: ${{ steps.import.outputs.dir }}
         run: |
           set -euo pipefail
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           say() { echo "$*" | tee -a "$GITHUB_STEP_SUMMARY"; }
           act() { if [[ $LIVE == true ]]; then "$@"; else say "dry run: $*"; fi; }
-          python3 scripts/import-fedora-firefox.py | tee -a "$GITHUB_STEP_SUMMARY"
-          if [[ -z $(git status --porcelain packages/firefox) ]]; then
+          if [[ $(git rev-parse HEAD:packages/firefox) == "$IMPORT_TREE" ]]; then
             say 'packages/firefox matches Fedora'
             exit 0
           fi
-          version=$(sed -n 's/^Version:[[:space:]]*//p' packages/firefox/firefox.spec)
-          f44=$(python3 -c 'import json; print(json.load(open("packages/firefox/distgit.json"))["commit"][:7])')
-          f45=$(python3 -c 'import json; print(json.load(open("packages/firefox/f45/distgit.json"))["commit"][:7])')
-          branch=auto/firefox-$version-$f44-$f45
+          version=$IMPORT_VERSION
+          f44=$IMPORT_F44
+          f45=$IMPORT_F45
+          branch=$IMPORT_BRANCH
+          shared=$(python3 -c 'import importlib.util as u; s=u.spec_from_file_location("i","scripts/import-rpm-build.py"); m=u.module_from_spec(s); s.loader.exec_module(m); print(" ".join(m.SHARED))')
           if git rev-parse -q --verify "origin/$branch" >/dev/null; then
-            say "$branch is already proposed"
+            head=$(git rev-parse "origin/$branch")
+            stale=
+            for path in $shared; do
+              [[ $(git rev-parse "$head:$path") == $(git rev-parse "HEAD:$path") ]] || stale=$path
+            done
+            if [[ -z $stale && $(git rev-parse -q --verify "origin/$branch:packages/firefox" || true) == "$IMPORT_TREE" ]]; then
+              say "$branch is already proposed"
+              exit 0
+            fi
+            # Same Fedora dist-git commits, but the importer, Aurora patches, or
+            # shared build tooling changed on main: merge main cleanly with
+            # -X theirs and overlay the fresh import without merge conflicts.
+            main=$(git rev-parse HEAD)
+            git switch -q --detach "origin/$branch"
+            git merge -q --no-edit -X theirs "$main" -m "Merge main into $branch"
+            git rm -rq packages/firefox
+            mkdir -p packages/firefox
+            cp -a "$IMPORT_DIR"/. packages/firefox
+            git add -A packages/firefox
+            git diff --cached --quiet || git commit -q -m "firefox: refresh the Fedora Firefox $version import" \
+              -m "Fedora dist-git f44 $f44, f45 $f45, imported again by the current scripts/import-fedora-firefox.py."
+            act git push origin "HEAD:refs/heads/$branch"
+            act gh workflow run rpms.yml --repo "$REPOSITORY" --ref "$branch" -f packages=firefox
+            act gh workflow run checks.yml --repo "$REPOSITORY" --ref "$branch"
+            say "refreshed $branch"
             exit 0
           fi
           git switch -q -c "$branch" "$(git rev-parse HEAD)"
+          git rm -rq packages/firefox
+          mkdir -p packages/firefox
+          cp -a "$IMPORT_DIR"/. packages/firefox
           git add -A packages/firefox
           git commit -q -m "firefox: rebuild Fedora's Firefox $version" \
             -m "Fedora dist-git f44 $f44, f45 $f45, with the RDD V4L2 Request patch."

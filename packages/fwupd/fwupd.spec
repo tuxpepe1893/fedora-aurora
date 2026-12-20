@@ -34,11 +34,12 @@
 Summary:   Firmware update daemon
 Name:      fwupd
 Version:   2.1.10
-Release:   1%{?dist}.aurora4
+Release:   1%{?dist}.aurora5
 License:   LGPL-2.1-or-later
 URL:       https://github.com/fwupd/fwupd
 Source0:   https://github.com/fwupd/fwupd/releases/download/%{version}/%{name}-%{version}.tar.xz
 Patch0:    fwupd-arm-hsi.patch
+Patch1:    fwupd-btrfs-swap.patch
 
 BuildRequires: gettext
 BuildRequires: hwdata
