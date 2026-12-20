@@ -1,0 +1,259 @@
+Subject: [PATCH] kms: Keep CTM-only redraws out of VRR presentation history
+
+A 20 Hz ambient white point ramp can fill the VRR interval history
+with 50 ms samples and make cursor-only flips wait for the next colour
+step. Keep the primary flip needed by apple-dcp, but add the damage at
+frame preparation so existing scene damage takes precedence. Tag the
+primary assignment that actually gets posted, preserving normal flip
+feedback and readiness timing even when a newer update is queued.
+
+Reported-by: Ryan Murray <81541646+RyanTheTide@users.noreply.github.com>
+Signed-off-by: DjDeveloperr <43033058+DjDeveloperr@users.noreply.github.com>
+---
+diff --git a/src/backends/native/meta-crtc-kms.c b/src/backends/native/meta-crtc-kms.c
+--- a/src/backends/native/meta-crtc-kms.c
++++ b/src/backends/native/meta-crtc-kms.c
+@@ -274,16 +274,7 @@
+ 
+   renderer_view = meta_renderer_get_view_for_crtc (renderer, crtc);
+   if (renderer_view)
+-    {
+-      ClutterStageView *stage_view = CLUTTER_STAGE_VIEW (renderer_view);
+-
+-      /* A colour-only update leaves the frame with nothing to paint, so it is
+-       * committed without a buffer being scanned out. On apple-dcp the panel
+-       * keeps showing the previous matrix until something else repaints, so
+-       * damage the view to make the update carry a frame. */
+-      clutter_stage_view_add_redraw_clip (stage_view, NULL);
+-      clutter_stage_view_schedule_update (stage_view);
+-    }
++    clutter_stage_view_schedule_update (CLUTTER_STAGE_VIEW (renderer_view));
+ }
+ 
+ static gboolean
+diff --git a/src/backends/native/meta-frame-native.c b/src/backends/native/meta-frame-native.c
+--- a/src/backends/native/meta-frame-native.c
++++ b/src/backends/native/meta-frame-native.c
+@@ -43,6 +43,7 @@
+   GPollFD sync;
+ 
+   gboolean async_flip;
++  gboolean ctm_redraw;
+ };
+ 
+ static void
+@@ -272,6 +273,18 @@
+ }
+ 
+ void
++meta_frame_native_mark_ctm_redraw (MetaFrameNative *frame_native)
++{
++  frame_native->ctm_redraw = TRUE;
++}
++
++gboolean
++meta_frame_native_is_ctm_redraw (MetaFrameNative *frame_native)
++{
++  return frame_native->ctm_redraw;
++}
++
++void
+ meta_frame_native_set_async_flip (MetaFrameNative *frame_native,
+                                   gboolean         async_flip)
+ {
+diff --git a/src/backends/native/meta-frame-native.h b/src/backends/native/meta-frame-native.h
+--- a/src/backends/native/meta-frame-native.h
++++ b/src/backends/native/meta-frame-native.h
+@@ -80,6 +80,10 @@
+ gboolean
+ meta_frame_native_is_ready (MetaFrameNative *frame_native);
+ 
++void meta_frame_native_mark_ctm_redraw (MetaFrameNative *frame_native);
++
++gboolean meta_frame_native_is_ctm_redraw (MetaFrameNative *frame_native);
++
+ void
+ meta_frame_native_set_async_flip (MetaFrameNative *frame_native,
+                                   gboolean         async_flip);
+diff --git a/src/backends/native/meta-kms-crtc.c b/src/backends/native/meta-kms-crtc.c
+--- a/src/backends/native/meta-kms-crtc.c
++++ b/src/backends/native/meta-kms-crtc.c
+@@ -1092,7 +1092,14 @@
+ }
+ 
++int64_t
++meta_kms_crtc_get_min_present_interval_us (MetaKmsCrtc *crtc)
++{
++  return crtc->vrr.min_present_interval_us;
++}
++
+ void
+ meta_kms_crtc_set_vrr_presentation_time (MetaKmsCrtc *crtc,
+-                                         int64_t      presentation_us)
++                                         int64_t      presentation_us,
++                                         gboolean     ctm_redraw)
+ {
+   struct _VRR *vrr = &crtc->vrr;
+@@ -1100,5 +1107,8 @@
+   int idx = vrr->idx;
+ 
+-  if (presentation_us <= 0)
++  /* A colour ramp says nothing about when the next scene frame is due.
++   * Leave both the interval ring and its time origin alone.
++   */
++  if (ctm_redraw || presentation_us <= 0)
+     return;
+ 
+diff --git a/src/backends/native/meta-kms-crtc.h b/src/backends/native/meta-kms-crtc.h
+--- a/src/backends/native/meta-kms-crtc.h
++++ b/src/backends/native/meta-kms-crtc.h
+@@ -90,4 +90,9 @@
+ 
++META_EXPORT_TEST
+ void meta_kms_crtc_set_vrr_presentation_time (MetaKmsCrtc *crtc,
+-                                              int64_t      presentation_us);
++                                              int64_t      presentation_us,
++                                              gboolean     ctm_redraw);
++
++META_EXPORT_TEST
++int64_t meta_kms_crtc_get_min_present_interval_us (MetaKmsCrtc *crtc);
+ 
+diff --git a/src/backends/native/meta-kms-impl-device.c b/src/backends/native/meta-kms-impl-device.c
+--- a/src/backends/native/meta-kms-impl-device.c
++++ b/src/backends/native/meta-kms-impl-device.c
+@@ -71,6 +71,7 @@
+   gboolean cursor_moved_last_frame;
+   gboolean pending_page_flip;
+   gboolean pending_schedule_process;
++  gboolean posted_ctm_redraw;
+   int64_t kms_ready_time_us;
+ 
+   struct {
+@@ -1527,7 +1528,8 @@
+       !crtc_frame->pending_update &&
+       meta_kms_crtc_get_current_state (crtc)->vrr.enabled)
+     {
+-      meta_kms_crtc_set_vrr_presentation_time (crtc, presentation_time_us);
++      meta_kms_crtc_set_vrr_presentation_time (crtc, presentation_time_us,
++                                               crtc_frame->posted_ctm_redraw);
+       crtc_frame->kms_ready_time_us = 0;
+     }
+ 
+@@ -1681,7 +1683,14 @@
+   if (crtc_frame &&
+       meta_kms_feedback_get_result (feedback) == META_KMS_FEEDBACK_PASSED)
+     {
++      MetaKmsPlaneAssignment *primary_assignment;
+       MetaKmsPlaneAssignment *cursor_assignment;
++
++      primary_assignment =
++        meta_kms_update_get_primary_plane_assignment (update, latch_crtc);
++      crtc_frame->posted_ctm_redraw =
++        primary_assignment &&
++        (primary_assignment->flags & META_KMS_ASSIGN_PLANE_FLAG_CTM_REDRAW);
+ 
+       crtc_frame->pending_page_flip = TRUE;
+       crtc_frame->pending_schedule_process = FALSE;
+diff --git a/src/backends/native/meta-kms-update.h b/src/backends/native/meta-kms-update.h
+--- a/src/backends/native/meta-kms-update.h
++++ b/src/backends/native/meta-kms-update.h
+@@ -40,6 +40,7 @@
+   META_KMS_ASSIGN_PLANE_FLAG_FB_UNCHANGED = 1 << 0,
+   META_KMS_ASSIGN_PLANE_FLAG_ALLOW_FAIL = 1 << 1,
+   META_KMS_ASSIGN_PLANE_FLAG_DISABLE_IMPLICIT_SYNC = 1 << 2,
++  META_KMS_ASSIGN_PLANE_FLAG_CTM_REDRAW = 1 << 3,
+ } MetaKmsAssignPlaneFlag;
+ 
+ struct _MetaKmsPageFlipListenerVtable
+diff --git a/src/backends/native/meta-onscreen-native.c b/src/backends/native/meta-onscreen-native.c
+--- a/src/backends/native/meta-onscreen-native.c
++++ b/src/backends/native/meta-onscreen-native.c
+@@ -825,6 +825,10 @@
+       scanout = meta_frame_native_get_scanout (frame_native);
+ 
+       get_primary_plane_rects (buffer, scanout, &src_rect, &dst_rect);
++
++      /* Keep the marker with the primary plane across KMS update merges. */
++      if (meta_frame_native_is_ctm_redraw (frame_native))
++        flags |= META_KMS_ASSIGN_PLANE_FLAG_CTM_REDRAW;
+ 
+       plane_assignment = assign_primary_plane (crtc_kms,
+                                                buffer,
+@@ -2438,6 +2442,21 @@
+       kms_update = meta_frame_native_ensure_kms_update (frame_native,
+                                                         kms_device);
+ 
++      /* apple-dcp needs a primary flip to latch a new matrix. Wait until
++       * layout has finished so we can distinguish damage from the scene
++       * from a redraw forced solely to carry the CTM.
++       */
++      if (onscreen_native->view)
++        {
++          ClutterStageView *view = CLUTTER_STAGE_VIEW (onscreen_native->view);
++
++          if (!clutter_stage_view_has_redraw_clip (view))
++            {
++              meta_frame_native_mark_ctm_redraw (frame_native);
++              clutter_stage_view_add_redraw_clip (view, NULL);
++            }
++        }
++
+       ctm = meta_crtc_kms_peek_ctm (crtc_kms);
+       meta_kms_update_set_crtc_ctm (kms_update, kms_crtc, ctm);
+       onscreen_native->property.ctm.invalidated = FALSE;
+diff --git a/src/tests/kms-utils-unit-tests.c b/src/tests/kms-utils-unit-tests.c
+--- a/src/tests/kms-utils-unit-tests.c
++++ b/src/tests/kms-utils-unit-tests.c
+@@ -20,6 +20,7 @@
+ 
+ #include <glib.h>
+ 
++#include "backends/native/meta-kms-crtc.h"
+ #include "backends/native/meta-kms-utils.h"
+ #include "backends/native/meta-kms-update.h"
+ 
+@@ -285,8 +286,44 @@
+ }
+ 
+ static void
++meta_test_kms_vrr_ctm_redraw (void)
++{
++  g_autoptr (MetaKmsCrtc) crtc = g_object_new (META_TYPE_KMS_CRTC, NULL);
++  int64_t time_us = G_USEC_PER_SEC;
++
++  meta_kms_crtc_set_vrr_presentation_time (crtc, time_us, FALSE);
++
++  /* Five seconds of 20 Hz white point changes on an idle desktop. */
++  for (int i = 0; i < 100; i++)
++    {
++      time_us += 50000;
++      meta_kms_crtc_set_vrr_presentation_time (crtc, time_us, TRUE);
++    }
++  g_assert_cmpint (meta_kms_crtc_get_min_present_interval_us (crtc), ==, 0);
++
++  /* A colour-only flip between real frames must not shorten the interval. */
++  for (int i = 0; i < 5; i++)
++    {
++      time_us += 8333;
++      meta_kms_crtc_set_vrr_presentation_time (crtc, time_us, FALSE);
++      meta_kms_crtc_set_vrr_presentation_time (crtc, time_us + 4000, TRUE);
++    }
++  g_assert_cmpint (meta_kms_crtc_get_min_present_interval_us (crtc), ==, 8333);
++
++  /* A real 20 Hz workload must still train the predictor. */
++  for (int i = 0; i < 4; i++)
++    {
++      time_us += 50000;
++      meta_kms_crtc_set_vrr_presentation_time (crtc, time_us, FALSE);
++    }
++  g_assert_cmpint (meta_kms_crtc_get_min_present_interval_us (crtc), ==, 50000);
++}
++
++static void
+ init_kms_utils_tests (void)
+ {
++  g_test_add_func ("/backends/native/kms/vrr/ctm-redraw",
++                   meta_test_kms_vrr_ctm_redraw);
+   g_test_add_func ("/backends/native/kms/refresh-rate",
+                    meta_test_kms_refresh_rate);
+   g_test_add_func ("/backends/native/kms/vblank-duration",

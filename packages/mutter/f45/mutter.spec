@@ -20,7 +20,7 @@
 
 Name:          mutter
 Version:       51.2
-Release:       1%{?dist}.aurora
+Release:       2%{?dist}.aurora
 Summary:       Window and compositing manager based on Clutter
 
 # Automatically converted from old format: GPLv2+ - review is highly recommended.
@@ -110,6 +110,9 @@ Patch65:       0065-onscreen-native-Keep-VRR-on-and-hold-external-desktops-at-th
 
 # Reschedule deferred hardware cursor updates after an in-flight page flip completes.
 Patch66:       0066-kms-impl-device-Reschedule-deferred-cursor-updates-after-page-flip.patch
+
+# A redraw forced by a CTM change must not set the VRR cursor cadence.
+Patch67:       0067-kms-Keep-CTM-only-redraws-out-of-VRR-history.patch
 
 BuildRequires: cvt
 BuildRequires: desktop-file-utils
@@ -356,6 +359,9 @@ xvfb-run -a meson test -C %{_vpath_builddir} --no-rebuild --print-errorlogs --nu
 %{_libexecdir}/mutter-devkit
 
 %changelog
+* Sat Dec 19 2026 DjDeveloperr <43033058+DjDeveloperr@users.noreply.github.com> - 51.2-2.aurora
+- Keep Ambient White Point redraws out of the VRR cursor timing history.
+
 * Sat Dec 19 2026 Ryan Murray <ryan@aurorasilicon.org> - 51.2-1.aurora
 - Update to 51.2. Drop the upstream touch and backlight fixes, refresh patch
   context, and keep the deferred cursor reschedule patch.
