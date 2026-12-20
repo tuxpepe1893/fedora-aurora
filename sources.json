@@ -739,7 +739,16 @@
     "source_url": "https://download.gnome.org/sources/gnome-control-center/50/gnome-control-center-50.5.tar.xz",
     "archive_root": "gnome-control-center-50.5",
     "archive_file": "gnome-control-center-50.5.tar.xz",
-    "sha256": "72553f5ad05bd41ac2002c462877886f585d39e27fa5373cbff27342ffd5ee13"
+    "sha256": "72553f5ad05bd41ac2002c462877886f585d39e27fa5373cbff27342ffd5ee13",
+    "extra_sources": {
+      "aurora-platform": {
+        "repository": "https://github.com/aurora-silicon/aurora-platform",
+        "commit": "4814bff71842679f32e72a0dbe576a9dc3a5e5aa",
+        "source_url": "https://codeload.github.com/aurora-silicon/aurora-platform/tar.gz/4814bff71842679f32e72a0dbe576a9dc3a5e5aa",
+        "archive_root": "aurora-platform-4814bff71842679f32e72a0dbe576a9dc3a5e5aa",
+        "sha256": "61b05f5eb2e13198e239182a1b829928e7a8091dbc765b638bd441c484f3a4af"
+      }
+    }
   },
   "geoclue2": {
     "repository": "https://gitlab.freedesktop.org/geoclue/geoclue",

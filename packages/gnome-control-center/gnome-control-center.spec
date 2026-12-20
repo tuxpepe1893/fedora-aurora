@@ -18,17 +18,16 @@
 
 Name:           gnome-control-center
 Version:        50.5
-Release:        1%{?dist}.aurora1
+Release:        1%{?dist}.aurora2
 Summary:        Utilities to configure the GNOME desktop
 
-License:        GPL-2.0-or-later AND CC0-1.0
+License:        GPL-2.0-or-later AND GPL-2.0-only AND CC0-1.0
 URL:            https://gitlab.gnome.org/GNOME/gnome-control-center/
 Source0:        https://download.gnome.org/sources/%{name}/50/%{name}-%{tarball_version}.tar.xz
 
 Source1:        cc-click-level.h
-Source2:        aurora-trackpad-click
-Source3:        org.aurorasilicon.trackpad.policy
-Source4:        65-aurora-trackpad-level.rules
+%global trackpad_commit 4814bff71842679f32e72a0dbe576a9dc3a5e5aa
+Source2:        aurora-platform-%{trackpad_commit}.tar.gz
 
 # Aurora: Night Light switch for the ambient white point
 Patch0:         0001-display-ambient-white-point-switch.patch
@@ -42,6 +41,8 @@ Patch2:         0003-mouse-Offer-host-trackpad-click-levels.patch
 Patch3:         device-security.patch
 Requires:       fwupd >= 2.1.10-1%{?dist}.aurora1
 
+BuildRequires:  make
+BuildRequires:  python3
 BuildRequires:  systemd-rpm-macros
 BuildRequires:  blueprint-compiler >= %{blueprint_compiler_version}
 BuildRequires:  desktop-file-utils
@@ -176,7 +177,7 @@ can install configuration files that are picked up by the control-center
 utilities.
 
 %prep
-%autosetup -p1 -n %{name}-%{tarball_version}
+%autosetup -a 2 -p1 -n %{name}-%{tarball_version}
 install -m644 %{SOURCE1} panels/mouse/cc-click-level.h
 
 %build
@@ -201,10 +202,7 @@ install -m644 %{SOURCE1} panels/mouse/cc-click-level.h
 
 %install
 %meson_install
-install -Dm755 %{SOURCE2} %{buildroot}%{_libexecdir}/aurora-trackpad-click
-install -Dm644 %{SOURCE3} %{buildroot}%{_datadir}/polkit-1/actions/org.aurorasilicon.trackpad.policy
-install -Dm644 %{SOURCE4} %{buildroot}%{_udevrulesdir}/65-aurora-trackpad-level.rules
-install -d %{buildroot}%{_localstatedir}/lib/aurora-trackpad
+%make_install -C aurora-platform-%{trackpad_commit}/trackpad
 
 # We do want this
 mkdir -p $RPM_BUILD_ROOT%{_datadir}/gnome/wm-properties
@@ -215,6 +213,10 @@ rm -rf $RPM_BUILD_ROOT%{_datadir}/gnome/cursor-fonts
 
 %find_lang %{name} --all-name --with-gnome
 
+%check
+cd aurora-platform-%{trackpad_commit}
+python3 -m unittest discover -s tests -p test_trackpad.py
+
 %files -f %{name}.lang
 %license COPYING
 %doc NEWS README.md
@@ -223,6 +225,8 @@ rm -rf $RPM_BUILD_ROOT%{_datadir}/gnome/cursor-fonts
 %{_datadir}/polkit-1/actions/org.aurorasilicon.trackpad.policy
 %{_udevrulesdir}/65-aurora-trackpad-level.rules
 %dir %{_localstatedir}/lib/aurora-trackpad
+%{_unitdir}/aurora-trackpad-restore.service
+%{_unitdir}/multi-user.target.wants/aurora-trackpad-restore.service
 %{_datadir}/applications/*.desktop
 %{_datadir}/bash-completion/completions/gnome-control-center
 %{_datadir}/dbus-1/services/org.gnome.Settings.SearchProvider.service
@@ -253,6 +257,9 @@ rm -rf $RPM_BUILD_ROOT%{_datadir}/gnome/cursor-fonts
 %dir %{_datadir}/gnome/wm-properties
 
 %changelog
+* Sun Dec 20 2026 DjDeveloperr <43033058+DjDeveloperr@users.noreply.github.com> - 50.5-1.aurora2
+- Use the shared trackpad helper and offer Force Click Key in Touchpad settings
+
 * Fri Dec 18 2026 Ryan Murray <ryan@aurorasilicon.org> - 50.5-1.aurora1
 - Update to 50.5.
 
