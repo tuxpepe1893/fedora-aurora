@@ -28,6 +28,8 @@ Use a dedicated GNUPGHOME outside this checkout. Verify the public key fingerpri
       --fingerprint "$FINGERPRINT" --origin "$HTTPS_ORIGIN" --inputs "$INPUT" --output "$SITE"
     /usr/bin/python3 publish.py "$SITE" --worker "$WORKER" --fingerprint "$FINGERPRINT"
 
+When refreshing the same signing key, pass `--previous-site DIR` to build.py with the previous release directory. It reuses the exact signed bytes of packages with unchanged paths, including split sources. Every part must match the checkout's pinned release.sha256. Every RPM must pass signature checks and match the reviewed header. A mismatch stops the build. Bump the RPM release when changing package contents. This lets DNF use cached metadata for unchanged packages.
+
 The second command checks the signed manifests, repeats upstream comparison and asks the Cloudflare CLI to validate an assets-only deployment. Its default is a dry run. The HTTPS origin must match the chosen deployment. The repo file is disabled and limited to the five selected packages. Test with an isolated DNF cache. Record the printed manifest digest for rollback.
 
 ## Publish and roll back
