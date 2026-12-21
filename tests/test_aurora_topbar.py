@@ -381,6 +381,40 @@ const pgSharp = parsePanelGeometry(
     'panel_width 2560\\npanel_height 1600\\ncorner_radius 0 0 0 0\\nnotch_rows 0\\nsafe_area_top_insets 0 0\\nscanout_offset_y 0\\n'
 );
 assert.deepEqual(projectTopBarInsets(pgSharp, 1280, 800, 0), {{left: 0, right: 0}});
+
+// With the real bar height the inset is concentric: the pill's round end keeps
+// GNOME's own top margin from the corner arc, neither cut off nor over-padded.
+// [geometry, bar height in native px at 200%]
+for (const [pg, bar200] of [[pgProled, 96], [pg6121, 74], [pgAir13, 64], [pgRoundedBar, 64]]) {{
+    const R = pg.cornerRadius.topRight;
+    for (const uiScale of [1, 4 / 3, 1.5, 5 / 3, 2]) {{
+        const mw = Math.round(pg.panelWidth / uiScale);
+        const mh = Math.round(pg.panelHeight / uiScale);
+        const scale = mw / pg.panelWidth;
+        const bar = pg.notchRows ? Math.ceil(bar200 * scale) : 32;
+        const {{left, right}} = projectTopBarInsets(pg, mw, mh, 0, bar);
+        assert.equal(left, right);
+        const margin = 3 / scale;
+        const half = bar / 2 / scale;
+        const cap = half - margin;
+        const cx = right / scale + half;
+        const gap = cx >= R
+            ? margin
+            : R - Math.hypot(R - cx, Math.max(0, R - half)) - cap;
+        assert.ok(gap >= margin - 1e-6, `R=${{R}} ui=${{uiScale}} gap=${{gap}}`);
+        assert.ok(right / scale <= Math.max(0, R - half) + 1 + 1 / scale,
+            `R=${{R}} ui=${{uiScale}} over-padded by ${{right}}`);
+    }}
+}}
+assert.deepEqual(projectTopBarInsets(pgProled, 1512, 993, 0, 48), {{left: 7, right: 7}});
+assert.deepEqual(projectTopBarInsets(pg6121, 1728, 1117, 0, 37), {{left: 1, right: 1}});
+assert.deepEqual(projectTopBarInsets(pgAir13, 1280, 832, 0, 32), {{left: 1, right: 1}});
+assert.deepEqual(projectTopBarInsets(pgRoundedBar, 1204, 753, 0, 32), {{left: 1, right: 1}});
+assert.deepEqual(projectTopBarInsets(pgProled, 1512, 993, 0, 200), {{left: 0, right: 0}});
+assert.deepEqual(projectTopBarInsets(pgProled, 1512, 945, 0, 32), {{left: 0, right: 0}});
+assert.deepEqual(projectTopBarInsets(pgProled, 1512, 993, 0, NaN), {{left: 31, right: 31}});
+assert.deepEqual(projectTopBarInsets(
+    {{...pgProled, cornerRadius: null}}, 1512, 993, 0, 48), {{left: 7, right: 7}});
 assert.deepEqual(projectTopBarInsets(null, 1280, 800, 0), {{left: 0, right: 0}});
 assert.equal(parsePanelGeometry('panel_width 0\\npanel_height 1000\\n'), null);
 assert.equal(parsePanelGeometry('panel_width 1000\\npanel_height 1000\\nsafe_area_top_insets 600 500\\n'), null);
