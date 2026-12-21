@@ -23,23 +23,28 @@ def fetch(path):
         return data
 
 
-def main():
+def check_release(read=fetch):
+    # During a deployment an edge can still serve the previous index. Bind
+    # the manifest checks to the same bytes whose signatures were checked.
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         ring = root / 'trusted.gpg'
         subprocess.run(['gpg', '--batch', '--dearmor', '-o', ring, HERE / KEY], check=True)
         for name in ['SHA256SUMS', PREFIX + 'repomd.xml']:
             p = root / Path(name).name
-            p.write_bytes(fetch(name))
+            p.write_bytes(read(name))
             sig = p.with_suffix(p.suffix + '.asc')
-            sig.write_bytes(fetch(name + '.asc'))
+            sig.write_bytes(read(name + '.asc'))
             subprocess.run(['gpgv', '--keyring', ring, sig, p], check=True)
         sums = (root / 'SHA256SUMS').read_bytes()
         if sums != (HERE / 'release.sha256').read_bytes():
             raise ValueError('live manifest differs from reviewed publication')
         hashes = {line.split('  ')[1]: line.split('  ')[0] for line in sums.decode().splitlines()}
         for name in [KEY, 'j715-testing.repo', 'upstream.json', PREFIX + 'repomd.xml']:
-            data = fetch(name)
+            if name == PREFIX + 'repomd.xml':
+                data = (root / 'repomd.xml').read_bytes()
+            else:
+                data = read(name)
             if hashlib.sha256(data).hexdigest() != hashes[name]:
                 raise ValueError('unexpected release file: ' + name)
             if name == KEY and data != (HERE / KEY).read_bytes():
@@ -51,4 +56,4 @@ def main():
 
 
 if __name__ == '__main__':
-    main()
+    check_release()
