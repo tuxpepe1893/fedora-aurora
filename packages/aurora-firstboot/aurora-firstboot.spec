@@ -2,7 +2,7 @@
 %global selinuxtype targeted
 Name: aurora-firstboot
 Version: 0.1.13
-Release: 23%{?dist}
+Release: 24%{?dist}
 Summary: Aurora per-install root encryption and Linux account setup
 License: MIT
 URL: https://github.com/aurora-silicon/aurora-platform
@@ -235,6 +235,11 @@ fi
 %{_datadir}/selinux/packages/%{selinuxtype}/aurora_secboot.pp
 
 %changelog
+* Mon Dec 21 2026 tuxpepe1893 <95068538+tuxpepe1893@users.noreply.github.com> - 0.1.13-24
+- Check the selected device tree and decompressed U-Boot against signed payloads.
+- Add read-only owner trial checks for the committed Stage 2, fallback, UKI and
+  SEP boot-chain requirements. Refuse unresolved trial markers.
+
 * Mon Dec 21 2026 tuxpepe1893 <95068538+tuxpepe1893@users.noreply.github.com> - 0.1.13-23
 - Verify owner-signed UKIs before publication and check staged rollback floors.
   Sign enforcing payloads before the Stage 2 image and check the measured boot
