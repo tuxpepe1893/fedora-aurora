@@ -100,7 +100,7 @@ Name:           ffmpeg
 %global pkg_name %{name}%{?pkg_suffix}
 
 Version:        9.0.2
-Release:        4%{?dist}.aurora5
+Release:        4%{?dist}.aurora6
 Summary:        A complete solution to record, convert and stream audio and video
 License:        GPL-3.0-or-later
 URL:            https://ffmpeg.org/
@@ -141,6 +141,12 @@ Patch900:       0001-avcodec-v4l2_buffers-use-the-driver-s-strides-for-si.patch
 Patch901:       0002-avcodec-v4l2_context-pick-the-raw-V4L2-format-the-dr.patch
 Patch902:       0003-avcodec-v4l2_m2m-add-ProRes-decoder-and-encoder.patch
 Patch903:       0004-avcodec-v4l2_m2m-pass-ProRes-encoder-colour-tags.patch
+
+# FFmpeg 9.0.2 uses build-time Vulkan shaders. Backport upstream's mirror and
+# transpose fixes, including landscape passthrough for legacy directions 4–7.
+Patch910:       ffmpeg-vulkan-flip.patch
+Patch911:       ffmpeg-vulkan-transpose.patch
+Patch912:       ffmpeg-vulkan-legacy-directions.patch
 
 # Add first_dts getter to libavformat for Chromium
 # See: https://bugzilla.redhat.com/show_bug.cgi?id=2240127
@@ -1039,6 +1045,9 @@ rm -rf %{buildroot}%{_datadir}
 
 
 %changelog
+* Mon Dec 21 2026 tuxpepe1893 <95068538+tuxpepe1893@users.noreply.github.com> - 9.0.2-4.aurora6
+- Backport upstream Vulkan flip and transpose fixes for all directions.
+
 * Sat Dec 12 2026 Ryan Murray <ryan@aurorasilicon.org> - 9.0.2-4.aurora5
 - Pass color metadata to V4L2 encoders before setting the output format.
 
