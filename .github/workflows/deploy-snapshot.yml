@@ -182,7 +182,7 @@ jobs:
     # Optional (AUTO_IMAGES=true): rebuild the three images from the feed
     # testing now serves. Payloads and catalog adoption remain separate steps.
     needs: [assemble, record]
-    if: always() && needs.record.result == 'success' && inputs.channel == 'testing' && (inputs.fedora-release == '44' || inputs.fedora-release == '') && vars.AUTO_IMAGES == 'true'
+    if: always() && needs.record.result == 'success' && inputs.channel == 'testing' && inputs.fedora-release == '45' && vars.AUTO_IMAGES == 'true'
     runs-on: ubuntu-24.04
     permissions:
       actions: write

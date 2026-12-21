@@ -158,15 +158,9 @@ class WiringTests(unittest.TestCase):
         self.assertLess(closure, step.index('tar --sort=name'))
         self.assertNotIn('continue-on-error', step)
 
-    def test_fedora_45_publication_runs_the_same_collect_job(self):
-        follow = (ROOT / '.github/workflows/publish-fedora45.yml').read_text()
-        self.assertIn('gh workflow run publish.yml --repo "$GITHUB_REPOSITORY" --ref main -f fedora-release=45', follow)
-        publish = (ROOT / '.github/workflows/publish.yml').read_text()
-        self.assertIn("options: ['44', '45']", publish)
-
-    def test_source_checks_run_the_real_check_for_both_releases(self):
+    def test_source_checks_run_the_real_check(self):
         closure = job((ROOT / '.github/workflows/checks.yml').read_text(), 'repository-closure')
-        self.assertIn("release: ['44', '45']", closure)
+        self.assertIn("release: ['45']", closure)
         self.assertIn('registry.fedoraproject.org/fedora:${{ matrix.release }}', closure)
         self.assertIn('bash /src/scripts/test-repository-closure', closure)
         # The probe test assembles its Edge case with the publisher's own script.

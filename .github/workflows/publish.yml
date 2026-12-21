@@ -3,10 +3,10 @@ on:
   workflow_dispatch:
     inputs:
       fedora-release:
-        description: Fedora release (45 publishes testing only)
+        description: Fedora release. Fedora 44 is frozen and can't be published any more
         type: choice
-        options: ['44', '45']
-        default: '44'
+        options: ['45']
+        default: '45'
       build-run:
         description: Optional native RPM run IDs (recipes must match merged main). Empty resolves the newest build of every package
         default: ''
@@ -47,12 +47,12 @@ concurrency:
     ${{ (github.event_name != 'workflow_run' ||
          github.event.workflow_run.conclusion == 'success' ||
          (github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'failure')) &&
-        format('repository-publication-{0}', inputs.fedora-release || '44') ||
+        format('repository-publication-{0}', inputs.fedora-release || '45') ||
         format('repository-publication-skipped-{0}', github.run_id) }}
   cancel-in-progress: false
 env:
-  FEDORA_RELEASE: ${{ inputs.fedora-release || '44' }}
-  FEDORA_IMAGE: ${{ inputs.fedora-release == '45' && 'registry.fedoraproject.org/fedora:45' || 'registry.fedoraproject.org/fedora:44@sha256:b96f024cecbe9515eb049107d2856e7ad923f7aac09a3c90e7a0d52a46fa3454' }}
+  FEDORA_RELEASE: ${{ inputs.fedora-release || '45' }}
+  FEDORA_IMAGE: registry.fedoraproject.org/fedora:45
 jobs:
   plan:
     # A failed main push may leave current recipes without a successful
@@ -538,7 +538,7 @@ jobs:
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-checksums: assets/SHA256SUMS
-      - name: Publish the immutable Fedora ${{ inputs.fedora-release || '44' }} snapshot
+      - name: Publish the immutable Fedora ${{ inputs.fedora-release || '45' }} snapshot
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ needs.plan.outputs.release-tag }}
@@ -568,5 +568,5 @@ jobs:
     with:
       channel: testing
       limit-packages: ${{ needs.plan.outputs.deploy == 'allowlist' }}
-      fedora-release: ${{ inputs.fedora-release || '44' }}
+      fedora-release: ${{ inputs.fedora-release || '45' }}
       release-tag: ${{ needs.release.outputs.tag }}

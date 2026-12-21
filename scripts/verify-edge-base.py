@@ -432,7 +432,8 @@ def verify_snapshot_producer(builds, used_receipts, current_commit, scratch, fed
             gcp = 'gcp_provenance' in receipt
             if gcp:
                 evidence = receipt['gcp_provenance']
-                if (expected_arch != 'aarch64' or live_run.get('head_branch') != 'main'
+                if ((expected_arch == 'x86_64') != (name in rpm_provenance.X86_PACKAGES)
+                        or live_run.get('head_branch') != 'main'
                         or not isinstance(evidence, dict) or evidence.get('run_id') != run_id):
                     continue
             if run['head_sha'] != source_commit:

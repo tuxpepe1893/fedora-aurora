@@ -34,6 +34,20 @@ class TestRpmProvenance(unittest.TestCase):
         for delta in ({'labels': ['self-hosted']}, {'runner_group_id': 2}, {'runner_group_name': 'other'},
                       {'runner_name': 'unrecognized'}, {'conclusion': 'failure'}, {'run_id': 0}):
             self.assertFalse(verify(jobs=[managed | delta]))
+        # Only the kernel may also come from the 32-vCPU size.
+        big = managed | {'name': 'rpm (44, kernel-aurora)', 'labels': [provenance.NAMESPACE_KERNEL_LABEL]}
+        def kernel(job, fedora=44):
+            return provenance.gcp_build_invocations(META, REPO, 'kernel-aurora', fedora, jobs=[job])
+        self.assertTrue(kernel(big))
+        self.assertTrue(kernel(big | {'name': 'rpm (45, kernel-aurora)'}, 45))
+        self.assertTrue(kernel(big | {'labels': managed['labels']}))
+        for delta in ({'labels': [*big['labels'], 'self-hosted']}, {'labels': []}, {'runner_group_id': 2},
+                      {'runner_group_name': 'other'}, {'runner_name': 'unrecognized'}, {'conclusion': 'failure'}):
+            self.assertFalse(kernel(big | delta))
+        self.assertFalse(verify(jobs=[managed | {'labels': big['labels']}]))
+        workflow = (Path(__file__).resolve().parents[1] / provenance.WORKFLOW).read_text()
+        self.assertEqual(workflow.count(big['labels'][0]), 1)
+        self.assertIn(big['labels'][0], workflow.split('\n  rpm-kernel:\n', 1)[1].split('\n    steps:', 1)[0])
         ubicloud = JOB | {
             'runner_group_name': 'Default', 'runner_group_id': 1, 'runner_name': 'gr' + 'a1' * 12,
             'labels': ['ubicloud-standard-16-arm'],
@@ -55,6 +69,25 @@ class TestRpmProvenance(unittest.TestCase):
         for name, package in (('rpm-heavy (44, firefox)', 'firefox'),
                               ('rpm-x86 (44, mesa-aurora-fex-guest)', 'mesa-aurora-fex-guest')):
             self.assertFalse(provenance.gcp_build_invocations(META, REPO, package, 44, jobs=[JOB | {'name': name}]))
+        # The x86 guest Mesa may come from the Namespace x86 profile, and nothing else may.
+        guest = managed | {'name': 'rpm-x86 (45, mesa-aurora-fex-guest)', 'labels': [provenance.NAMESPACE_X86_LABEL]}
+        def x86(job, package='mesa-aurora-fex-guest'):
+            return provenance.gcp_build_invocations(META, REPO, package, 45, jobs=[job])
+        self.assertEqual(x86(guest), {URI: 73})
+        for delta in ({'name': 'rpm (45, mesa-aurora-fex-guest)'}, {'name': 'rpm-x86 (44, mesa-aurora-fex-guest)'},
+                      {'labels': managed['labels']}, {'labels': [*guest['labels'], 'self-hosted']},
+                      {'labels': ubicloud['labels'], 'runner_name': ubicloud['runner_name']},
+                      {'runner_group_id': 2}, {'runner_name': 'unrecognized'}, {'conclusion': 'failure'}):
+            with self.subTest(guest_delta=delta):
+                self.assertFalse(x86(guest | delta))
+        for name in ('rpm (45, aura)', 'rpm-x86 (45, aura)'):
+            self.assertFalse(x86(guest | {'name': name}, 'aura'))
+        root = Path(__file__).resolve().parents[1]
+        marked = {spec.stem for spec in root.glob('packages/*/**/*.spec')
+                  if '# aurora-builder: x86_64' in spec.read_text().splitlines()}
+        self.assertEqual(marked, provenance.X86_PACKAGES)
+        self.assertIn(provenance.NAMESPACE_X86_LABEL,
+                      (root / provenance.WORKFLOW).read_text().split('\n  rpm-x86:\n', 1)[1].split('\n    steps:', 1)[0])
         for delta in ({'head_branch': 'wip/candidate'}, {'workflow_id': 100}, {'event': 'pull_request'}):
             self.assertFalse(provenance.gcp_build_invocations(META | delta, REPO, 'aura', 44, jobs=[JOB]))
         for delta in ({'runner_group_name': 'Default'}, {'labels': []}, {'run_id': 41}, {'conclusion': 'failure'}):

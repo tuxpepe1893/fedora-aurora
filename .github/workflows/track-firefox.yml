@@ -152,9 +152,7 @@ jobs:
             git merge -q --no-ff "$head" -m "Merge Fedora Firefox rebuild $ref"
             act git push origin HEAD:main
             act git push origin --delete "$branch"
-            for release in 44 45; do
-              act gh workflow run publish.yml --repo "$REPOSITORY" --ref main -f fedora-release=$release
-            done
+            act gh workflow run publish.yml --repo "$REPOSITORY" --ref main -f fedora-release=45
             say "$branch merged into main"
           done
           echo "failed=$failed" >> "$GITHUB_OUTPUT"

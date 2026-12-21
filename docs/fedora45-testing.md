@@ -40,18 +40,17 @@ linker and binary tools. The existing checker still requires all eight qualified
 firmware hashes, sizes, linked ELF images and reset vectors. Fedora 44 keeps its
 original compiler dependency names.
 
-`rpms.yml` keeps Fedora 44's incremental package selection and `rpm-<package>`
-artifacts. Every run also builds the complete Fedora 45 set in
+Fedora 44 is frozen: nothing builds or publishes it any more, and its last signed
+repository stays online. `rpms.yml` builds the Fedora 45 set in
 `registry.fedoraproject.org/fedora:45`, using `rpm-f45-<package>` artifacts. Import,
 collection, assembly and signing all enforce the selected release; a noarch RPM
 is subject to the same release checks as an aarch64 RPM.
 
 ## Publication and channel state
 
-The `fedora-release` input defaults to `44` in both `publish.yml` and
-`deploy-snapshot.yml`. Automatic publication runs Fedora 44 first;
-`publish-fedora45.yml` then dispatches the same publication for Fedora 45, so
-both feeds follow every automatic run.
+`publish.yml` publishes Fedora 45 only, both automatically and by hand.
+`deploy-snapshot.yml` still offers `44`, because the stable channel exists only for
+Fedora 44.
 Selecting `45` resolves only Fedora 45 artifacts and snapshots. Its first
 publication requires the complete set, since there is no Fedora 45 base
 snapshot to carry. A Fedora 44 snapshot cannot be used as its base.

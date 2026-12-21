@@ -381,7 +381,7 @@ class BuildImportTests(unittest.TestCase):
         self.assertEqual(chain.count("vars.AUTO_BUILD_IMAGES == 'true'"), 2)
         self.assertIn('deploy / record', chain)
         self.assertIn('deploy / images', chain)
-        self.assertIn('Publish the immutable Fedora ${{ inputs.fedora-release || \'44\' }} snapshot', publish)
+        self.assertIn('Publish the immutable Fedora ${{ inputs.fedora-release || \'45\' }} snapshot', publish)
         self.assertIn('Publish the immutable Fedora (?<rel>44|45) snapshot', chain)
         self.assertIn("Build the ${{ inputs.channel || 'testing' }} image using verified Fedora and Aurora repositories", images)
         self.assertIn('Build the testing image using verified Fedora and Aurora repositories', chain)

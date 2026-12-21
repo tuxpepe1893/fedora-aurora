@@ -19,8 +19,8 @@ on:
         type: boolean
         default: false
       releases:
-        description: Fedora releases to build, space-separated (a push builds both)
-        default: '44 45'
+        description: Fedora releases to build, space-separated. Fedora 44 is frozen; a push builds 45 only
+        default: '45'
 permissions:
   contents: read
 defaults:
@@ -68,7 +68,7 @@ jobs:
           PACKAGES: ${{ steps.plan.outputs.packages }}
           X86_PACKAGES: ${{ steps.plan.outputs.x86_packages }}
           HEAVY_PACKAGES: ${{ steps.plan.outputs.heavy_packages }}
-          RELEASES: ${{ inputs.releases || '44 45' }}
+          RELEASES: ${{ inputs.releases || '45' }}
         run: |
           python3 - <<'PYCODE' >> "$GITHUB_OUTPUT"
           import json, os, sys
@@ -109,15 +109,16 @@ jobs:
     # Keep the privileged sandbox, toolchain exceptions and GStreamer group
     # (a row with a producer) on GitHub. The remaining packages share the
     # native container steps.
-    # AURORA_UBICLOUD_ARM64=on sends the same eligible rows to Ubicloud arm64
-    # (Mesa on 30 vCPUs); unset, the Namespace/hosted choice below is unchanged.
+    # AURORA_UBICLOUD_ARM64=on sends Mesa (the long row) to Ubicloud arm64 on 30
+    # vCPUs; the many short rows keep Namespace so they don't take Ubicloud quota.
+    # Unset, the Namespace/hosted choice below is unchanged.
     runs-on: >-
       ${{ vars.AURORA_UBICLOUD_ARM64 == 'on' && github.repository == 'aurora-silicon/fedora-aurora' &&
           !matrix.producer &&
           !contains(fromJSON('["aurora-flatpak-gl","libva-v4l2-request-avd","mil-hwx-compiler"]'), matrix.package) &&
           ((github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')) ||
            (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.type == 'User' && github.actor != 'dependabot[bot]')) &&
-          (matrix.package == 'mesa-aurora' && 'ubicloud-standard-30-arm' || 'ubicloud-standard-16-arm') ||
+          matrix.package == 'mesa-aurora' && 'ubicloud-standard-30-arm' ||
           vars.AURORA_NAMESPACE_CI == 'on' && github.repository == 'aurora-silicon/fedora-aurora' &&
           !matrix.producer &&
           !contains(fromJSON('["aurora-flatpak-gl","libva-v4l2-request-avd","mil-hwx-compiler"]'), matrix.package) &&
@@ -186,6 +187,26 @@ jobs:
           sudo rm -rf /usr/local/lib/android /opt/ghc /usr/share/dotnet
           df -h "$RUNNER_TEMP"
           test "$(df --output=avail -B1 "$RUNNER_TEMP" | tail -1)" -ge 21474836480
+      # aurora-silicon/mesa builds the extension once for every distribution.
+      # Without a verified payload the package builds it from source.
+      - name: Fetch the shared Flatpak GL build
+        if: matrix.package == 'aurora-flatpak-gl'
+        timeout-minutes: 60
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE: ${{ matrix.release }}
+        run: |
+          set -euo pipefail
+          pins=$(python3 - <<'PY'
+          import os, sys
+          sys.path.insert(0, 'scripts')
+          import fedoralib
+          sources = fedoralib.sources('.', int(os.environ['RELEASE']))
+          print(sources['mesa-aurora']['commit'], sources['libva-v4l2-request-avd']['commit'])
+          PY
+          )
+          read -r mesa libva <<< "$pins"
+          python3 scripts/fetch-flatpak-gl.py "$mesa" out/flatpak-gl-shared.tar --libva "$libva"
       - name: Build Fedora ${{ matrix.release }} RPMs natively
         env:
           RPM_PRODUCER: ${{ matrix.producer }}
@@ -219,7 +240,9 @@ jobs:
             registry.fedoraproject.org/fedora:${{ matrix.release }} bash -euo pipefail -c '
               dnf install -y rpm-build dnf5-plugins python3 git tar gzip coreutils findutils
               if [[ -n ${CCACHE_DIR:-} ]]; then dnf install -y ccache; fi
-              if [[ $1 == aurora-flatpak-gl ]]; then
+              if [[ $1 == aurora-flatpak-gl && -f out/flatpak-gl-shared.tar ]]; then
+                export AURORA_FLATPAK_GL_REPO_TAR=/src/out/flatpak-gl-shared.tar
+              elif [[ $1 == aurora-flatpak-gl ]]; then
                 dnf install -y flatpak flatpak-builder ostree
                 useradd -m glbuilder
                 mkdir -p /src/out/flatpak-gl
@@ -328,7 +351,7 @@ jobs:
           vars.AURORA_NAMESPACE_CI == 'on' && github.repository == 'aurora-silicon/fedora-aurora' &&
           ((github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')) ||
            (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.type == 'User' && github.actor != 'dependabot[bot]')) &&
-          'namespace-profile-linux-arm64-8x16' || 'ubuntu-24.04-arm' }}
+          'nscloud-ubuntu-24.04-arm64-32x64' || 'ubuntu-24.04-arm' }}
     timeout-minutes: 180
     permissions:
       contents: read
@@ -431,7 +454,12 @@ jobs:
     # Recipes that ship x86 code for FEX guests (marked "# aurora-builder: x86_64").
     needs: plan
     if: needs.plan.outputs.x86-builds != '[]'
-    runs-on: ubuntu-24.04
+    # rpm_provenance.py accepts the Namespace x86 label for these recipes only.
+    runs-on: >-
+      ${{ vars.AURORA_NAMESPACE_CI == 'on' && github.repository == 'aurora-silicon/fedora-aurora' &&
+          ((github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')) ||
+           (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.type == 'User' && github.actor != 'dependabot[bot]')) &&
+          'namespace-profile-linux-amd64-build' || 'ubuntu-24.04' }}
     timeout-minutes: 180
     permissions:
       contents: read

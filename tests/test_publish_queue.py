@@ -12,7 +12,7 @@ class PublishQueue(unittest.TestCase):
 
     def test_each_fedora_release_has_its_own_queue(self):
         block = re.search(r'^concurrency:\n(.*?)^env:', self.publish, re.M | re.S).group(1)
-        self.assertIn("format('repository-publication-{0}', inputs.fedora-release || '44')", block)
+        self.assertIn("format('repository-publication-{0}', inputs.fedora-release || '45')", block)
         self.assertNotIn("'repository-publication'", block)
         self.assertIn('cancel-in-progress: false', block)
 
