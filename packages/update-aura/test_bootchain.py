@@ -1315,6 +1315,57 @@ class TrialTests(unittest.TestCase):
         tail = dtb + gzip.compress(uboot, mtime=0) + options
         return bytes(aura), record, tail, seed
 
+    def test_owner_template_only_fills_the_owner_slot(self):
+        aura, _, _, _ = self.strict_fixture()
+        template = aura.replace(bytes(range(32)), bytes(32))
+        public = bytes(range(32))
+        original = self.put('/usr/lib/aurora-boot/aura-owner-template.bin', template)
+        self.env.update(AURA='/usr/lib/aurora-boot/aura-owner-template.bin',
+                        AURA_OWNER_PUBLIC_KEY='/var/lib/test/stage2.pub')
+        self.put('/var/lib/test/stage2.pub', public)
+        script = self.put('/usr/share/aura/tools/secboot_sign.py', b"""
+from pathlib import Path
+import sys
+assert sys.argv[1:3] == ['fill-stage2-key', '--pub']
+key, template, output = map(Path, sys.argv[3:])
+data = template.read_bytes()
+slot = data.index(b'AURORA-S2-ENF01') + 16
+assert data[slot:slot + 32] == bytes(32)
+output.write_bytes(data[:slot] + key.read_bytes() + data[slot + 32:])
+""")
+        update = bootchain.Update(self.root, self.env)
+        self.assertEqual(update.aura_head(), aura)
+        self.assertEqual(original.read_bytes(), template)
+        script.write_bytes(script.read_bytes() + b"\noutput.write_bytes(output.read_bytes() + b'x')\n")
+        with self.assertRaisesRegex(bootchain.Refused, 'outside'):
+            self.apply()
+        script.write_text('raise SystemExit(1)')
+        with self.assertRaisesRegex(bootchain.Refused, 'refused'):
+            self.apply()
+        self.unchanged()
+        self.assertFalse(self.marker.exists())
+
+    def test_reject_unavailable_or_incompatible_owner_inputs(self):
+        aura, _, _, _ = self.strict_fixture()
+        path = '/usr/lib64/m1n1/m1n1.bin'
+        template = aura.replace(bytes(range(32)), bytes(32))
+        self.put(path, template)
+        with self.assertRaisesRegex(bootchain.Refused, 'empty Stage 2 template'):
+            self.apply()
+        self.env.update(AURA_OWNER_PUBLIC_KEY='/var/lib/test/stage2.pub')
+        for key in (b'', bytes(32), bytes(range(31)), bytes(range(33)), bytes(range(32))):
+            self.put('/var/lib/test/stage2.pub', key)
+            with self.assertRaises(bootchain.Refused):
+                self.apply()
+        self.put(path, aura)
+        with self.assertRaisesRegex(bootchain.Refused, 'provisioned'):
+            self.apply()
+        self.put(path, b'AURA')
+        with self.assertRaisesRegex(bootchain.Refused, 'enforcing Stage 2 template'):
+            self.apply()
+        self.unchanged()
+        self.assertFalse(self.marker.exists())
+
     def test_enforcing_trial_checks_signed_bytes_and_live_evidence(self):
         aura, record, tail, seed = self.strict_fixture()
         body = aura + record + tail

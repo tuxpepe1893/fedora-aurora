@@ -49,7 +49,7 @@ if [[ -z ${U_BOOT+x} ]]; then
         U_BOOT=/usr/share/uboot/apple_m1/u-boot-nodtb.bin
     fi
 fi
-export M1N1 U_BOOT
+export M1N1 U_BOOT AURA_OWNER_PUBLIC_KEY
 if [[ -z ${CONFIG:-} ]]; then
     if [[ -f /etc/aura.conf ]]; then
         CONFIG=/etc/aura.conf

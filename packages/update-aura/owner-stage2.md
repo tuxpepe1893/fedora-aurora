@@ -4,13 +4,22 @@ The default Aura package and the enforcing profile have different inputs.
 An existing Stage 1 that enforces image signatures still needs a working
 signer even with a legacy Aura package.
 
-For a test installation, build the enforcing ESP Stage 2 from a trusted
-Aura revision using the public half of the owner's Stage 2 key. Follow
-the matching Aura secure boot guide. Keep the unpopulated head separate
-from the ESP and select it with the existing AURA setting in
-`/etc/sysconfig/update-aura`. The RPM does not generate an owner key or
-replace the active profile. An absent or outdated custom head can stop
-updates, so track firmware and DT compatibility when updating this input.
+The optional `aura-owner-stage2` package supplies a separate, unprovisioned
+executable. Installing it does not change the active boot profile or generate
+a key. For an isolated test with a working recovery path, the two settings
+in `/etc/sysconfig/update-aura` are
+
+```sh
+AURA=/usr/lib/aurora-boot/aura-owner-template.bin
+AURA_OWNER_PUBLIC_KEY=/var/lib/aurora/secboot/keys/stage2.pub
+```
+
+Use only the raw, 32-byte public half of the existing owner key. The updater
+provisions a temporary copy of the RPM template. It checks every other byte
+against the original and refuses a missing or inconsistent input. Never place
+a private key in these settings. A custom executable with an embedded key
+still works with `AURA` alone. Keep that input current with firmware and DT
+compatibility changes. Neither mode changes the Stage 1 policy.
 
 ## Dependencies
 

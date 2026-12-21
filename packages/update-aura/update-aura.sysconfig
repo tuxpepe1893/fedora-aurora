@@ -2,6 +2,10 @@
 # Unset values default to /usr/lib/aurora-boot/{aura,u-boot-nodtb}.bin
 # (with legacy fallbacks) and /etc/aura.conf (falling back to /etc/m1n1.conf).
 # AURA="/usr/lib/aurora-boot/aura.bin"
+# For a qualified owner setup only, select BOTH the empty packaged template
+# and the matching raw public key. Never point this at a private signing key.
+# AURA="/usr/lib/aurora-boot/aura-owner-template.bin"
+# AURA_OWNER_PUBLIC_KEY="/var/lib/aurora/secboot/keys/stage2.pub"
 # U_BOOT="/usr/lib/aurora-boot/u-boot-nodtb.bin"
 # A custom DTBS directory or glob is still checked against retained kernels.
 # DTBS="/boot/dtb"

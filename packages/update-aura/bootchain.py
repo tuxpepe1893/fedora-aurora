@@ -1122,7 +1122,7 @@ class Update:
         link = self.path('/boot/dtb')
         if link.exists() and not link.is_symlink():
             raise Refused('/boot/dtb is not a symlink')
-        m1n1 = self.aura_path().read_bytes()
+        m1n1 = self.aura_head()
         uboot = self.uboot_path().read_bytes()
         if not m1n1 or not uboot:
             raise Refused('empty aura or U-Boot input')
@@ -1153,6 +1153,48 @@ class Update:
         if ctxr and len(payload) > 16 * 1024 * 1024:
             raise Refused('CTXR Stage 2 exceeds the 16 MiB slot; keeping the working images')
         return selected, source, trees[selected], payload
+
+    def aura_head(self):
+        """Provision a copy of a trusted empty package template before composition."""
+        source = self.aura_path()
+        head = source.read_bytes()
+        requested = self.env.get('AURA_OWNER_PUBLIC_KEY')
+        if not enforcing_head(head):
+            if requested:
+                raise Refused('owner public key needs an enforcing Stage 2 template')
+            return head
+        slot = head.index(STAGE2_POLICY) + len(STAGE2_POLICY)
+        if any(head[slot:slot + 32]):
+            if requested:
+                raise Refused('refusing to replace a provisioned Stage 2 owner key')
+            return head
+        if not requested:
+            raise Refused('empty Stage 2 template requires AURA_OWNER_PUBLIC_KEY')
+        path = Path(requested)
+        if not path.is_absolute() or '..' in path.parts or path.suffix != '.pub':
+            raise Refused('expected an absolute Stage 2 public key path ending in .pub')
+        public_path = self.path(path)
+        if (source.is_symlink() or public_path.is_symlink() or not public_path.is_file()
+                or public_path.stat().st_size != 32):
+            raise Refused('expected a regular template and 32-byte Stage 2 owner public key')
+        public = public_path.read_bytes()
+        if len(public) != 32 or not any(public):
+            raise Refused('invalid Stage 2 owner public key')
+        tool = self.path('/usr/share/aura/tools/secboot_sign.py')
+        if not tool.is_file() or tool.is_symlink():
+            raise Refused('missing owner-aware Aura signing tools')
+        with tempfile.TemporaryDirectory(prefix='aura-owner-') as work:
+            template, key, result = (Path(work) / name for name in ('template', 'owner.pub', 'head'))
+            template.write_bytes(head)
+            key.write_bytes(public)
+            command = [sys.executable, '-I', tool, 'fill-stage2-key', '--pub', key, template, result]
+            completed = subprocess.run(command, capture_output=True)
+            if completed.returncode or result.is_symlink() or not result.is_file():
+                raise Refused('Aura refused the Stage 2 owner key or template')
+            populated = result.read_bytes()
+        if populated != head[:slot] + public + head[slot + 32:]:
+            raise Refused('unexpected changes outside the Stage 2 owner slot')
+        return populated
 
     def aura_path(self):
         if self.env.get('AURA'):
