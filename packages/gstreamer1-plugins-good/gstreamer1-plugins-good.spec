@@ -36,9 +36,9 @@
 Name:           gstreamer1-plugins-good
 Version:        1.28.10
 %if 0%{?fedora} >= 45
-Release:        2%{?dist}.aurora1
+Release:        2%{?dist}.aurora2
 %else
-Release:        1%{?dist}.aurora1
+Release:        1%{?dist}.aurora2
 %endif
 Summary:        GStreamer plugins with good code and licensing
 
@@ -75,6 +75,10 @@ Patch905:       0005-matroska-preserve-ProRes-profile-tags.patch
 # Aurora: decode ProRes 4444/XQ alpha planes (RDD 36) in v4l2proresdec so
 # hardware decoding preserves coded alpha (including mid-stream late alpha)
 Patch906:       0006-v4l2-decode-ProRes-alpha-planes.patch
+# Aurora: preserve multi-planar V4L2 OUTPUT plane memory boundaries so
+# NV12M/P010M encoders with macroblock-padded sizeimage do not map plane 1
+# into plane 0's GstMemory on non-mod-16 heights (1080p, 360p, etc.)
+Patch907:       0007-v4l2-preserve-mplane-output-plane-offsets.patch
 
 BuildRequires:  meson >= 0.48.0
 BuildRequires:  gcc
@@ -402,6 +406,10 @@ find $RPM_BUILD_ROOT -name '*.la' -exec rm -fv {} ';'
 
 
 %changelog
+* Tue Dec 22 2026 Ryan Murray <ryan@aurorasilicon.org> - 1.28.10-2.aurora2
+- v4l2object: preserve multi-planar OUTPUT plane memory boundaries so
+  NV12M/P010M encoders (Apple AVE) do not SIGSEGV on non-mod-16 heights
+
 * Sat Dec 19 2026 DjDeveloperr <hey@djdev.me> - 1.28.10-1.aurora1
 - Rebase onto Fedora's gstreamer1-plugins-good-1.28.10-1 (F44) / 1.28.10-2
   (F45), retaining all Aurora V4L2/ProRes/Matroska/P216/P416 patches and
