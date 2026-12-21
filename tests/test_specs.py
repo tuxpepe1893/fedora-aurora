@@ -132,6 +132,48 @@ class SpecTests(unittest.TestCase):
         for spec in (d / 'aurora-release.spec', d / 'f45' / 'aurora-release.spec'):
             with self.subTest(spec=str(spec.relative_to(ROOT))):
                 self.assertRegex(spec.read_text(), r'(?m)^Conflicts: fedora-asahi-remix-release-identity$')
+    def test_fedora44_tells_each_user_once_to_upgrade(self):
+        d = ROOT / 'packages' / 'aurora-release'
+        self.assertIn('fedora45-notice', (d / 'aurora-release.spec').read_text())
+        self.assertNotIn('fedora45-notice', (d / 'f45' / 'aurora-release.spec').read_text())
+        guide = (ROOT / 'docs/upgrade-fedora45.md').read_text()
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            stub = tmp / 'bin'
+            stub.mkdir()
+
+            def command(name, body):
+                (stub / name).write_text('#!/bin/sh\n' + body)
+                (stub / name).chmod(0o755)
+
+            def notice(mode, home):
+                return subprocess.run(['sh', str(d / 'fedora45-notice'), mode], check=True, text=True, capture_output=True,
+                                      env={'HOME': str(tmp / home), 'PATH': f'{stub}:/usr/bin:/bin',
+                                           'AURORA_NOTICE_RETRY_SECONDS': '0'}).stdout
+
+            text = notice('terminal', 'terminal')
+            commands = [line.strip() for line in text.splitlines() if line.startswith('  sudo ')]
+            self.assertEqual(len(commands), 3)
+            for line in commands:
+                self.assertIn(line + '\n', guide)
+            self.assertEqual(notice('terminal', 'terminal'), '')
+
+            log = tmp / 'log'
+            command('xdg-open', f'echo "open $1" >> {log}\n')
+            # No notification service: give up quietly and let a terminal tell them.
+            command('notify-send', f'echo try >> {log}\nexit 1\n')
+            notice('desktop', 'desktop')
+            self.assertEqual(log.read_text().splitlines(), ['try'] * 10)
+            log.unlink()
+            # It starts late, then the user presses the button.
+            command('notify-send', f'echo try >> {log}\n[ "$(wc -l < {log})" -ge 3 ] && echo guide\n')
+            notice('desktop', 'desktop')
+            self.assertEqual(log.read_text().splitlines()[:3], ['try'] * 3)
+            self.assertRegex(log.read_text(), r'open https://\S+/docs/upgrade-fedora45\.md\n$')
+            log.unlink()
+            notice('desktop', 'desktop')
+            self.assertFalse(log.exists())
+            self.assertEqual(notice('terminal', 'desktop'), '')
     def test_release_gives_desktops_fedoras_firewalld_defaults(self):
         # firewalld picks its desktop configuration from VARIANT_ID, which is
         # aurora here; in the public zone AirPlay receivers cannot reach us.

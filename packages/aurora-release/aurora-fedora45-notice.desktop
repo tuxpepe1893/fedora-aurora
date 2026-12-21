@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Fedora 45 upgrade notice
+Comment=Tells you once that Aurora has stopped updating Fedora 44
+Exec=/usr/libexec/aurora-release/fedora45-notice desktop
+Icon=system-software-update
+NoDisplay=true

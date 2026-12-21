@@ -1,0 +1,57 @@
+#!/bin/sh
+# Tells each user once that Aurora has stopped updating Fedora 44 and how to
+# upgrade. Only Fedora 44's aurora-release ships this; the upgrade removes it.
+#
+#   fedora45-notice terminal   from /etc/profile.d, in an interactive shell
+#   fedora45-notice desktop    from /etc/xdg/autostart, when a session starts
+guide=https://github.com/aurora-silicon/fedora-aurora/blob/main/docs/upgrade-fedora45.md
+state=${XDG_STATE_HOME:-$HOME/.local/state}/aurora
+seen=$state/fedora45-notice
+[ -e "$seen" ] && exit 0
+
+mark_seen() {
+	mkdir -p "$state" && : > "$seen"
+}
+
+case "$1" in
+terminal)
+	cat <<TEXT
+
+Aurora no longer updates Fedora 44. Please upgrade to Fedora 45.
+This Mac keeps working, but it gets no more kernels, drivers or fixes from Aurora.
+
+Back up your files, then run:
+  sudo dnf upgrade --refresh
+  sudo dnf system-upgrade download --releasever=45
+  sudo dnf system-upgrade reboot
+
+Guide: $guide
+This message is shown once.
+
+TEXT
+	mark_seen
+	;;
+desktop)
+	command -v notify-send >/dev/null 2>&1 || exit 0
+	# The desktop may start this before its notification service. With an
+	# action, notify-send returns when the user has dealt with the message, so
+	# a logout before that shows it again at the next login.
+	tries=0
+	until answer=$(notify-send --app-name="Aurora" --icon=system-software-update \
+		--urgency=critical --action=guide="How to upgrade" \
+		"Upgrade to Fedora 45" \
+		"Aurora no longer updates Fedora 44. This Mac keeps working, but it gets no more kernels, drivers or fixes from Aurora until you upgrade." \
+		2>/dev/null); do
+		tries=$((tries + 1))
+		[ "$tries" -ge 10 ] && exit 0
+		sleep "${AURORA_NOTICE_RETRY_SECONDS:-3}"
+	done
+	mark_seen
+	[ "$answer" = guide ] && exec xdg-open "$guide"
+	;;
+*)
+	echo "usage: fedora45-notice terminal|desktop" >&2
+	exit 2
+	;;
+esac
+exit 0

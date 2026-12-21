@@ -57,7 +57,7 @@ rpm -qa --qf '%{NAME} %{EPOCHNUM}:%{VERSION}-%{RELEASE}.%{ARCH} %{VENDOR}\n' | s
 dnf5 system-upgrade download -y --releasever=45 2>&1 | tee "$proof/download.log"
 dnf5 offline status | tee "$proof/offline-status.txt"
 grep -qi 'reboot' "$proof/offline-status.txt"
-# `dnf5 offline reboot` links /system-update to the stored transaction and
+# `dnf5 system-upgrade reboot` links /system-update to the stored transaction and
 # reboots; systemd's system-update.target then runs this from
 # dnf5-offline-transaction.service.
 state=/usr/lib/sysimage/libdnf5/offline/offline-transaction-state.toml
@@ -76,6 +76,8 @@ rpm -qa --qf '%{NAME} %{EPOCHNUM}:%{VERSION}-%{RELEASE}.%{ARCH} %{VENDOR}\n' | s
 [[ $(. /etc/os-release; echo "$VERSION_ID $NAME") == '45 Aurora Fedora Remix' ]]
 [[ $(rpm -q --qf '%{VERSION}' aurora-release) == 45 ]]
 [[ $(rpm -E '%{fedora}') == 45 ]]
+# Fedora 44's upgrade notice is gone with its release package.
+[[ ! -e /etc/profile.d/aurora-fedora45-notice.sh && ! -e /etc/xdg/autostart/aurora-fedora45-notice.desktop ]]
 # Every Aurora package moved to its Fedora 45 build. The Fedora 44 kernel
 # stays installed beside the new one as the fallback, as after any kernel
 # update. Fedora packages that Fedora 45 does not rebuild are only recorded.
