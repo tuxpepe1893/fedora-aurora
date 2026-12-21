@@ -1,5 +1,5 @@
 {
-  "base": "9a9ffc548b1737c8126ad33f0b2c04ac5c4f46db",
+  "base": "2659ecd1c9bb4465bf281421a4372a97c021db6c",
   "packages": [
     {
       "arch": "aarch64",
@@ -48,12 +48,12 @@
     {
       "arch": "noarch",
       "compared_to": "update-aura",
-      "evr": "20261124-33.fc45.aurora",
+      "evr": "20261124-34.fc45.aurora",
       "name": "update-aura",
       "official_evr": "20261124-30.fc45.aurora",
       "official_sha256": "5d4b657cac564322684b1b62dcfa7bd32cdfc68da3d77c58e525d3306226e0a7",
       "reasons": [],
-      "sha256": "4a940d91422d46af1584b9d140eaf5889805cee29f9081486bee46a06dc4da95",
+      "sha256": "f9868982722e9a674159fcb94bf2d70070e8a14aca67bb7251e197fff0e6f0f4",
       "source": "update-aura"
     }
   ],
@@ -81,9 +81,9 @@
     "update-aura": {
       "pin": null,
       "pin_sha256": null,
-      "recipe": "69ce6df9f10b6ec1ddd507b0ee23c9ef7f20f6df"
+      "recipe": "86a968610ef7cdce7e193ab9c8bf2be629904f1f"
     }
   },
   "status": "ready",
-  "upstream": "9a9ffc548b1737c8126ad33f0b2c04ac5c4f46db"
+  "upstream": "2659ecd1c9bb4465bf281421a4372a97c021db6c"
 }
