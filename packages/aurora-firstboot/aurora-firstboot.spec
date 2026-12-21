@@ -2,12 +2,15 @@
 %global selinuxtype targeted
 Name: aurora-firstboot
 Version: 0.1.13
-Release: 21%{?dist}
+Release: 22%{?dist}
 Summary: Aurora per-install root encryption and Linux account setup
 License: MIT
 URL: https://github.com/aurora-silicon/aurora-platform
 Source0: aurora-firstboot-%{commit}.tar.gz
+# Only secboot and its tests change. Keep the first-boot and power sources pinned.
+Patch0: 0001-secboot-verify-owner-boot-chain.patch
 BuildArch: noarch
+BuildRequires: python3
 BuildRequires: make systemd-rpm-macros
 Requires: bash cryptsetup >= 2.8 btrfs-progs util-linux coreutils systemd python3 shadow-utils sudo kbd procps-ng
 Requires: dracut policycoreutils selinux-policy-targeted
@@ -96,6 +99,11 @@ make install-secboot install-selinux-secboot DESTDIR=%{buildroot} PREFIX=%{_pref
 install -Dm644 /dev/stdin %{buildroot}/usr/lib/systemd/system-preset/90-aurora-secboot.preset <<'EOF'
 enable aurora-secboot-adopt.service
 EOF
+
+%check
+# The real Aura and installer tool tests run when their checkouts are provided.
+python3 -m unittest discover -s tests -p test_secboot.py
+cmp secboot/aurora-secboot %{buildroot}%{_bindir}/aurora-secboot
 
 %post -n aurora-power-budget
 %systemd_post aurora-power-budget.service aurora-power-modes.service
@@ -224,6 +232,11 @@ fi
 %{_datadir}/selinux/packages/%{selinuxtype}/aurora_secboot.pp
 
 %changelog
+* Mon Dec 21 2026 tuxpepe1893 <95068538+tuxpepe1893@users.noreply.github.com> - 0.1.13-22
+- Verify owner-signed UKIs before publication and check staged rollback floors.
+  Sign enforcing payloads before the Stage 2 image and check the measured boot
+  handoff when the owner requests strict enrolment.
+
 * Sun Dec 20 2026 Ryan Murray <ryan@aurorasilicon.org> - 0.1.13-21
 - Refresh aurora-firstboot to aurora-platform 661f308941e2. Rebuild the initrd for the
   install IDs after the greeter starts instead of before it (#129).
