@@ -51,3 +51,6 @@ jobs:
               print(summary, file=output)
           PY
           exit "$rc"
+      - name: Verify the live Cloudflare index against the pinned release and key
+        if: success() || failure()
+        run: /usr/bin/python3 -I tools/j715-testing/check-live.py

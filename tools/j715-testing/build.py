@@ -87,6 +87,14 @@ def build(args, work):
         dest = (pkgs if p in binary else srpms) / p.name
         shutil.copyfile(p, dest)
         info = package_info(dest)
+        with subprocess.Popen(['rpm2cpio', dest], stdout=subprocess.PIPE) as stream:
+            previous = b''
+            while data := stream.stdout.read(1 << 20):
+                block = previous + data
+                require(not re.search(rb'/home/[^/\x00\s]+/\.(cargo|rustup)/|BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY', block),
+                        'check local paths and key material in ' + p.name)
+                previous = block[-512:]
+            require(stream.wait() == 0, 'could not inspect payload')
         if p in binary:
             require(digest(dest) == next(x['sha256'] for x in baseline['packages']
                                         if x['name'] == info[0]), 'input changed')
@@ -122,15 +130,22 @@ includepkgs={' '.join(sorted(item['name'] for item in baseline['packages']))}
 """)
     links = [p.relative_to(site).as_posix() for p in sorted(site.rglob('*')) if p.is_file()]
     links += ['SHA256SUMS', 'SHA256SUMS.asc']
-    (site / 'index.html').write_text('<!doctype html><meta charset=utf-8><title>J715 testing</title>'
-        '<h1>Independent J715 Fedora 45 testing packages</h1>'
-        '<p>Experimental ARM64 boot packages. For recoverable test systems only. '
-        'No production approval. Keep this repository disabled by default.</p>'
-        '<p>Verify the signing fingerprint independently. <code>' + fp + '</code></p>'
-        '<p>upstream.json describes the reviewed inputs before signing. SHA256SUMS covers '
-        'the signed outputs. Concatenate numbered source parts in order before use.</p><ul>' +
-        ''.join(f'<li><a href="{html.escape(s)}">{html.escape(s)}</a></li>' for s in links) + '</ul>')
-    (site / '_headers').write_text('/*\n  Cache-Control: no-store\n  X-Content-Type-Options: nosniff\n')
+    page = (HERE / 'index.html').read_text()
+    page = page.replace('@FP@', fp).replace('@RELEASE@', html.escape(json.loads(fresh)['release']))
+    groups = {tag: [] for tag in ['TRUST', 'BIN', 'SRC', 'META']}
+    for link in links:
+        if '/Packages/' in link:
+            group = 'BIN'
+        elif link.startswith('sources/'):
+            group = 'SRC'
+        elif '/repodata/' in link or link == 'upstream.json':
+            group = 'META'
+        else:
+            group = 'TRUST'
+        groups[group].append(f'<li><a href="{html.escape(link)}">{html.escape(Path(link).name)}</a></li>')
+    for group, items in groups.items():
+        page = page.replace('@' + group + '@', '<ul>' + ''.join(items) + '</ul>')
+    (site / 'index.html').write_text(page)
     sums = site / 'SHA256SUMS'
     sums.write_text(''.join(digest(p) + '  ' + p.relative_to(site).as_posix() + '\n'
                             for p in sorted(site.rglob('*')) if p.is_file()))

@@ -102,6 +102,8 @@ def main():
             proof = work / 'proof'
             proof.mkdir()
             require(verify(site, args.fingerprint, proof) == digest, 'wrong release')
+        # Cloudflare consumes this control file and never serves it as an asset.
+        (site / '_headers').write_text('/*\n  Cache-Control: no-store\n  X-Content-Type-Options: nosniff\n')
         runner = work / args.worker
         runner.mkdir()
         (runner / 'package.json').write_text(json.dumps({'name': args.worker, 'private': True}))

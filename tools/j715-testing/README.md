@@ -2,6 +2,8 @@
 
 Independent experimental ARM64 packages for recoverable test machines. This overlay carries the owner Stage 2 prototype and its matched dependencies. The profile is inactive by default. No boot policy is enrolled by the publisher. A working fallback, independent LUKS unlock and tested recovery are required before a real trial. Keep macOS.
 
+The [public repository](https://j715-fedora-testing.tatikashvilid.workers.dev/) and its [disabled repository definition](https://j715-fedora-testing.tatikashvilid.workers.dev/j715-testing.repo) are served by Cloudflare. Compare release.sha256 with the signed manifest from the public service. The scheduled workflow runs check-live.py to compare the key, manifest, package inventory and signed repository index against the pinned release. After a reviewed publication or rollback, update release.sha256 and the input baseline together. Keep the previous manifest digest for recovery.
+
 ## Verify the inputs
 
 Use Fedora 45 with git, python3-rpm, GnuPG, zstd, createrepo_c and rpm-sign. From this directory, check the signed Aurora testing feed and official source recipes. The fork runs this check daily and on demand. It never builds or deploys in CI.
