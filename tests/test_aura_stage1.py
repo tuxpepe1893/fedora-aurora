@@ -50,6 +50,25 @@ class AuraStage1Tests(unittest.TestCase):
             bad = subprocess.run(['sha256sum', '-c', '-'], input=manifest, text=True, capture_output=True)
             self.assertNotEqual(bad.returncode, 0)
 
+    def test_owner_template_is_separate_and_label_matches_patch(self):
+        spec = (ROOT / 'packages/aura/aura.spec').read_text()
+        patch = (ROOT / 'packages/aura/0002-owner-template.patch').read_text()
+        revision = re.match(r'From ([0-9a-f]{40}) ', patch).group(1)
+        tag = re.search(r'^%global owner_release_tag (\S+)$', spec, re.M).group(1)
+        self.assertTrue(tag.endswith('-g' + revision[:8]))
+        version = re.search(r'^Version: (\S+)$', spec, re.M).group(1).replace('~', '')
+        self.assertTrue(tag.startswith('v' + version + '-'))
+        self.assertIn('SECBOOT=enforce SECBOOT_FLAVOUR=secure', spec)
+        self.assertIn('AURA_VERSION_TAG=%{owner_release_tag}', spec)
+        main, owner = spec.split('%files\n', 1)[1].split('%files owner-stage2\n')
+        template = '/usr/lib/aurora-boot/aura-owner-template.bin'
+        self.assertNotIn(template, main)
+        self.assertIn(template, owner.split('%changelog', 1)[0])
+        self.assertIn('Requires: aura = %{version}-%{release}', spec)
+        config = (ROOT / 'packages/update-aura/update-aura.sysconfig').read_text()
+        self.assertFalse(any(line.strip() and not line.lstrip().startswith('#')
+                             for line in config.splitlines()))
+
     def test_stage2_label_is_clean_and_orderable_by_the_updater(self):
         spec = (ROOT / 'packages/aura/aura.spec').read_text()
         label = re.search(r'^%global release_tag (\S+)$', spec, re.M)

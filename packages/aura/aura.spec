@@ -12,7 +12,7 @@
 %global monitor_free 1
 Name: aura
 Version: 1.0.0~b23
-Release: 4%{?dist}
+Release: 5%{?dist}
 Summary: Aurora bootloader for Apple Silicon
 License: MIT AND GPL-2.0-only
 URL: https://github.com/aurora-silicon/aura
@@ -20,6 +20,9 @@ Source0: aura-%{commit}.tar.gz
 Source1: aura-stage1-%{stage1_commit}.tar.gz
 Source2: aura-1.0.0b23-stage1.zip
 Patch0: 0001-kboot-j614s-isp-handoff.patch
+# Apply only to the separately built, unprovisioned owner template.
+Patch1: 0002-owner-template.patch
+%global owner_release_tag v1.0.0b23-2-g89318ed9
 %global stage1_raw_sha256 c127a22605d6e6d1173fbab5f17e7006d8ec7c826216a6377c8ec5753204b5fe
 %global stage1_macho_sha256 ee6b7a511ab14384f2b03c2991da1f6f3c57c4d46b5c857f2237e2e49d679cf3
 %global stage1_boot_macho_sha256 ba4e99ca191dae351fb81d3ac30743b3e04edc9e4bc032575d2ed1de9a03b7d2
@@ -42,8 +45,26 @@ Requires: aurora-ctxr-execmem
 %description
 Aurora bootloader for Apple Silicon. Built from the recorded Aurora source revision.
 
+%package owner-stage2
+Summary: Unprovisioned owner-verifying Aura Stage 2 template
+Requires: aura = %{version}-%{release}
+Requires: aurora-secboot >= 0.1.13-22
+Requires: uboot-aurora >= 2026.07-34
+Requires: update-aura >= 20261124-33
+
+%description owner-stage2
+A separate, empty Stage 2 template for installations that select an owner
+key and require verification of both the image and its embedded payloads.
+Installing this package does not select the template or alter Stage 1.
+
 %prep
-%autosetup -p1 -n aura-11f47bfdc777da4dbbc44524ffe83883099c4c5e
+%autosetup -N -p1 -n aura-11f47bfdc777da4dbbc44524ffe83883099c4c5e
+%patch -P 0 -p1
+# Never apply the owner backport to the default Stage 2 or either Stage 1.
+cp -a . ../aura-owner
+pushd ../aura-owner
+%patch -P 1 -p1
+popd
 mkdir -p ../stage1-src
 tar -xzf %{SOURCE1} --strip-components=1 -C ../stage1-src
 rm -rf ../stage1-release
@@ -78,10 +99,35 @@ make clean
 cd ../aura-%{commit}
 make %{?_smp_mflags} BUILDSTD=1 RELEASE=1 CHAINLOADING=1 ESP_STAGE2=1 USE_CLANG=1 BUILTIN_LOGO=aurora %{?release_tag:AURA_VERSION_TAG=%{release_tag}}
 
+# Leave the owner slot empty. The resulting head refuses all payloads until
+# the updater fills that slot using the explicitly configured public key.
+pushd ../aura-owner
+python3 -c 'import sys; sys.stdout.buffer.write(bytes(32))' > ../empty.pub
+make %{?_smp_mflags} BUILDSTD=1 RELEASE=1 CHAINLOADING=1 ESP_STAGE2=1 USE_CLANG=1 BUILTIN_LOGO=aurora SECBOOT=enforce SECBOOT_FLAVOUR=secure SECBOOT_PUBKEY=../empty.pub AURA_VERSION_TAG=%{owner_release_tag}
+popd
+
 %check
 python3 -m pytest -q tests/python/test_t6041_isp_handoff.py
+pushd ../aura-owner
+python3 -m pytest -q tests/python/test_secboot_sign.py
+python3 - <<'CHECK'
+from pathlib import Path
+import sys
+sys.path.insert(0, 'tools')
+import secboot_sign as signer
+
+template = Path('build/aura.bin').read_bytes()
+if signer.ENFORCED_STAGE2 in Path('../aura-%{commit}/build/aura.bin').read_bytes():
+    sys.exit('unexpected owner descriptor in the default Stage 2')
+public = signer.pubkey(bytes(range(32)))
+filled = signer.fill_stage2_key(template, public)
+signed = signer.sign_enforced_payloads(filled + b'test', bytes(range(32)), 1)
+signer.verify_enforced_payloads(signed, public, 1)
+CHECK
+popd
 
 %install
+install -Dm644 ../aura-owner/build/aura.bin %{buildroot}/usr/lib/aurora-boot/aura-owner-template.bin
 install -Dm644 build/aura.bin %{buildroot}/usr/lib/aurora-boot/aura.bin
 # LEGACY-ASAHI(2027-02-28): keep legacy Stage 2 payload paths while updaters migrate.
 install -d %{buildroot}%{_libdir}/m1n1 %{buildroot}/usr/lib/asahi-boot
@@ -104,7 +150,9 @@ install -Dm644 ../aurora-stage1/aura-secure-raw.bin %{buildroot}%{_datadir}/aura
 # Its Mach-O boot object: the installer enrolls it when the owner chooses their own key.
 install -Dm644 ../aurora-stage1/aura-secure-boot.macho %{buildroot}%{_datadir}/aura/stage1/aura-secure-boot.macho
 # aura's own Stage 1 and signing tools, for aurora-secboot stage1 build and stage2 sign.
-for t in fill_stage1_config.py secboot_sign.py macho_boot_object.py; do
+# The owner-aware signer supports the unchanged Stage 1 configuration format.
+install -Dm644 ../aura-owner/tools/secboot_sign.py %{buildroot}%{_datadir}/aura/tools/secboot_sign.py
+for t in fill_stage1_config.py macho_boot_object.py; do
   install -Dm644 ../stage1-src/tools/$t %{buildroot}%{_datadir}/aura/tools/$t
 done
 install -Dm644 ../stage1-src/tools/recovery/enroll-stage1.sh %{buildroot}%{_datadir}/aura/tools/enroll-stage1.sh
@@ -116,7 +164,14 @@ install -Dm644 ../stage1-src/tools/recovery/enroll-stage1.sh %{buildroot}%{_data
 /usr/lib/asahi-boot/m1n1.bin
 %{_datadir}/aura/
 
+%files owner-stage2
+/usr/lib/aurora-boot/aura-owner-template.bin
+
 %changelog
+* Mon Dec 21 2026 tuxpepe1893 <95068538+tuxpepe1893@users.noreply.github.com> - 1.0.0~b23-5
+- Package a separately built, unprovisioned enforcing Stage 2 template and
+  the compatible owner signing tool. Preserve the default Stage 2 and Stage 1 pins.
+
 * Mon Dec 21 2026 Ryan Murray <ryan@aurorasilicon.org> - 1.0.0~b23-4
 - Label Stage 2 1.0.0b23-1-gb63959a9 instead of 1.0.0b23-dirty. It is b23 plus
   the J614s camera patch (#948); the code is unchanged.

@@ -1,0 +1,651 @@
+From 89318ed91e6e5eb256247caf07f0b2708de9eb9d Mon Sep 17 00:00:00 2001
+From: tuxpepe1893 <95068538+tuxpepe1893@users.noreply.github.com>
+Date: Mon, 21 Dec 2026 10:51:12 +0200
+Subject: [PATCH] secboot: backport the enforcing owner template to the Fedora
+ b23 J614s sources
+
+Apply the stage 2 payload and SEP verdict code from the local Aura series through feca8dfd. Retain the canonical Stage 1 and the release hardware support baseline.
+---
+ src/payload.c                     |  32 +++++--
+ src/secboot.c                     | 145 ++++++++++++++++++++++++------
+ src/secboot.h                     |   7 ++
+ tests/python/test_secboot_sign.py |  82 +++++++++++++++++
+ tools/secboot_sign.py             |  86 +++++++++++++++++-
+ 5 files changed, 319 insertions(+), 33 deletions(-)
+
+diff --git a/src/payload.c b/src/payload.c
+index e35f0b7a..81777454 100644
+--- a/src/payload.c
++++ b/src/payload.c
+@@ -71,6 +71,10 @@ static char expect_compatible[256];
+ static struct kernel_header *kernel = NULL;
+ static void *fdt = NULL;
+ static int fdt_rank;
++static enum secboot_verdict fdt_verdict = SECBOOT_MEASURED;
++static enum secboot_verdict kernel_verdict = SECBOOT_MEASURED;
++static enum secboot_verdict stream_verdict = SECBOOT_MEASURED;
++static unsigned int decompress_depth = 0;
+ static char *boot_spec = NULL;
+ #endif
+ static char *chainload_spec = NULL;
+@@ -103,15 +107,29 @@ static size_t payload_record(const u8 *p, const u8 *tag, size_t tag_len)
+ }
+ 
+ #ifndef STAGE1
+-static void finalize_uncompression(void *dest, size_t dest_len)
++static enum secboot_verdict payload_source_verdict(const void *p, size_t len)
++{
++    if (decompress_depth)
++        return stream_verdict;
++    return secboot_payload_verdict(p, len);
++}
++
++static void finalize_uncompression(void *dest, size_t dest_len, enum secboot_verdict verdict)
+ {
+     // Actually reserve the space. malloc is safe after this, but...
+     assert(dest == heapblock_alloc_aligned(dest_len, KERNEL_ALIGN));
+ 
++    enum secboot_verdict prev_verdict = stream_verdict;
++    stream_verdict = verdict;
++    decompress_depth++;
++
+     void *end = ((u8 *)dest) + dest_len;
+     void *next = load_one_payload(dest, dest_len);
+     assert(!next || next >= dest);
+ 
++    decompress_depth--;
++    stream_verdict = prev_verdict;
++
+     // If the payload needs padding, we need to reserve more, so it better have not used
+     // malloc either.
+     if (next > end) {
+@@ -149,7 +167,7 @@ static void *decompress_gz(void *p, size_t size)
+ 
+     printf("%d bytes uncompressed to %d bytes\n", source_len, dest_len);
+ 
+-    finalize_uncompression(dest, dest_len);
++    finalize_uncompression(dest, dest_len, payload_source_verdict(p, source_len));
+ 
+     return ((u8 *)p) + source_len;
+ }
+@@ -177,7 +195,7 @@ static void *decompress_xz(void *p, size_t size)
+ 
+     printf("%d bytes uncompressed to %d bytes\n", source_len, dest_len);
+ 
+-    finalize_uncompression(dest, dest_len);
++    finalize_uncompression(dest, dest_len, payload_source_verdict(p, source_len));
+ 
+     return ((u8 *)p) + source_len;
+ }
+@@ -210,6 +228,7 @@ static void *load_fdt(void *p, size_t size)
+             printf("Found a devicetree for %s at %p\n", expect_compatible, p);
+             fdt = p;
+             fdt_rank = rank;
++            fdt_verdict = payload_source_verdict(p, fdt_totalsize(p));
+         }
+     }
+     return ((u8 *)p) + fdt_totalsize(p);
+@@ -224,7 +243,7 @@ static void *load_cpio(void *p, size_t size)
+     }
+ 
+ #ifdef ESP_STAGE2
+-    secboot_measure("initramfs", p, size, SECBOOT_MEASURED);
++    secboot_measure("initramfs", p, size, payload_source_verdict(p, size));
+ #endif
+     kboot_set_initrd(p, size);
+     return ((u8 *)p) + size;
+@@ -252,6 +271,7 @@ static void *load_kernel(void *p, size_t size)
+ 
+     kernel = hdr;
+     kernel_payload_size = size ? size : kernel->image_size;
++    kernel_verdict = payload_source_verdict(p, kernel_payload_size);
+ 
+     // If this is an in-line kernel, it's probably not aligned, so we need to make a copy
+     if (((u64)kernel) & (KERNEL_ALIGN - 1)) {
+@@ -886,8 +906,8 @@ int payload_run(void)
+         if (config_lost)
+             kboot_set_config_lost();
+         if (!boot_spec) {
+-            secboot_measure("dtb", fdt, fdt_totalsize(fdt), SECBOOT_MEASURED);
+-            secboot_measure("kernel", kernel, kernel_payload_size, SECBOOT_MEASURED);
++            secboot_measure("dtb", fdt, fdt_totalsize(fdt), fdt_verdict);
++            secboot_measure("kernel", kernel, kernel_payload_size, kernel_verdict);
+         }
+ #ifdef SPTM_VIRT
+         /*
+diff --git a/src/secboot.c b/src/secboot.c
+index 580fe6ad..266761f4 100644
+--- a/src/secboot.c
++++ b/src/secboot.c
+@@ -27,9 +27,28 @@
+ #include "libfdt/libfdt.h"
+ #include "tinf/tinf.h"
+ 
++#ifndef SECBOOT_MIN_SECURITY_VERSION
++#define SECBOOT_MIN_SECURITY_VERSION 0
++#endif
++
+ #if defined(SECBOOT_ENFORCE) || defined(SECBOOT_AUDIT)
+ #include "../build/secboot_key.h" /* secboot_pubkey[32], from SECBOOT_PUBKEY */
+ #define SECBOOT_CHECKS 1
++#if defined(ESP_STAGE2) && defined(SECBOOT_ENFORCE) && defined(SECBOOT_SECURE_FLAVOUR) && \
++    !defined(SECBOOT_ALLOW_TEST_KEY)
++/*
++ * Let the owner signer find the policy in an authenticated build. Use this very
++ * key for verification so the descriptor cannot drift from the compiled key.
++ */
++#define SECBOOT_STAGE2_OWNER 1
++static const volatile struct {
++    char magic[16];
++    u8 key[32];
++    u32 floor;
++} stage2_policy = {"AURORA-S2-ENF01", SECBOOT_PUBKEY_INIT, SECBOOT_MIN_SECURITY_VERSION};
++#elif defined(SECBOOT_EMPTY_OWNER_SLOT)
++#error "an empty owner key is only supported by secure, enforcing ESP Stage 2 templates"
++#endif
+ #endif
+ 
+ /*
+@@ -51,10 +70,6 @@ static const char stage_name[] = "stage1";
+ static const char stage_name[] = "aura";
+ #endif
+ 
+-#ifndef SECBOOT_MIN_SECURITY_VERSION
+-#define SECBOOT_MIN_SECURITY_VERSION 0
+-#endif
+-
+ #define KEY_FLAG_ENFORCE 1u /* key block flags: the installer chose enforce for this Stage 1 */
+ 
+ u32 aura_secboot_verify(const u8 *body, size_t body_len, const u8 *covered, size_t covered_len,
+@@ -87,8 +102,10 @@ static size_t log_cnt;
+ static bool all_verified = true;
+ static bool any_verified = false;
+ #ifdef SECBOOT_CHECKS
+-/* The end of the bytes a verified aura_sig record covers. */
++/* The bytes a verified (or test-key) aura_sig record covers, and its verdict. */
++static const u8 *covered_start;
+ static const u8 *covered_end;
++static enum secboot_verdict covered_verdict = SECBOOT_MEASURED;
+ #endif
+ 
+ static const char *verdict_name(enum secboot_verdict v)
+@@ -162,6 +179,9 @@ void secboot_measure(const char *component, const void *data, size_t size,
+     struct measurement *m = add(component, verdict);
+     if (!m)
+         return;
++    /* A valid envelope alone cannot endorse a child outside its coverage. */
++    if (verdict != SECBOOT_VERIFIED)
++        all_verified = false;
+     if (data && size)
+         aura_sha256(data, size, m->sha256);
+     char h[17];
+@@ -208,22 +228,28 @@ static bool key_block_valid(void)
+     return valid;
+ }
+ 
++#ifndef SECBOOT_ENFORCE
+ static bool block_enforces(void)
+ {
+     return key_block_valid() && (key_block.flags & KEY_FLAG_ENFORCE);
+ }
++#endif
+ #else
++#ifndef SECBOOT_ENFORCE
+ static bool block_enforces(void)
+ {
+     return false;
+ }
+ #endif
++#endif
+ #else
++#ifndef SECBOOT_ENFORCE
+ static bool block_enforces(void)
+ {
+     return false;
+ }
+ #endif
++#endif
+ 
+ bool secboot_enforcing(void)
+ {
+@@ -263,7 +289,19 @@ static const u8 *trusted_key(const u8 *record, u32 *min_secver)
+ #else
+     UNUSED(record);
+ #endif
++#ifdef SECBOOT_STAGE2_OWNER
++    /* A distributor may leave an empty slot for the owner to fill before
++     * signing. Load it at runtime even when it was zero at compile time. */
++    static u8 owner[32];
++    u8 present = 0;
++    for (size_t i = 0; i < sizeof(owner); i++) {
++        owner[i] = stage2_policy.key[i];
++        present |= owner[i];
++    }
++    return present ? owner : NULL;
++#else
+     return secboot_pubkey;
++#endif
+ }
+ 
+ static enum secboot_verdict check_record(const u8 *record, size_t record_size, const u8 *covered,
+@@ -273,6 +311,8 @@ static enum secboot_verdict check_record(const u8 *record, size_t record_size, c
+         return SECBOOT_BAD_FORMAT;
+     u32 min_secver;
+     const u8 *key = trusted_key(record, &min_secver);
++    if (!key)
++        return SECBOOT_UNKNOWN_KEY;
+     u32 v = aura_secboot_verify(record + SIG_TAG_LEN + 4, record_size - SIG_TAG_LEN - 4, covered,
+                                 covered_len, key, min_secver, form, m->sha256, &m->security_version,
+                                 m->key_id);
+@@ -330,6 +370,11 @@ static int settle(struct measurement *m, const char *what)
+ int secboot_check_payloads(u8 *p, u8 **next)
+ {
+     *next = p;
++#ifdef SECBOOT_CHECKS
++    covered_start = NULL;
++    covered_end = NULL;
++    covered_verdict = SECBOOT_MEASURED;
++#endif
+     bool is_sig = !memcmp(p, SIG_TAG, SIG_TAG_LEN) || !memcmp(p, "m1n1_sig", SIG_TAG_LEN);
+     if (!is_sig) {
+ #ifdef SECBOOT_CHECKS
+@@ -343,6 +388,18 @@ int secboot_check_payloads(u8 *p, u8 **next)
+     }
+     u32 record_size;
+     memcpy(&record_size, p + SIG_TAG_LEN, 4);
++    if (record_size < SIG_TAG_LEN + 4) {
++        *next = NULL;
++#ifdef SECBOOT_CHECKS
++        struct measurement *m = add("payloads", SECBOOT_BAD_FORMAT);
++        if (!m)
++            return -1;
++        return settle(m, "payloads");
++#else
++        printf("secboot: invalid payload signature record size 0x%x\n", record_size);
++        return 0;
++#endif
++    }
+     *next = p + record_size;
+ #ifdef SECBOOT_CHECKS
+     struct measurement *m = add("payloads", SECBOOT_BAD_FORMAT);
+@@ -352,21 +409,51 @@ int secboot_check_payloads(u8 *p, u8 **next)
+     if (record_size >= SIG_TAG_LEN + 4 + SIG_BODY)
+         memcpy(&covered_len, p + SIG_TAG_LEN + 4 + 24, 8);
+     /* Bounded by what an ESP Stage 2 can be; the hash runs over this many bytes from *next. */
+-    if (covered_len && covered_len <= 0x40000000UL)
++    if (covered_len && covered_len <= 0x40000000UL &&
++        (uintptr_t)*next <= UINTPTR_MAX - (size_t)covered_len)
+         m->verdict = check_record(p, record_size, *next, covered_len, SIG_FORM_PAYLOADS, m);
+-    if (m->verdict == SECBOOT_VERIFIED || m->verdict == SECBOOT_TEST_KEY)
++    int ret = settle(m, "payloads");
++    if (!ret && (m->verdict == SECBOOT_VERIFIED || m->verdict == SECBOOT_TEST_KEY)) {
++        covered_start = *next;
+         covered_end = *next + covered_len;
+-    return settle(m, "payloads");
++        covered_verdict = m->verdict;
++    }
++    return ret;
+ #else
+     printf("secboot: payload signature present, not checked (policy off)\n");
+     return 0;
+ #endif
+ }
+ 
++enum secboot_verdict secboot_payload_verdict(const void *src, size_t len)
++{
++#ifdef SECBOOT_CHECKS
++    const u8 *p = src;
++    if (!covered_start || !covered_end || !p || !len)
++        return SECBOOT_MEASURED;
++    if ((uintptr_t)p < (uintptr_t)covered_start || (uintptr_t)p >= (uintptr_t)covered_end)
++        return SECBOOT_MEASURED;
++    if (len > (size_t)((uintptr_t)covered_end - (uintptr_t)p))
++        return SECBOOT_MEASURED;
++    return covered_verdict;
++#else
++    UNUSED(src);
++    UNUSED(len);
++    return SECBOOT_MEASURED;
++#endif
++}
++
++#ifdef SECBOOT_CHECKS
++static bool is_img4_end(const u8 *p)
++{
++    return p[0] == 0x30 && p[1] == 0x83 && !memcmp(p + 5, "\x16\x04IMG4", 6);
++}
++#endif
++
+ u8 *secboot_payload_next(u8 *p)
+ {
+ #ifdef SECBOOT_CHECKS
+-    if (!secboot_enforcing())
++    if (!refuses_unverified())
+         return p;
+     static const char *const loader_lines[] = {
+         /*
+@@ -386,14 +473,14 @@ u8 *secboot_payload_next(u8 *p)
+      * Skip what is refused instead of stopping: a stop would also drop the allowed lines after
+      * it (nvme.adopt above all, without which a T8140 never reaches its disk again).
+      */
+-    while (covered_end && p >= covered_end && p[0] && memcmp(p + 5, "\x16\x04IMG4", 6)) {
++    while (covered_end && p >= covered_end && p[0] && !is_img4_end(p)) {
+ #ifdef ESP_STAGE2
+         /*
+          * An image trailer that the loading stage left in place (a Stage 1 older than the
+          * trailer appends its lines after it): step over the record and its footer.
+          */
+         u32 record_size;
+-        if (!memcmp(p, SIG_TAG, SIG_TAG_LEN)) {
++        if (!strncmp((const char *)p, SIG_TAG, SIG_TAG_LEN)) {
+             memcpy(&record_size, p + SIG_TAG_LEN, 4);
+             if (record_size >= SIG_TAG_LEN + 4 + SIG_BODY && record_size <= 4096 &&
+                 !memcmp(p + record_size + 8, TRAILER_MAGIC, 8)) {
+@@ -409,7 +496,10 @@ u8 *secboot_payload_next(u8 *p)
+                 ok = true;
+         if (ok)
+             return p;
+-        u8 *nl = memchr(p, '\n', 2048);
++        size_t len = 0;
++        while (len < 2048 && p[len] && p[len] != '\n')
++            len++;
++        u8 *nl = (len < 2048 && p[len] == '\n') ? p + len : NULL;
+         bool text = nl && memchr(p, '=', nl - p);
+         for (u8 *c = p; text && c < nl; c++)
+             if (*c < 0x20 || *c >= 0x7f)
+@@ -586,17 +676,18 @@ static int add_entry(void *dt, int node, int idx, const char *stage, const char
+     int e = fdt_add_subnode(dt, node, nm);
+     if (e < 0)
+         return e;
+-    fdt_setprop_u32(dt, e, "reg", idx);
+-    fdt_setprop_string(dt, e, "stage", stage);
+-    fdt_setprop_string(dt, e, "policy", policy);
+-    fdt_setprop_string(dt, e, "component", m->component);
+-    fdt_setprop_string(dt, e, "verdict", verdict_name(m->verdict));
+-    fdt_setprop(dt, e, "sha256", m->sha256, sizeof(m->sha256));
+-    if (m->signed_record) {
+-        fdt_setprop(dt, e, "key-id", m->key_id, sizeof(m->key_id));
+-        fdt_setprop_u32(dt, e, "security-version", m->security_version);
+-    }
+-    return 0;
++    /* Publish a verdict only after its complete measurement fits in the tree. */
++    if (fdt_setprop_u32(dt, e, "reg", idx) < 0 ||
++        fdt_setprop_string(dt, e, "stage", stage) < 0 ||
++        fdt_setprop_string(dt, e, "policy", policy) < 0 ||
++        fdt_setprop_string(dt, e, "component", m->component) < 0 ||
++        fdt_setprop(dt, e, "sha256", m->sha256, sizeof(m->sha256)) < 0)
++        return -1;
++    if (m->signed_record &&
++        (fdt_setprop(dt, e, "key-id", m->key_id, sizeof(m->key_id)) < 0 ||
++         fdt_setprop_u32(dt, e, "security-version", m->security_version) < 0))
++        return -1;
++    return fdt_setprop_string(dt, e, "verdict", verdict_name(m->verdict));
+ }
+ 
+ static bool unhex(const char *s, size_t len, u8 *out)
+@@ -712,8 +803,10 @@ static int import_previous(void *dt, int chosen, int node, int *idx, bool *prev_
+         if (m.verdict != SECBOOT_VERIFIED || strcmp(f[1], "enforce"))
+             *prev_verified = false;
+ #ifdef ESP_STAGE2
+-        if (add_entry(dt, node, (*idx)++, f[0], f[1], &m) < 0)
++        if (add_entry(dt, node, (*idx)++, f[0], f[1], &m) < 0) {
++            *prev_verified = false;
+             sep_csr_record_failed();
++        }
+ #else
+         add_entry(dt, node, (*idx)++, f[0], f[1], &m);
+ #endif
+@@ -757,6 +850,7 @@ void secboot_export_fdt(void *dt)
+     node = fdt_subnode_offset(dt, chosen, "aurora,boot-security");
+     for (size_t i = 0; i < log_cnt; i++) {
+         if (add_entry(dt, node, idx++, stage_name, policy_name(), &mlog[i]) < 0) {
++            all_verified = false;
+ #ifdef ESP_STAGE2
+             sep_csr_record_failed();
+ #endif
+@@ -781,8 +875,7 @@ void secboot_export_fdt(void *dt)
+     int flen = 0;
+     const char *fl = fdt_getprop(dt, chosen, "aurora,stage1-flavour", &flen);
+     char fbuf[8] = {0};
+-    if (fl && flen > 0 && flen <= (int)sizeof(fbuf) &&
+-        (!strcmp(fl, "dev") || !strcmp(fl, "secure"))) {
++    if (fl && ((flen == 4 && !memcmp(fl, "dev", 4)) || (flen == 7 && !memcmp(fl, "secure", 7)))) {
+         memcpy(fbuf, fl, flen);
+         fdt_delprop(dt, chosen, "aurora,stage1-flavour");
+         chosen = fdt_path_offset(dt, "/chosen");
+diff --git a/src/secboot.h b/src/secboot.h
+index 6e0b7225..cdab8dfa 100644
+--- a/src/secboot.h
++++ b/src/secboot.h
+@@ -36,6 +36,13 @@ int secboot_check_payloads(u8 *p, u8 **next);
+  */
+ u8 *secboot_payload_next(u8 *p);
+ 
++/*
++ * Verdict for a payload whose source bytes [src, src + len) were parsed from this stage's
++ * payloads: SECBOOT_VERIFIED when wholly within a verified aura_sig record, SECBOOT_TEST_KEY when
++ * covered by the published test key, and SECBOOT_MEASURED otherwise.
++ */
++enum secboot_verdict secboot_payload_verdict(const void *src, size_t len);
++
+ /* Whether a payload kind this stage cannot verify (ESP boot= files) may still run. */
+ bool secboot_allow_unverified(const char *what);
+ 
+diff --git a/tests/python/test_secboot_sign.py b/tests/python/test_secboot_sign.py
+index 224b9e44..6f941c02 100644
+--- a/tests/python/test_secboot_sign.py
++++ b/tests/python/test_secboot_sign.py
+@@ -216,3 +216,85 @@ def test_make_record_writes_no_record_without_a_form(tmp_path):
+         assert r.returncode == 0 and f"{form}: verified" in r.stdout, r.stdout
+     with pytest.raises(TypeError):
+         tool.make_record(seed, data, 2, form=tool.FORM_IMAGE, flags=tool.FORM_IMAGE)
++
++
++def test_nested_owner_payloads():
++    import importlib.util
++    import struct
++    import pytest
++    spec = importlib.util.spec_from_file_location("secboot_sign", ROOT / "tools/secboot_sign.py")
++    mod = importlib.util.module_from_spec(spec)
++    spec.loader.exec_module(mod)
++    seed = bytes(range(32))
++    public = mod.pubkey(seed)
++    desc = mod.ENFORCED_STAGE2 + public + struct.pack("<I", 4)
++    raw = aura_stage2()
++    head = raw[:0x1000] + desc + raw[0x1000 + len(desc):]
++    payload = b"\xd0\x0d\xfe\xed" + b"dtbs, seeded U-Boot, options"
++    data = head + payload
++    signed = mod.sign_enforced_payloads(data, seed, 5)
++    assert mod.verify_enforced_payloads(signed, public, 5)
++    assert mod.sign_enforced_payloads(signed, seed, 5) == signed
++    assert signed[:len(head)] == head and signed[len(head) + mod.RECORD_SIZE:] == payload
++    outer, _ = mod.make_record(seed, signed, 5, mod.FORM_IMAGE)
++    assert mod.check_record(public, outer, signed, mod.FORM_IMAGE)[0] == "verified"
++    assert mod.check_record(public, outer, data, mod.FORM_IMAGE)[0] != "verified"
++
++    for image, key, version in [
++        (raw + payload, seed, 5), (data, seed, 3), (data, seed, 2**32),
++        (data, seed[:-1], 5), (data, seed[::-1], 5), (head, seed, 5),
++        (data.replace(public, PUB.read_bytes()), KEY.read_bytes(), 5),
++        (data + b"chosen.aurora,measure-0=x", seed, 5),
++        (data + mod.FOOTER, seed, 5), (data.replace(b"STACKBOT", b"BADSTACK"), seed, 5),
++        (head[:0x2000] + desc + head[0x2000 + len(desc):] + payload, seed, 5),
++        (raw[:-24] + mod.ENFORCED_STAGE2 + raw[-8:] + payload, seed, 5),
++    ]:
++        with pytest.raises(ValueError):
++            mod.sign_enforced_payloads(image, key, version)
++
++    for image in (data, signed[:-1], signed + b"x", head + outer + payload,
++                  head + mod.TAG, signed[:-1] + b"x", head + signed[len(head):] * 2):
++        with pytest.raises(ValueError):
++            mod.verify_enforced_payloads(image, public, 5)
++    for key, version in ((public, 4), (public[::-1], 5)):
++        with pytest.raises(ValueError):
++            mod.verify_enforced_payloads(signed, key, version)
++    for off in (8, 28, 32, 51, 100, mod.RECORD_SIZE - 1, mod.RECORD_SIZE):
++        changed = bytearray(signed)
++        changed[len(head) + off] ^= 1
++        with pytest.raises(ValueError):
++            mod.verify_enforced_payloads(bytes(changed), public, 5)
++
++
++def test_owner_template_is_single_use_and_preserves_the_floor(tmp_path):
++    import importlib.util
++    import struct
++    import pytest
++    spec = importlib.util.spec_from_file_location("secboot_sign", ROOT / "tools/secboot_sign.py")
++    mod = importlib.util.module_from_spec(spec)
++    spec.loader.exec_module(mod)
++    seed = bytes(range(32))
++    owner = mod.pubkey(seed)
++    raw = aura_stage2()
++    offset = 0x1000
++    desc = mod.ENFORCED_STAGE2 + bytes(32) + struct.pack("<I", 7)
++    head = raw[:offset] + desc + raw[offset + len(desc):]
++    source, key, output = (tmp_path / n for n in ("head", "owner.pub", "out"))
++    source.write_bytes(head)
++    key.write_bytes(owner)
++    assert run("fill-stage2-key", "--pub", key, source, output).returncode == 0
++    filled = output.read_bytes()
++    assert filled == head[:offset + 16] + owner + head[offset + 48:]
++    assert mod.verify_enforced_payloads(mod.sign_enforced_payloads(filled + b"tail", seed, 7), owner, 7)
++    with pytest.raises(ValueError):
++        mod.sign_enforced_payloads(filled + b"tail", seed, 6)
++    with pytest.raises(ValueError):
++        mod.sign_enforced_payloads(head + b"tail", seed, 7)
++    assert run("fill-stage2-key", "--pub", key, source, output).returncode != 0
++    for invalid in (owner[:-1], owner + b"x", bytes(32), PUB.read_bytes()):
++        with pytest.raises(ValueError):
++            mod.fill_stage2_key(head, invalid)
++    for bad in (raw, b"", filled, head + b"tail", head + mod.FOOTER, head[:-8],
++                head.replace(b"AURALOAD", b"BADIMAGE"), head.replace(b"STACKBOT", b"BADSTACK")):
++        with pytest.raises(ValueError):
++            mod.fill_stage2_key(bad, owner)
+diff --git a/tools/secboot_sign.py b/tools/secboot_sign.py
+index e45ac057..0641358f 100644
+--- a/tools/secboot_sign.py
++++ b/tools/secboot_sign.py
+@@ -11,6 +11,8 @@
+   secboot_sign.py sign-image --key K [--secver V] <in> <out>
+         append an aura_sig record and the AURSIGT1 footer that cover the whole image, for the
+         stage that chainloads it
++  secboot_sign.py fill-stage2-key --pub P <template> <out>
++        personalize a trusted, empty enforcing ESP Stage 2 head before appending any payloads
+   secboot_sign.py fill-keys --pub P [--pub P2 ...] [--min-secver V] [--enforce [--test-key]] <stage1-in> <stage1-out>
+         fill the AURORA-S1-KEY01 block of a Stage 1 image (up to 4 keys) before kmutil enrols it;
+         --enforce makes an audit build refuse what it cannot verify (the floor applies either way).
+@@ -219,6 +221,73 @@ def forbid_measure_lines(data):
+         sys.exit("refusing to sign: the image carries chosen.aurora,measure- lines")
+ 
+ 
++# Present only in a secure enforcing ESP Stage 2 built without test-key support.
++# This is a build descriptor, never a trust anchor. Callers authenticate the
++# executable independently and supply the expected owner key and image version.
++ENFORCED_STAGE2 = b"AURORA-S2-ENF01\0"
++
++
++def _policy_offset(head):
++    if not head or payload_region(head) or head.count(ENFORCED_STAGE2) != 1:
++        raise ValueError("expected exactly one enforcing policy in an unpopulated aura head")
++    offset = head.index(ENFORCED_STAGE2) + len(ENFORCED_STAGE2)
++    if offset < LOAD_HEADER + 24 or offset + 36 > len(head) - 8:
++        raise ValueError("misplaced or truncated Stage 2 policy")
++    return offset
++
++
++def fill_stage2_key(head, public):
++    """Provision a fresh template. Never replace a key or edit a composed image."""
++    offset = _policy_offset(head)
++    if head[offset:offset + 32] != bytes(32):
++        raise ValueError("Stage 2 owner key is already provisioned")
++    if len(public) != 32 or not any(public) or key_id(public) == TEST_KEY_ID:
++        raise ValueError("expected a nonempty, non-test Stage 2 owner public key")
++    return head[:offset] + public + head[offset + 32:]
++
++
++def _enforced_parts(data, public, secver):
++    tail = payload_region(data)
++    head = data[:len(data) - len(tail)]
++    offset = _policy_offset(head)
++    key, floor = struct.unpack_from("<32sI", head, offset)
++    if not any(key) or key != public or key_id(public) == TEST_KEY_ID:
++        raise ValueError("Stage 2 requires a matching non-test owner key")
++    if not isinstance(secver, int) or not floor <= secver <= 0xffffffff:
++        raise ValueError("security version outside the Stage 2 policy")
++    if not tail or tail.endswith(FOOTER) or b"chosen.aurora,measure-" in tail:
++        raise ValueError("expected payloads without an image trailer or hand-off lines")
++    return head, tail
++
++
++def verify_enforced_payloads(data, public, secver):
++    """Verify the inner record of an image whose outer trailer has been removed."""
++    _, tail = _enforced_parts(data, public, secver)
++    rec, payloads = tail[:RECORD_SIZE], tail[RECORD_SIZE:]
++    if (not 0 < len(payloads) <= 0x40000000 or payloads.startswith((TAG, b"m1n1_sig"))
++            or rec[:12] != TAG + struct.pack("<I", RECORD_SIZE) or any(rec[116:])):
++        raise ValueError("expected one canonical payload record and nonempty payloads")
++    verdict, version, _ = check_record(public, rec, payloads, FORM_PAYLOADS)
++    if verdict != "verified" or version != secver:
++        raise ValueError(f"Stage 2 payload verification failed ({verdict}, version {version})")
++    return True
++
++
++def sign_enforced_payloads(data, seed, secver):
++    """Sign final, seeded payloads before signing the complete image for Stage 1."""
++    if len(seed) != 32:
++        raise ValueError("expected a 32-byte Ed25519 seed")
++    public = pubkey(seed)
++    head, tail = _enforced_parts(data, public, secver)
++    if tail.startswith((TAG, b"m1n1_sig")):
++        verify_enforced_payloads(data, public, secver)
++        return data
++    if len(tail) > 0x40000000:
++        raise ValueError("payloads exceed the Stage 2 verifier limit")
++    rec, _ = make_record(seed, tail, secver, FORM_PAYLOADS)
++    return head + rec + tail
++
++
+ def main():
+     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+     sub = ap.add_subparsers(dest="cmd", required=True)
+@@ -235,6 +304,10 @@ def main():
+             s.add_argument("--head-len", type=lambda x: int(x, 0), required=True)
+         s.add_argument("inp")
+         s.add_argument("out")
++    t = sub.add_parser("fill-stage2-key")
++    t.add_argument("--pub", required=True)
++    t.add_argument("template")
++    t.add_argument("out")
+     f = sub.add_parser("fill-keys")
+     f.add_argument("--pub", action="append", required=True)
+     f.add_argument("--min-secver", type=int, default=0)
+@@ -260,7 +333,10 @@ def main():
+         if len(pub) != 32:
+             sys.exit(f"{a.pub}: want a raw 32-byte Ed25519 public key")
+         print("/* Generated by tools/secboot_sign.py from %s, key id %s */" % (os.path.basename(a.pub), key_id(pub).hex()))
+-        print("static const u8 secboot_pubkey[32] = {" + ", ".join(f"0x{b:02x}" for b in pub) + "};")
++        if not any(pub):
++            print("#define SECBOOT_EMPTY_OWNER_SLOT 1")
++        print("#define SECBOOT_PUBKEY_INIT {" + ", ".join(f"0x{b:02x}" for b in pub) + "}")
++        print("static const u8 secboot_pubkey[32] = SECBOOT_PUBKEY_INIT;")
+         if a.test_pub:
+             test = open(a.test_pub, "rb").read()
+             if len(test) != 32:
+@@ -286,6 +362,14 @@ def main():
+         rec, digest = make_record(read_seed(a.key), data, a.secver, FORM_IMAGE)
+         open(a.out, "wb").write(data + rec + struct.pack("<Q", len(data)) + FOOTER)
+         print(f"image 0x{len(data):x} bytes sha256 {digest.hex()} key {key_id(pubkey(read_seed(a.key))).hex()} secver {a.secver}")
++    elif a.cmd == "fill-stage2-key":
++        try:
++            with open(a.template, "rb") as head, open(a.pub, "rb") as public:
++                output = fill_stage2_key(head.read(), public.read())
++            with open(a.out, "xb") as out:
++                out.write(output)
++        except (ValueError, OSError) as exc:
++            sys.exit(str(exc))
+     elif a.cmd == "fill-keys":
+         img = open(a.inp, "rb").read()
+         magic = b"AURORA-S1-KEY01\0"
+-- 
+2.56.1
+
