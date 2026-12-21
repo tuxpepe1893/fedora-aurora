@@ -23,6 +23,7 @@ import re
 import shutil
 import socket
 import stat
+import struct
 import subprocess
 import sys
 import tempfile
@@ -260,13 +261,35 @@ def aura_tag(image):
     return tag.decode('ascii') if re.fullmatch(rb'[A-Za-z0-9._+-]+', tag) else None
 
 
-def loaded_digest(image):
-    """SHA-256 of what a loading aura stage measures: the image before its aura_sig trailer, if any."""
+def loaded_body(image):
+    """What a loading aura stage measures, without the image trailer, if any."""
     if len(image) >= 16 and image[-8:] == b'AURSIGT1':
         offset = int.from_bytes(image[-16:-8], 'little')
         if offset < len(image) - 16 and image[offset:offset + 8] == b'aura_sig':
-            image = image[:offset]
-    return hashlib.sha256(image).hexdigest()
+            return image[:offset]
+    return image
+
+
+def loaded_digest(image):
+    return hashlib.sha256(loaded_body(image)).hexdigest()
+
+
+def seeded_uboot(uboot, seed):
+    """Reproduce aurora-secboot's one permitted edit from the original U-Boot and public seed."""
+    # board/apple/mac/uefi-seed.var v1. The last 32 bytes (marker,
+    # size, version and reserved bytes) are immutable too.
+    marker, size = b'AURORA-UEFI-SEED', 16384
+    magic = struct.pack('<QQ', 0, 0x0161566966456255)
+    at = uboot.find(marker)
+    start = at + 32 - size
+    if (start < 0 or at + 32 > len(uboot) or uboot.count(marker) != 1
+            or struct.unpack_from('<II', uboot, at + 16) != (size, 1)
+            or not uboot.startswith(magic, start)):
+        raise Refused('the installed U-Boot needs exactly one valid Secure Boot seed region')
+    if (not 24 < len(seed) <= size - 32 or not seed.startswith(magic)
+            or struct.unpack_from('<I', seed, 16)[0] != len(seed)):
+        raise Refused('invalid owner Secure Boot seed')
+    return uboot[:start] + seed.ljust(size - 32, b'\0') + uboot[at:]
 
 
 class Tree(dict):
@@ -1097,7 +1120,12 @@ class Update:
         ctxr = self.ctxr_board()
         blobs = list(dict.fromkeys(candidate[key] for key in sorted(candidate)
                                    if not ctxr or ctxr in candidate.boards[key]))
-        payload = m1n1 + b''.join(blobs) + gzip.compress(uboot, mtime=0) + b''.join(options)
+        prefix = m1n1 + b''.join(blobs)
+        member = gzip.compress(uboot, mtime=0)
+        # Record the exact member we composed. Never locate it by scanning
+        # untrusted output, or by reading the package files a second time.
+        self.uboot_member = len(prefix), len(prefix) + len(member), uboot
+        payload = prefix + member + b''.join(options)
         if ctxr and len(payload) > 16 * 1024 * 1024:
             raise Refused('CTXR Stage 2 exceeds the 16 MiB slot; keeping the working images')
         return selected, source, trees[selected], payload
@@ -1172,13 +1200,22 @@ class Update:
         release = aura_release(*self.stage1_version())
         return release is not None and release >= TRIAL_STAGE1
 
-    def boot_measurements(self, stage, component):
+    def boot_measurements(self, stage, component, field='sha256'):
         chosen = self.path('/proc/device-tree/chosen')
         for entry in sorted((chosen / 'aurora,boot-security').glob('measurement@*')):
             fields = {name: (entry / name).read_bytes().rstrip(b'\0') if (entry / name).is_file() else b''
                       for name in ('stage', 'component')}
             if fields == {'stage': stage, 'component': component}:
-                yield (entry / 'sha256').read_bytes() if (entry / 'sha256').is_file() else b''
+                yield (entry / field).read_bytes() if (entry / field).is_file() else b''
+
+    def stage1_enforces(self):
+        policies = self.boot_measurements(b'stage1', b'next-stage', 'policy')
+        if any(p.rstrip(b'\0') == b'enforce' for p in policies):
+            return True
+        for line in self.path('/proc/device-tree/chosen').glob('aurora,measure-*'):
+            if line.read_bytes().startswith(b'stage1;enforce;next-stage;'):
+                return True
+        return False
 
     def stage1_loaded(self):
         """The SHA-256 digests this boot's Stage 1 recorded for the image it loaded.
@@ -2565,22 +2602,45 @@ class Update:
         owner's Stage 2 key when Stage 2 signing is on and returns it unchanged otherwise. A Stage 1
         that enforces signatures refuses an unsigned Stage 2, so a failure keeps the last one."""
         signer = self.path(self.env.get('AURORA_STAGE2_SIGNER', '/usr/bin/aurora-secboot'))
+        enforce = self.stage1_enforces()
         if not signer.is_file():
+            if enforce:
+                raise Refused('Stage 1 enforces signatures but the Stage 2 signer is missing')
             return payload
+
+        def run(action, *args):
+            result = subprocess.run([signer, *args], capture_output=True, text=True)
+            if result.returncode:
+                detail = (result.stderr or result.stdout).strip().splitlines()
+                raise Refused(f'Stage 2 {action} failed: ' + (detail[-1] if detail else f'exit {result.returncode}'))
+            return result
+
         with tempfile.TemporaryDirectory(prefix='aurora-stage2-sign.') as work:
             source, signed = Path(work) / 'stage2', Path(work) / 'stage2.signed'
             source.write_bytes(payload)
-            result = subprocess.run([str(signer), 'stage2', 'hook', str(source), str(signed)],
-                                    capture_output=True, text=True)
-            if result.returncode:
-                detail = (result.stderr or result.stdout).strip().splitlines()
-                raise Refused('Stage 2 signing failed: ' + (detail[-1] if detail else f'exit {result.returncode}'))
+            result = run('signing', 'stage2', 'hook', source, signed)
             output = signed.read_bytes()
-        # Signing only appends a trailer; the composed image itself stays as built.
-        if output[:len(payload)] != payload:
-            raise Refused('the Stage 2 signer changed the composed image')
-        if self.ctxr_board() and len(output) > 16 * 1024 * 1024:
-            raise Refused('signed CTXR Stage 2 exceeds the 16 MiB slot; keeping the working images')
+            if self.ctxr_board() and len(output) > 16 * 1024 * 1024:
+                raise Refused('signed CTXR Stage 2 exceeds the 16 MiB slot; keeping the working images')
+            if output == payload:
+                if enforce:
+                    raise Refused('Stage 1 enforces signatures but the signer left Stage 2 unsigned')
+            else:
+                body = loaded_body(output)
+                if body == output:
+                    raise Refused('the Stage 2 signer changed the composed image without an image trailer')
+                if body != payload or enforce:
+                    # The hook fills the owner's public UEFI variables before
+                    # signing. Require exactly the same seed and no other edits.
+                    seed = Path(work) / 'owner.var'
+                    run('seed export', 'seed', '-o', seed)
+                    start, end, uboot = self.uboot_member
+                    member = gzip.compress(seeded_uboot(uboot, seed.read_bytes()), mtime=0)
+                    if body != payload[:start] + member + payload[end:]:
+                        raise Refused('the Stage 2 signer changed the composed image outside the expected owner seed')
+                run('verification', 'stage2', 'verify', '--path', signed)
+                if signed.read_bytes() != output:
+                    raise Refused('the signed Stage 2 changed during verification')
         for line in result.stdout.splitlines():
             print(line)
         return output
