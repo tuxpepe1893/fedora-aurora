@@ -2,11 +2,13 @@
 %global commit e03891d1dcb80f94cd7c6f3c7221678547e7c1d2
 Name: uboot-aurora
 Version: 2026.07
-Release: 33%{?dist}
+Release: 34%{?dist}
 Summary: Aurora U-Boot for Apple Silicon
 License: GPL-2.0-or-later
 URL: https://github.com/aurora-silicon/u-boot
 Source0: uboot-aurora-%{commit}.tar.gz
+# Carry the EFI file policy and host regression while retaining the pinned source key.
+Patch0: 0001-apple-protect-enforced-efi-variables.patch
 ExclusiveArch: aarch64
 Provides: uboot-images-armv8
 Conflicts: uboot-images-armv8
@@ -14,13 +16,14 @@ Conflicts: uboot-images-armv8
 Requires: update-aura >= 20261124-21
 # Linux must retain the live MTP mappings on DART v2.4 (linux#6264).
 Requires: (kernel-aurora-core >= 7.3.0-67 if kernel-aurora-core)
+BuildRequires: python3-pytest
 BuildRequires: gcc make bc bison flex dtc python3 python3-pyelftools swig openssl-devel openssl-devel-engine gnutls-devel perl-interpreter
 
 %description
 Aurora U-Boot for Apple Silicon. Built from the recorded Aurora source revision.
 
 %prep
-%autosetup -n u-boot-e03891d1dcb80f94cd7c6f3c7221678547e7c1d2
+%autosetup -p1 -n u-boot-e03891d1dcb80f94cd7c6f3c7221678547e7c1d2
 
 %build
 # update-aura orders U-Boot images by source, never by build time: put the
@@ -46,6 +49,11 @@ install -Dm644 build-aurora/u-boot-nodtb.bin %{buildroot}/usr/lib/aurora-boot/u-
 install -d %{buildroot}/usr/lib/asahi-boot
 ln -s ../aurora-boot/u-boot-nodtb.bin %{buildroot}/usr/lib/asahi-boot/u-boot-nodtb.bin
 
+%check
+python3 tools/aurora_uefi_seed.py build-aurora/u-boot-nodtb.bin
+# A host fixture. Do not initialize the U-Boot hardware test framework.
+python3 -m pytest -q --noconftest test/py/tests/test_apple_efi_var_file.py
+
 %files
 %license Licenses/gpl-2.0.txt
 %{_datadir}/uboot/apple_m1/
@@ -53,6 +61,10 @@ ln -s ../aurora-boot/u-boot-nodtb.bin %{buildroot}/usr/lib/asahi-boot/u-boot-nod
 /usr/lib/asahi-boot/u-boot-nodtb.bin
 
 %changelog
+* Mon Dec 21 2026 tuxpepe1893 <95068538+tuxpepe1893@users.noreply.github.com> - 2026.07-34
+- Use the built-in UEFI variable seed under enforcement. Retain variable
+  file support for ordinary boots and test both policies on the build host.
+
 * Sun Dec 20 2026 Ryan Murray <ryan@aurorasilicon.org> - 2026.07-33
 - Boot only this installation's ESP on every Mac; USB boots on request
   (run aurora_usb) (U-Boot e03891d1dcb8, u-boot#145, u-boot#146).
