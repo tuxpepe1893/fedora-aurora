@@ -15,7 +15,6 @@ there is nothing to wait for:
 
 import os
 import shlex
-import shutil
 import subprocess
 import tempfile
 import threading
@@ -47,17 +46,26 @@ class LoadDriverWaitTest(unittest.TestCase):
     def setUp(self):
         self.tmpdir = tempfile.TemporaryDirectory()
         tmp = Path(self.tmpdir.name)
-        self.sysfs = tmp / 'devices'
-        self.sysfs.mkdir()
+        self.sysfs = tmp / 'sys/bus/platform/devices'
+        self.sysfs.mkdir(parents=True)
+        self.parameter = tmp / 'sys/module/apple_sep/parameters/keystore_only'
+        self.parameter.parent.mkdir(parents=True)
+        self.attach = self.sysfs.parent / 'drivers/apple_sep/2c3800000.sep/complete_attach'
+        self.attach.parent.mkdir(parents=True)
+        (tmp / 'run').mkdir()
         self.bin_dir = tmp / 'bin'
         self.bin_dir.mkdir()
         self.keyctl_log = tmp / 'keyctl.log'
         self.keyctl_log.write_text('')
-        # Its scratch folder is in /run, which only root may write; the test
-        # runs unprivileged, so give it one in the test's own folder.
-        scratch = shlex.quote(f'{tmp}/aurora-sep-load.XXXXXX')
+        # AURORA_SEP_SYSFS covers discovery only. Run a private copy so
+        # keystore_only and complete_attach also use the fixture on a Mac
+        # booted with SEP unlock. Keep the production driver unmodified.
+        self.load_driver = tmp / 'load-driver'
+        source = LOAD_DRIVER.read_text()
+        for prefix in ('/sys/', '/var/lib/aurora-sep-', '/run/aurora-sep-load.', '/dev/sep-bio'):
+            source = source.replace(prefix, shlex.quote(str(tmp)) + prefix)
+        self.load_driver.write_text(source)
         self.stub('modprobe', 'exit 0')
-        self.stub('mktemp', f'exec {shlex.quote(shutil.which("mktemp"))} -d {scratch}')
         self.stub('keyctl', KEYCTL_FAILS)
         self.env = dict(os.environ, PATH=f'{self.bin_dir}:{os.environ["PATH"]}',
                         AURORA_SEP_SESSION='1', AURORA_SEP_SYSFS=str(self.sysfs),
@@ -83,9 +91,29 @@ class LoadDriverWaitTest(unittest.TestCase):
 
     def run_load_driver(self):
         start = time.monotonic()
-        done = subprocess.run(['sh', str(LOAD_DRIVER)], env=self.env, capture_output=True,
+        done = subprocess.run(['sh', str(self.load_driver)], env=self.env, capture_output=True,
                               text=True, check=False, timeout=60)
         return done, time.monotonic() - start
+
+    def test_initrd_attach_uses_only_the_fixture_driver(self):
+        self.stub('modprobe', 'exit 77')
+        self.diag(keystore='closed')
+        for mode in ('1', '2', 'Y'):
+            with self.subTest(mode=mode):
+                self.parameter.write_text(mode + '\n')
+                self.attach.write_text('')
+                done, _ = self.run_load_driver()
+                self.assertEqual(self.attach.read_text(), '1\n', done.stderr)
+                self.assertIn('finished the attach', done.stderr)
+                self.assertIn('key store did not open', done.stderr)
+                self.assertEqual(self.probes(), [])
+
+    def test_initrd_attach_does_not_fall_back_to_the_host(self):
+        self.parameter.write_text('1\n')
+        done, _ = self.run_load_driver()
+        self.assertEqual(done.returncode, 1)
+        self.assertIn('has no complete_attach', done.stderr)
+        self.assertEqual(self.probes(), [])
 
     def test_no_sep_device_returns_at_once(self):
         done, took = self.run_load_driver()
