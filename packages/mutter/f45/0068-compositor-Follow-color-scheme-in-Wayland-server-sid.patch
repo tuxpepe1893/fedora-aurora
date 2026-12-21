@@ -1,0 +1,205 @@
+From 003a41b8e93f0d709d5c82fcd9f727dfa8085a52 Mon Sep 17 00:00:00 2001
+From: Cameron VanNatta <33290963+Noremacam@users.noreply.github.com>
+Date: Sun, 20 Dec 2026 06:55:50 -0500
+Subject: [PATCH] compositor: Follow color-scheme in Wayland server-side
+ decorations
+
+MetaWindowDecoration currently renders a fixed light palette even when
+org.gnome.desktop.interface color-scheme is set to prefer-dark.
+
+Add an Adwaita Dark palette alongside the light palette and watch
+org.gnome.desktop.interface color-scheme via GSettings. Update the
+border, titlebar background, title text and button textures live when
+the setting changes, and include the dark flag in the button texture
+cache key so buttons re-render immediately.
+
+Use g_signal_connect_object() and g_clear_object() in dispose so the
+signal handler and GSettings object are cleaned up when the decoration
+is destroyed.
+
+Signed-off-by: Cameron VanNatta <33290963+Noremacam@users.noreply.github.com>
+---
+ src/compositor/meta-window-decoration.c | 83 +++++++++++++++++++------
+ 1 file changed, 65 insertions(+), 18 deletions(-)
+
+diff --git a/src/compositor/meta-window-decoration.c b/src/compositor/meta-window-decoration.c
+index d9b4843..4ce2c8e 100644
+--- a/src/compositor/meta-window-decoration.c
++++ b/src/compositor/meta-window-decoration.c
+@@ -27,7 +27,8 @@
+  * maximization and tiling treat it like an X11 frame.
+  *
+  * Mutter has no theme engine for Wayland windows, so the look follows the
+- * default GNOME titlebar: a light headerbar with a bold centered title and
++ * default GNOME titlebar: a light or dark headerbar (following
++ * org.gnome.desktop.interface color-scheme) with a bold centered title and
+  * round symbolic buttons laid out by the button-layout preference. The
+  * button images are rasterized here, as libmutter has no cairo without
+  * Xwayland.
+@@ -99,6 +100,8 @@ struct _MetaWindowDecoration
+   float margin;
+ 
+   gboolean listening_to_prefs;
++  GSettings *interface_settings;
++  gboolean dark;
+ 
+   uint32_t last_titlebar_press_time;
+   DecorationButton *pressed_button;
+@@ -126,16 +129,38 @@ static const struct
+   { META_GRAB_OP_RESIZING_SE, CLUTTER_CURSOR_SE_RESIZE },
+ };
+ 
+-/* Colors of the default GNOME headerbar, focused and backdrop. */
+-static const CoglColor titlebar_colors[2] = {
+-  COGL_COLOR_INIT (0xeb, 0xeb, 0xeb, 0xff),
+-  COGL_COLOR_INIT (0xf6, 0xf5, 0xf4, 0xff),
++/* Colors of the default GNOME headerbar: [dark][backdrop]. */
++static const CoglColor titlebar_colors[2][2] = {
++  {
++    COGL_COLOR_INIT (0xeb, 0xeb, 0xeb, 0xff),
++    COGL_COLOR_INIT (0xf6, 0xf5, 0xf4, 0xff),
++  },
++  {
++    COGL_COLOR_INIT (0x2e, 0x2e, 0x32, 0xff),
++    COGL_COLOR_INIT (0x22, 0x22, 0x26, 0xff),
++  },
+ };
+-static const CoglColor foreground_colors[2] = {
+-  COGL_COLOR_INIT (0x2e, 0x34, 0x36, 0xff),
+-  COGL_COLOR_INIT (0x92, 0x95, 0x95, 0xff),
++static const CoglColor foreground_colors[2][2] = {
++  {
++    COGL_COLOR_INIT (0x2e, 0x34, 0x36, 0xff),
++    COGL_COLOR_INIT (0x92, 0x95, 0x95, 0xff),
++  },
++  {
++    COGL_COLOR_INIT (0xff, 0xff, 0xff, 0xff),
++    COGL_COLOR_INIT (0x9a, 0x99, 0x96, 0xff),
++  },
++};
++static const CoglColor border_colors[2] = {
++  COGL_COLOR_INIT (0x00, 0x00, 0x00, 0x3b),
++  COGL_COLOR_INIT (0xff, 0xff, 0xff, 0x24),
+ };
+-static const CoglColor border_color = COGL_COLOR_INIT (0x00, 0x00, 0x00, 0x3b);
++
++static gboolean
++is_dark_color_scheme (GSettings *settings)
++{
++  return g_settings_get_enum (settings, "color-scheme") ==
++         G_DESKTOP_COLOR_SCHEME_PREFER_DARK;
++}
+ 
+ static float
+ get_scale (MetaWindowDecoration *self)
+@@ -209,7 +234,8 @@ render_button (MetaWindowDecoration *self,
+   MetaBackend *backend = meta_context_get_backend (context);
+   ClutterBackend *clutter_backend = meta_backend_get_clutter_backend (backend);
+   CoglContext *cogl_context = clutter_backend_get_cogl_context (clutter_backend);
+-  const CoglColor *fg = &foreground_colors[focused ? 0 : 1];
++  const CoglColor *fg =
++    &foreground_colors[self->dark ? 1 : 0][focused ? 0 : 1];
+   g_autofree uint8_t *pixels = NULL;
+   g_autoptr (GError) error = NULL;
+   CoglTexture *texture;
+@@ -287,7 +313,8 @@ update_button (DecorationButton *button)
+ 
+   state_key = ((int) (background_alpha * 100) |
+                (focused << 8) | (maximized << 9) |
+-               ((int) (scale * 4) << 10));
++               ((self->dark ? 1 : 0) << 10) |
++               ((int) (scale * 4) << 11));
+   if (state_key == button->state_key)
+     return;
+   button->state_key = state_key;
+@@ -407,15 +434,17 @@ update_title (MetaWindowDecoration *self)
+ }
+ 
+ static void
+-update_focus (MetaWindowDecoration *self)
++update_colors (MetaWindowDecoration *self)
+ {
+-  int index = meta_window_appears_focused (self->window) ? 0 : 1;
++  int dark = self->dark ? 1 : 0;
++  int backdrop = meta_window_appears_focused (self->window) ? 0 : 1;
+   int i;
+ 
++  clutter_actor_set_background_color (self->border, &border_colors[dark]);
+   clutter_actor_set_background_color (self->titlebar,
+-                                      &titlebar_colors[index]);
++                                      &titlebar_colors[dark][backdrop]);
+   clutter_text_set_color (CLUTTER_TEXT (self->title),
+-                          &foreground_colors[index]);
++                          &foreground_colors[dark][backdrop]);
+ 
+   for (i = 0; i < (int) self->buttons->len; i++)
+     update_button (g_ptr_array_index (self->buttons, i));
+@@ -594,7 +623,24 @@ on_title_changed (MetaWindowDecoration *self)
+ static void
+ on_focus_changed (MetaWindowDecoration *self)
+ {
+-  update_focus (self);
++  update_colors (self);
++}
++
++static void
++on_color_scheme_changed (MetaWindowDecoration *self)
++{
++  gboolean dark;
++
++  if (!self->window)
++    return;
++
++  dark = is_dark_color_scheme (self->interface_settings);
++
++  if (self->dark == dark)
++    return;
++
++  self->dark = dark;
++  update_colors (self);
+ }
+ 
+ MetaWindowDecoration *
+@@ -896,6 +942,7 @@ meta_window_decoration_dispose (GObject *object)
+       self->window = NULL;
+     }
+ 
++  g_clear_object (&self->interface_settings);
+   g_clear_pointer (&self->buttons, g_ptr_array_unref);
+ 
+   G_OBJECT_CLASS (meta_window_decoration_parent_class)->dispose (object);
+@@ -935,7 +977,6 @@ meta_window_decoration_new (MetaWindow *window)
+   self->buttons = g_ptr_array_new_with_free_func ((GDestroyNotify) button_free);
+ 
+   self->border = clutter_actor_new ();
+-  clutter_actor_set_background_color (self->border, &border_color);
+   clutter_actor_add_child (actor, self->border);
+ 
+   self->titlebar = clutter_actor_new ();
+@@ -966,9 +1007,12 @@ meta_window_decoration_new (MetaWindow *window)
+       clutter_actor_add_child (actor, self->edges[i]);
+     }
+ 
++  self->interface_settings = g_settings_new ("org.gnome.desktop.interface");
++  self->dark = is_dark_color_scheme (self->interface_settings);
++
+   rebuild_buttons (self);
+   update_title (self);
+-  update_focus (self);
++  update_colors (self);
+ 
+   /* The window can be freed before its actor is destroyed. */
+   g_object_add_weak_pointer (G_OBJECT (window), (gpointer *) &self->window);
+@@ -978,6 +1027,9 @@ meta_window_decoration_new (MetaWindow *window)
+   g_signal_connect_object (window, "notify::appears-focused",
+                            G_CALLBACK (on_focus_changed), self,
+                            G_CONNECT_SWAPPED);
++  g_signal_connect_object (self->interface_settings, "changed::color-scheme",
++                           G_CALLBACK (on_color_scheme_changed), self,
++                           G_CONNECT_SWAPPED);
+   meta_prefs_add_listener (on_prefs_changed, self);
+   self->listening_to_prefs = TRUE;
+ 
+-- 
+2.56.1
+
