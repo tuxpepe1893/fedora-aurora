@@ -740,7 +740,7 @@ class SigningTests(unittest.TestCase):
         path.chmod(0o755)
         return path
 
-    def signing_hook(self, body=None, seed=None, verify='sys.exit(0)'):
+    def signing_hook(self, body=None, seed=None, verify='sys.exit(0)', *, secver=1):
         # Simulate the public CLI. The fixture trailer is only for framing.
         self.signer(f'''import sys
 from pathlib import Path
@@ -754,7 +754,9 @@ if sys.argv[1:4] == ["stage2", "verify", "--path"]:
     sys.exit(0)
 assert sys.argv[1:3] == ["stage2", "hook"]
 body = {body!r} or Path(sys.argv[3]).read_bytes()
-trailer = b"aura_sig" + bytes(108) + len(body).to_bytes(8, "little") + b"AURSIGT1"
+import struct
+header = struct.pack("<8sI8sIIIIQ", b"aura_sig", 4096, b"AURSIG01", 1, 1, {secver}, 2, len(body))
+trailer = header.ljust(4096, bytes(1)) + len(body).to_bytes(8, "little") + b"AURSIGT1"
 Path(sys.argv[4]).write_bytes(body + trailer)
 ''')
 
@@ -763,6 +765,8 @@ Path(sys.argv[4]).write_bytes(body + trailer)
         self.put(node + '/stage', b'stage1\0')
         self.put(node + '/component', b'next-stage\0')
         self.put(node + '/policy', b'enforce\0')
+        self.put(node + '/verdict', b'verified\0')
+        self.put(node + '/security-version', struct.pack('>I', 1))
         self.put(node + '/sha256', hashlib.sha256(self.target.read_bytes()).digest())
 
     def seeded_fixture(self):
@@ -804,6 +808,30 @@ Path(sys.argv[4]).write_bytes(body + trailer)
         self.signing_hook(body, seed)
         self.apply()
         self.assertEqual(bootchain.loaded_body(self.target.read_bytes()), body)
+        self.assertEqual(self.backup.read_bytes(), b'GOOD-STAGE2')
+
+    def test_signed_only_update_preserves_verified_version_in_both_record_formats(self):
+        prefix, uboot, seed, options = self.seeded_fixture()
+        body = prefix + gzip.compress(uboot, mtime=0) + options
+        self.enforcing()
+        self.signing_hook(body, seed, secver=256)
+        node = self.root / 'proc/device-tree/chosen/aurora,boot-security/measurement@0'
+        for value in (b'', b'\x00\x01', struct.pack('>I', 257)):
+            (node / 'security-version').write_bytes(value)
+            with self.assertRaisesRegex(bootchain.Refused, 'security version'):
+                bootchain.Update(self.root, self.env, allow_downgrade=True).apply()
+            self.unchanged()
+        shutil.rmtree(node)
+        digest = hashlib.sha256(self.target.read_bytes()).hexdigest().encode()
+        line = self.put('/proc/device-tree/chosen/aurora,measure-0', b'')
+        for decimal in (b'257', b'-1', b'4294967296', b'bad'):
+            line.write_bytes(b'stage1;enforce;next-stage;verified;0123456789abcdef;' + decimal + b';' + digest + b'\0')
+            with self.assertRaisesRegex(bootchain.Refused, 'security version'):
+                self.apply()
+            self.unchanged()
+        line.write_bytes(b'stage1;enforce;next-stage;verified;0123456789abcdef;256;' + digest + b'\0')
+        self.apply()
+        self.assertEqual(bootchain.image_security_version(self.target.read_bytes()), 256)
         self.assertEqual(self.backup.read_bytes(), b'GOOD-STAGE2')
 
     def test_seeded_signer_must_preserve_every_other_byte(self):
@@ -1366,6 +1394,37 @@ output.write_bytes(data[:slot] + key.read_bytes() + data[slot + 32:])
         self.unchanged()
         self.assertFalse(self.marker.exists())
 
+    def test_enforcing_trial_holds_a_lower_version_before_arm_and_retry(self):
+        aura, record, tail, seed = self.strict_fixture()
+        body = aura + record + tail
+        node = self.root / 'proc/device-tree/chosen/aurora,boot-security/measurement@0'
+        version = node / 'security-version'
+        version.write_bytes(struct.pack('>I', 3))
+        self.signing_hook(body, seed, secver=2)
+        for policy in (b'audit\0', b'enforce\0'):
+            (node / 'policy').write_bytes(policy)
+            with self.assertRaisesRegex(bootchain.Refused, 'below the verified version 3'):
+                bootchain.Update(self.root, self.env, allow_downgrade=True).apply()
+            self.unchanged()
+            self.assertFalse(self.marker.exists())
+            self.assertFalse(self.candidate.exists())
+        self.signing_hook(body, seed, secver=4)
+        self.apply()
+        candidate = self.candidate.read_bytes()
+        self.assertEqual(bootchain.image_security_version(candidate), 4)
+        spent = b'spent\nm1n1/boot.bin.next\n'
+        self.marker.write_bytes(spent)
+        version.write_bytes(struct.pack('>I', 5))
+        self.commit()  # The machine has fallen back. Preserve the evidence.
+        with self.assertRaisesRegex(bootchain.Refused, 'below the verified version 5'):
+            bootchain.Update(self.root, self.env, allow_downgrade=True).retry_trial()
+        self.assertEqual(self.marker.read_bytes(), spent)
+        self.assertEqual(self.candidate.read_bytes(), candidate)
+        self.assertEqual(self.target.read_bytes(), b'GOOD-STAGE2')
+        version.write_bytes(struct.pack('>I', 4))
+        bootchain.Update(self.root, self.env).retry_trial()
+        self.assertEqual(self.marker.read_bytes(), b'armed\nm1n1/boot.bin.next\n')
+
     def test_enforcing_trial_checks_signed_bytes_and_live_evidence(self):
         aura, record, tail, seed = self.strict_fixture()
         body = aura + record + tail
@@ -1377,6 +1436,7 @@ output.write_bytes(data[:slot] + key.read_bytes() + data[slot + 32:])
         self.assertEqual(bootchain.loaded_body(self.candidate.read_bytes()), body)
         self.trial_boot()
         self.sane()
+        (self.root / 'proc/device-tree/chosen/aurora,boot-security/measurement@0/verdict').unlink()
         with self.assertRaisesRegex(bootchain.Refused, 'stage1 next-stage'):
             self.commit()
         self.put('/esp/EFI/BOOT/BOOTAA64.EFI', b'efi')
@@ -1391,6 +1451,8 @@ output.write_bytes(data[:slot] + key.read_bytes() + data[slot + 32:])
             self.put(node + 'policy', b'enforce\0')
             self.put(node + 'verdict', b'verified\0')
             digest = self.put(node + 'sha256', hashlib.sha256(data).digest())
+            if component in (b'next-stage', b'payloads'):
+                self.put(node + 'security-version', struct.pack('>I', 1))
             if component == b'payloads':
                 payload_digest = digest
         for name, value in [('stage', b'stage2'), ('flavour', b'secure'), ('policy', b'enforce'),
@@ -1400,6 +1462,14 @@ output.write_bytes(data[:slot] + key.read_bytes() + data[slot + 32:])
         with self.assertRaisesRegex(bootchain.Refused, 'boot-security state'):
             self.commit()
         self.put('/proc/device-tree/chosen/aurora,boot-security/state', b'verified\0')
+        for i in (0, 1):
+            version = self.root / f'proc/device-tree/chosen/aurora,boot-security/measurement@{i}/security-version'
+            for invalid in (b'', struct.pack('>I', 2)):
+                version.write_bytes(invalid)
+                with self.assertRaisesRegex(bootchain.Refused, 'security version'):
+                    self.commit()
+                self.assertEqual(self.target.read_bytes(), b'GOOD-STAGE2')
+            version.write_bytes(struct.pack('>I', 1))
         payload_digest.write_bytes(bytes(32))
         with self.assertRaisesRegex(bootchain.Refused, 'payload measurement'):
             self.commit()

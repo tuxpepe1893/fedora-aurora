@@ -290,6 +290,21 @@ def loaded_digest(image):
     return hashlib.sha256(loaded_body(image)).hexdigest()
 
 
+def image_security_version(image):
+    """Read the outer Aura v1 image record. The signer and Stage 1 authenticate it."""
+    if len(image) < 16 or image[-8:] != b'AURSIGT1':
+        return None
+    offset = int.from_bytes(image[-16:-8], 'little')
+    if offset + PAYLOAD_RECORD + 16 != len(image):
+        return None
+    if image[offset:offset + 20] != b'aura_sig' + struct.pack('<I', PAYLOAD_RECORD) + b'AURSIG01':
+        return None
+    version, algorithm, secver, flags, length = struct.unpack_from('<IIIIQ', image, offset + 20)
+    if (version, algorithm, flags & 0xf, length) != (1, 1, 2, offset):
+        return None
+    return secver
+
+
 def seeded_uboot(uboot, seed):
     """Reproduce aurora-secboot's one permitted edit from the original U-Boot and public seed."""
     # board/apple/mac/uefi-seed.var v1. The last 32 bytes (marker,
@@ -1266,13 +1281,17 @@ class Update:
         release = aura_release(*self.stage1_version())
         return release is not None and release >= TRIAL_STAGE1
 
-    def boot_measurements(self, stage, component, field='sha256'):
+    def measurement_nodes(self, stage, component):
         chosen = self.path('/proc/device-tree/chosen')
         for entry in sorted((chosen / 'aurora,boot-security').glob('measurement@*')):
             fields = {name: (entry / name).read_bytes().rstrip(b'\0') if (entry / name).is_file() else b''
                       for name in ('stage', 'component')}
             if fields == {'stage': stage, 'component': component}:
-                yield (entry / field).read_bytes() if (entry / field).is_file() else b''
+                yield entry
+
+    def boot_measurements(self, stage, component, field='sha256'):
+        for entry in self.measurement_nodes(stage, component):
+            yield (entry / field).read_bytes() if (entry / field).is_file() else b''
 
     def stage2_enforces(self):
         for component in (b'payloads', b'dtb', b'kernel'):
@@ -1377,8 +1396,44 @@ class Update:
                  else f'an image (sha256 {digest[:16]}...) that matches no file on this ESP')
         return f'Stage 1 loads {where}, not {relative}'
 
+    def security_version_hold(self, payload):
+        """Keep a verified owner's security version through fresh compositions and retries."""
+        records = []
+        for entry in self.measurement_nodes(b'stage1', b'next-stage'):
+            policy, verdict, raw = ((entry / field).read_bytes() if (entry / field).is_file() else b''
+                                    for field in ('policy', 'verdict', 'security-version'))
+            # Aura exports an FDT u32. Keep zero distinct from missing evidence.
+            records.append((policy.rstrip(b'\0'), verdict.rstrip(b'\0'),
+                            int.from_bytes(raw, 'big') if len(raw) == 4 else None))
+        for line in self.path('/proc/device-tree/chosen').glob('aurora,measure-*'):
+            # Older Stage 2 passes through Stage 1's original decimal field.
+            fields = line.read_bytes().rstrip(b'\0').split(b';')
+            if len(fields) >= 3 and fields[0] == b'stage1' and fields[2] == b'next-stage':
+                version = None
+                if len(fields) == 7 and re.fullmatch(rb'[0-9]{1,10}', fields[5]):
+                    version = int(fields[5])
+                records.append((fields[1], fields[3] if len(fields) >= 4 else b'', version))
+        # An initial audit boot can have no verified predecessor.
+        if not any(policy == b'enforce' or (verdict == b'verified' and STAGE2_POLICY in payload)
+                   for policy, verdict, _ in records):
+            return None
+        if len(records) != 1:
+            return 'ambiguous Stage 1 security version evidence'
+        _, verdict, live = records[0]
+        if verdict != b'verified' or live is None or live > 0xffffffff:
+            return 'cannot confirm the running Stage 2 security version'
+        candidate = image_security_version(payload)
+        if candidate is None:
+            return 'cannot confirm the candidate Stage 2 security version'
+        if candidate < live:
+            return (f'Stage 2 security version {candidate} is below the verified version {live}. '
+                    f'Set STAGE2_SECVER to at least {live} before updating')
+        return None
+
     def downgrade_hold(self, payload, target=None):
         """Why `payload` would take the running Stage 2 back to an older or unorderable aura or U-Boot, or None."""
+        if hold := self.security_version_hold(payload):
+            return hold
         if self.allow_downgrade:
             return None
         running, aura = self.stage2_version()
@@ -2500,6 +2555,11 @@ class Update:
         for name, value in expected.items():
             if self.chosen('aurora,boot-security/' + name) != value:
                 raise Refused(f'enforcing trial has unexpected boot-security {name}')
+        secver = image_security_version(payload)
+        for stage, component in ((b'stage1', b'next-stage'), (b'stage2', b'payloads')):
+            versions = list(self.boot_measurements(stage, component, 'security-version'))
+            if secver is None or versions != [secver.to_bytes(4, 'big')]:
+                raise Refused(f'{stage.decode()} security version differs from the signed trial')
         tail = loaded_body(payload)[size + PAYLOAD_RECORD:]
         if list(self.boot_measurements(b'stage2', b'payloads')) != [hashlib.sha256(tail).digest()]:
             raise Refused('trial payload measurement differs from the signed bytes')
@@ -2770,6 +2830,8 @@ class Update:
                 run('verification', 'stage2', 'verify', '--path', signed, *verify_args)
                 if signed.read_bytes() != output:
                     raise Refused('the signed Stage 2 changed during verification')
+                if hold := self.security_version_hold(output):
+                    raise Refused(hold)
         for line in result.stdout.splitlines():
             print(line)
         return output

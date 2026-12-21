@@ -252,6 +252,8 @@ AURORA_RPM_TRANSACTION_PID=$PPID %{_sbindir}/update-aura --transaction-begin || 
 * Mon Dec 21 2026 tuxpepe1893 <95068538+tuxpepe1893@users.noreply.github.com> - 20261124-33
 - Accept explicit provisioning of an empty owner template before composition.
   Check the exact key slot and preserve the packaged input and rollback floor.
+- Keep the verified Stage 2 security version across updates and retries.
+  Check both signed versions on an enforcing trial boot.
 
 * Mon Dec 21 2026 tuxpepe1893 <95068538+tuxpepe1893@users.noreply.github.com> - 20261124-32
 - Verify both signatures for owner-built enforcing Stage 2 templates.

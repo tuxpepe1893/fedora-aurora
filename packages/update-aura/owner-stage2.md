@@ -32,6 +32,11 @@ compatibility changes. Neither mode changes the Stage 1 policy.
 - An existing fallback and a measurement-capable trial loader. Keep a
   working independent unlock and Recovery path. Do not enable strict SEP
   unlock as part of an update.
+- Keep `STAGE2_SECVER` in the signer configuration at or above the version
+  verified at boot. See `aurora-secboot status` for that version. The
+  updater checks it again on retry. `--allow-downgrade` applies only to
+  release comparisons. The enrolled Stage 1 minimum and any existing
+  recovery images stay unchanged.
 
 ## Acceptance
 
@@ -46,6 +51,8 @@ decompressed U-Boot, and installed EFI loader. Both stages must report a
 secure build. A signed rehearsal under an audit Stage 1 reports partial.
 An enforcing Stage 1 must report a verified chain. A missing measurement
 or mismatched file leaves the fallback in place.
+The Stage 1 image and Stage 2 payload measurements must both report the
+signed candidate's security version.
 
 Never reboot based on a package transaction alone. Check for an explicitly
 armed trial and allow an existing trial to finish. Check
