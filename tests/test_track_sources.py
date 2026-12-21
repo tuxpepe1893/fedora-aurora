@@ -72,7 +72,10 @@ class FedoraSpecTests(unittest.TestCase):
         text = self.spec('aura')
         self.assertIn(f'%global commit {NEW}\n', text)
         self.assertIn(f'%global stage1_commit {stage1}\n', text)
-        self.assertIn(f'%autosetup -p1 -n aura-{NEW}\n', text)
+        self.assertIn(f'%autosetup -N -p1 -n aura-{NEW}\n', text)
+        # The owner patch stays isolated from the default Stage 2 after a refresh.
+        self.assertIn('%patch -P 0 -p1\n', text)
+        self.assertIn('pushd ../aura-owner\n%patch -P 1 -p1\npopd\n', text)
         self.assertEqual(int(module.tl.spec_field(text, 'Release').split('%')[0]), before + 1)
         self.assertIn(f'%changelog\n* Fri Oct 23 2026 Aurora Silicon <hey@djdev.me> - {version}-{before + 1}\n'
                       f'- Track aurora-silicon/x main at {NEW[:7]}.\n', text)
