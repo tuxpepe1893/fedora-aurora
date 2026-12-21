@@ -5,6 +5,8 @@ import importlib.util
 import os
 from pathlib import Path
 import pwd
+import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -72,6 +74,23 @@ class GdmMonitorsSyncTests(unittest.TestCase):
             big = t / 'big.xml'
             big.write_bytes(b' ' * (self.mod.MAX_BYTES + 10))
             self.assertIsNone(self.mod.read_valid_monitors_xml(big, uid))
+
+    def test_named_pipes_do_not_block(self):
+        # GDM waits for this script, so a pipe left by a user must not hang it.
+        script = f'''
+import importlib.machinery, importlib.util, os, stat, sys
+from pathlib import Path
+loader = importlib.machinery.SourceFileLoader('sync', {str(SCRIPT)!r})
+mod = importlib.util.module_from_spec(importlib.util.spec_from_loader('sync', loader))
+loader.exec_module(mod)
+pipe = Path(sys.argv[1]) / 'monitors.xml'
+os.mkfifo(pipe)
+assert mod.read_valid_monitors_xml(pipe, os.getuid()) is None
+assert mod.sync_to_dir(pipe.parent, b'data')
+assert stat.S_ISREG(os.lstat(pipe).st_mode) and pipe.read_bytes() == b'data'
+'''
+        with tempfile.TemporaryDirectory() as tmp:
+            subprocess.run([sys.executable, '-B', '-c', script, tmp], check=True, timeout=20)
 
     def test_picks_latest_human_account_and_syncs_idempotently(self):
         uid = os.getuid()
