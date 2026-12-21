@@ -241,6 +241,8 @@ fi
   handoff when the owner requests strict enrolment.
 - Prevent partial upgrades that leave a seeded Stage 2 with an incompatible
   update-aura.
+- Refuse a new Stage 2 below the version verified on this boot under
+  enforcement or when signing an enforcing template.
 
 * Mon Dec 21 2026 Ryan Murray <ryan@aurorasilicon.org> - 0.1.13-22
 - Refresh aurora-firstboot to aurora-platform 3ef4cd0df170. Include mktemp and

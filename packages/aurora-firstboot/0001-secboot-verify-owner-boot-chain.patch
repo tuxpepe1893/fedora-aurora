@@ -1,10 +1,10 @@
 Subject: secboot: verify UKIs and both owner-signed layers of an enforcing Stage 2
 Authors: Ryan Murray, David Tal, tuxpepe1893
 Base: 3ef4cd0df1703c17966f24f92a19431f85c492e9
-Source: b8bb59f45c43faa914c416a5a07e5e7f1f109510
+Source: 9a2aa5ee03412a0cd05b60739f0fac88b027e5ab
 
 diff --git a/secboot/README.md b/secboot/README.md
-index 1c9f82b6a6fd34275ce6a317bab5c8840cbce9fa..87a970cac3760c0064185d62e7969a0fed60178a 100644
+index 1c9f82b6a6fd34275ce6a317bab5c8840cbce9fa..38aafd89fa89d23e798bb879a107014471df69a8 100644
 --- a/secboot/README.md
 +++ b/secboot/README.md
 @@ -107,12 +107,13 @@ of `/etc/aurora/secboot.conf`. When the configuration file is a symlink or not w
@@ -23,7 +23,7 @@ index 1c9f82b6a6fd34275ce6a317bab5c8840cbce9fa..87a970cac3760c0064185d62e7969a0f
  - `enable [--uki P]`: refused under `KEY_OWNER=aurora` and when neither the running nor the newest kernel has a verified UKI
    (with `--uki`: when `P` is not a UKI that verifies). When `EFI/BOOT/BOOTAA64.EFI` is a boot loader rather than a UKI, it
    is copied to `EFI/BOOT/BOOTAA64.EFI.aurora-shim`, replacing an older copy, so a loader a package update just wrote is the
-@@ -141,25 +142,44 @@ of `/etc/aurora/secboot.conf`. When the configuration file is a symlink or not w
+@@ -141,31 +142,55 @@ of `/etc/aurora/secboot.conf`. When the configuration file is a symlink or not w
    a signature security version below the floor, too little space. `--enforce` is also refused unless this
    boot's record shows the Stage 1 next-stage entry `audit` (or `enforce`) and `verified` with this key, the
    ESP Stage 2 (and a staged `.next`) verifies with this key at or above the floor, no `aura-try` trial is
@@ -72,8 +72,19 @@ index 1c9f82b6a6fd34275ce6a317bab5c8840cbce9fa..87a970cac3760c0064185d62e7969a0f
  When the running Stage 1 records an enforcing policy, both `stage2 sign` and `stage2 hook` require
  the signing key ID verified at boot and a U-Boot seed that verifies the installed
  `EFI/BOOT/BOOTAA64.EFI` UKI. The hook refuses unsigned fallback even if the configuration disappears.
+ Check the mounted ESP and restore the enrolled keys if an update fails these checks. An installer
+ preference of `ENFORCE=on` alone leaves the audit and key setup steps available.
+ 
++For an enforcing Stage 1 or an enforcing Stage 2 candidate, keep `STAGE2_SECVER`
++at least as high as the Stage 2 security version verified at boot, even when signing a fresh
++package composition. The boot record reports the version that ran. Stage 1 may enforce a lower
++minimum. This check leaves existing fallback images and the enrolled minimum unchanged.
++
+ `status` also prints what this boot's Stage 1 recorded about Stage 2 and the verdict of the Stage 2 on the ESP.
+ 
+ Command line tokens the secure path removes (names compare with `-` and `_` alike):
 diff --git a/secboot/aurora-secboot b/secboot/aurora-secboot
-index e32e772ab7cc92a1a8da49b25bc703d56ddb60fc..a10df83bfd8619656a36a67b7b71c9192d055036 100755
+index e32e772ab7cc92a1a8da49b25bc703d56ddb60fc..6178a21f199e5825b9890f777ab3992e8234b0d8 100755
 --- a/secboot/aurora-secboot
 +++ b/secboot/aurora-secboot
 @@ -1041,7 +1041,8 @@ def cmd_uki_build(sysobj, cfg, args):
@@ -246,14 +257,19 @@ index e32e772ab7cc92a1a8da49b25bc703d56ddb60fc..a10df83bfd8619656a36a67b7b71c919
      rec, _ = mod.make_record(seed, data, secver)
      out = data + rec + struct.pack('<Q', len(data)) + mod.FOOTER
      t = read_trailer(out)
-@@ -1771,19 +1844,20 @@ def check_stage2_update(sysobj, cfg, signed, why=None):
+@@ -1770,20 +1843,34 @@ def trailer_strands(sysobj, data):
+ def check_stage2_update(sysobj, cfg, signed, why=None):
      """Keep an enforcing install bootable. The installer preference alone is not a live policy."""
      _, entries = boot_record(sysobj)
-     s1 = stage1_check(entries)
+-    s1 = stage1_check(entries)
 -    if not s1 or s1['policy'] != 'enforce':
-+    enforce = s1 and s1['policy'] == 'enforce'
++    checks = [e for e in entries if e['stage'] == 'stage1' and e['component'] == 'next-stage']
++    enforce = any(e['policy'] == 'enforce' for e in checks)
 +    if not enforce and not (signed is not None and enforced_stage2(signed)):
          return
++    if len(checks) > 1:
++        raise Refusal('ambiguous Stage 1 next-stage measurements.')
++    s1 = checks[0] if checks else None
      if signed is None:
          raise Refusal(f'Stage 1 enforces signatures: refusing an unsigned Stage 2 update ({why}).')
      kid = trailer_key_id(signed)
@@ -261,6 +277,16 @@ index e32e772ab7cc92a1a8da49b25bc703d56ddb60fc..a10df83bfd8619656a36a67b7b71c919
 +    if enforce and (not kid or s1['verdict'] != 'verified' or kid != s1['key_id']):
          raise Refusal(f'Stage 1 did not verify this boot with Stage 2 key id {kid}. '
                        'Restore the enrolled signing key before updating.')
++    # A freshly composed input has no previous trailer. Use the version
++    # Stage 1 verified this boot, a conservative bound on its private floor.
++    if s1 and s1['verdict'] == 'verified':
++        live = s1['security_version']
++        if live is None or not kid:
++            raise Refusal('cannot confirm the verified Stage 2 security version.')
++        candidate = struct.unpack_from('<I', read_trailer(signed)[1], 28)[0]
++        if candidate < live:
++            raise Refusal(f'Stage 2 security version {candidate} is below the verified version {live}. '
++                          f'Set STAGE2_SECVER to at least {live} before updating.')
      if uboot_seed_state(signed) != 'owner keys':
 -        raise Refusal('Stage 1 enforces signatures: the new U-Boot needs Secure Boot keys.')
 +        raise Refusal('the new U-Boot needs Secure Boot keys under enforcement.')
@@ -271,7 +297,7 @@ index e32e772ab7cc92a1a8da49b25bc703d56ddb60fc..a10df83bfd8619656a36a67b7b71c919
                        'Check the ESP and signing certificates before updating.')
  
  
-@@ -1848,6 +1922,8 @@ def cmd_stage2_hook(sysobj, cfg, args):
+@@ -1848,6 +1935,8 @@ def cmd_stage2_hook(sysobj, cfg, args):
          if cfg.get('STAGE2_SIGN') == 'yes':
              raise Refusal(strand)
          key, why = None, strand
@@ -280,7 +306,7 @@ index e32e772ab7cc92a1a8da49b25bc703d56ddb60fc..a10df83bfd8619656a36a67b7b71c919
      out = data if key is None else sign_stage2_bytes(sysobj, cfg, args, data, key, stage2_secver(cfg))
      check_stage2_update(sysobj, cfg, out if key is not None else None, why)
      atomic_write(args.output, out, 0o644)
-@@ -1931,8 +2007,39 @@ def make_object(sysobj, args, raw_path, out, esp_uuid, stage2_path, padded, keys
+@@ -1931,8 +2020,39 @@ def make_object(sysobj, args, raw_path, out, esp_uuid, stage2_path, padded, keys
          shutil.rmtree(work, ignore_errors=True)
  
  
@@ -320,7 +346,7 @@ index e32e772ab7cc92a1a8da49b25bc703d56ddb60fc..a10df83bfd8619656a36a67b7b71c919
      if cfg['KEY_OWNER'] == 'aurora':
          raise Refusal('KEY_OWNER=aurora: there is no Aurora release key yet, so a Stage 1 can only trust an owner '
                        'key; set KEY_OWNER=owner and run "aurora-secboot keys create" first.')
-@@ -2004,8 +2111,13 @@ def cmd_stage1_build(sysobj, cfg, args):
+@@ -2004,8 +2124,13 @@ def cmd_stage1_build(sysobj, cfg, args):
          if os.path.exists(marker) and open(marker, 'rb').read().startswith(b'armed'):
              raise Refusal('an aura-try Stage 2 trial is armed; let it finish (reboot) before enforcing.')
          nxt = stage2 + '.next'
@@ -336,7 +362,7 @@ index e32e772ab7cc92a1a8da49b25bc703d56ddb60fc..a10df83bfd8619656a36a67b7b71c919
          top, entries = boot_record(sysobj)
          s1 = stage1_check(entries)
          if not s1 or s1.get('policy') not in ('audit', 'enforce'):
-@@ -2014,28 +2126,29 @@ def cmd_stage1_build(sysobj, cfg, args):
+@@ -2014,28 +2139,29 @@ def cmd_stage1_build(sysobj, cfg, args):
          if s1.get('verdict') != 'verified' or s1.get('key_id') != kid:
              raise Refusal(f'this boot\'s Stage 1 recorded Stage 2 as {s1.get("verdict")} (key id {s1.get("key_id")}), '
                            f'not verified with key {kid}: sign Stage 2, reboot and check again before enforcing.')
@@ -386,7 +412,7 @@ index e32e772ab7cc92a1a8da49b25bc703d56ddb60fc..a10df83bfd8619656a36a67b7b71c919
      elif signing is None:
          notes.append(f'Stage 2 signing is off ({why}); the audit Stage 1 will record Stage 2 as unsigned.')
  
-@@ -2380,6 +2493,8 @@ def parser():
+@@ -2380,6 +2506,8 @@ def parser():
      g = s.add_mutually_exclusive_group(required=True)
      g.add_argument('--audit', action='store_true', help='check and record Stage 2 signatures, boot either way')
      g.add_argument('--enforce', action='store_true', help='refuse a Stage 2 not signed with the owner key')
@@ -395,7 +421,7 @@ index e32e772ab7cc92a1a8da49b25bc703d56ddb60fc..a10df83bfd8619656a36a67b7b71c919
      s.add_argument('--stage1-image', metavar='PATH', help='raw aura Stage 1 built with SECBOOT=audit '
                     'SECBOOT_FLAVOUR=secure (default AURA_DIR/stage1/aura-secure-raw.bin)')
      s.add_argument('--stock-image', metavar='PATH', help='raw stock aura Stage 1 for the rollback object '
-@@ -2400,6 +2515,9 @@ def parser():
+@@ -2400,6 +2528,9 @@ def parser():
      for name, func, text in (('sign', cmd_stage2_sign, 'sign the ESP Stage 2 (and an armed trial) with stage2.key'),
                               ('verify', cmd_stage2_verify, 'check the ESP Stage 2 against stage2.pub')):
          s = s2.add_parser(name, help=text)
@@ -437,7 +463,7 @@ index a3b109fc998cbc8b48ae78956c17909b73d25c9c..96bc239181236f2c84bf48aced1ce115
 +signed UKIs (`keys create`, `uki build`, `enable`, `stage2 sign`) come before enforce.
 +See [own-keys.md](own-keys.md) and [README.md](README.md).
 diff --git a/tests/test_secboot.py b/tests/test_secboot.py
-index c9220976df7d9c4ee5120488e7984a553a38a917..64355fe5f75378894857d89248424e48d1ec7185 100644
+index c9220976df7d9c4ee5120488e7984a553a38a917..dbc198dd40f7b3c41e4b1c65216056e307006664 100644
 --- a/tests/test_secboot.py
 +++ b/tests/test_secboot.py
 @@ -594,6 +594,22 @@ class UkiTests(TempCase):
@@ -586,7 +612,68 @@ index c9220976df7d9c4ee5120488e7984a553a38a917..64355fe5f75378894857d89248424e48
          chk = subprocess.run([sys.executable, os.path.join(AURA, 'tools/secboot_sign.py'), 'verify', '--pub',
                                str(fx.keys / 'stage2.pub'), str(boot)], capture_output=True, text=True)
          self.assertEqual(chk.returncode, 0, chk.stdout)
-@@ -2182,6 +2286,159 @@ class Stage1Tests(TempCase):
+@@ -2124,6 +2228,60 @@ class Stage1Tests(TempCase):
+                 self.assertIn('unsigned', r.stderr)
+                 self.assertEqual(dst.read_bytes(), b'last good image')
+ 
++    def test_fresh_signed_update_preserves_verified_security_version(self):
++        fx = self.ready()
++        self.record(fx, policy='enforce')
++        m = fx.root / 'proc/device-tree/chosen/aurora,boot-security/measurement@0'
++        version = m / 'security-version'
++        self.assertEqual(fx.run('keys', 'create').returncode, 0)
++        self.assertEqual(fx.run('uki', 'build', KVER).returncode, 0)
++        self.assertEqual(fx.run('enable').returncode, 0)
++        boot = fx.esp / 'm1n1/boot.bin'
++        before = boot.read_bytes()
++        src, dst = fx.root / 'in.bin', fx.root / 'out.bin'
++        src.write_bytes(stage2_image())
++        dst.write_bytes(b'last good image')
++        hook = ('stage2', 'hook', '/in.bin', '/out.bin')
++        for raw in (None, b'\x02', struct.pack('>I', 257)):
++            with self.subTest(raw=raw):
++                version.unlink(missing_ok=True)
++                if raw is not None:
++                    version.write_bytes(raw)
++                for command in (hook, ('stage2', 'sign')):
++                    r = fx.run(*command)
++                    self.assertEqual(r.returncode, 1)
++                    self.assertIn('security version', r.stderr)
++                    self.assertEqual(dst.read_bytes(), b'last good image')
++                    self.assertEqual(boot.read_bytes(), before)
++        for candidate in (257, 258):
++            fx.write_conf('owner', f'ESP=/boot/efi\nSTAGE2_SECVER={candidate}\n')
++            r = fx.run(*hook)
++            self.assertEqual(r.returncode, 0, r.stderr)
++            rec = sb.read_trailer(dst.read_bytes())[1]
++            self.assertEqual(struct.unpack_from('<I', rec, 28)[0], candidate)
++        self.assertEqual(boot.read_bytes(), before)
++        shutil.copytree(m, m.with_name('measurement@1'))
++        self.assertIn('ambiguous Stage 1', fx.run(*hook).stderr)
++
++    @unittest.skipUnless(HAVE_PAYLOAD_TOOLS, 'needs aura enforcing payload tools')
++    def test_enforcing_template_honours_verified_audit_boot_version(self):
++        fx = self.ready()
++        self.record(fx, policy='audit')
++        m = fx.root / 'proc/device-tree/chosen/aurora,boot-security/measurement@0'
++        (m / 'security-version').write_bytes(struct.pack('>I', 3))
++        self.assertEqual(fx.run('keys', 'create').returncode, 0)
++        self.assertEqual(fx.run('uki', 'build', KVER).returncode, 0)
++        self.assertEqual(fx.run('enable').returncode, 0)
++        src = fx.root / 'in.bin'
++        src.write_bytes(enforcing_image())
++        hook = ('stage2', 'hook', '/in.bin', '/out.bin')
++        self.assertIn('below the verified version 3', fx.run(*hook).stderr)
++        self.assertFalse((fx.root / 'out.bin').exists())
++        # An initial audit boot with no verified image has no protected version.
++        (m / 'verdict').write_bytes(b'unsigned\0')
++        (m / 'security-version').unlink()
++        self.assertEqual(fx.run(*hook).returncode, 0)
++
+     def test_enforcing_stage1_requires_a_bootable_stage2_update(self):
+         fx = self.ready()
+         self.record(fx, policy='enforce')
+@@ -2182,6 +2340,159 @@ class Stage1Tests(TempCase):
          self.assertEqual(r.returncode, 0, r.stderr)
          self.assertEqual(sb.uboot_seed_state((fx.root / 'out.bin').read_bytes()), 'empty')
  
