@@ -1,5 +1,5 @@
 {
-  "base": "fe929e01c76585a6aa6e23d4bd657618cb8dd419",
+  "base": "9a9ffc548b1737c8126ad33f0b2c04ac5c4f46db",
   "packages": [
     {
       "arch": "aarch64",
@@ -26,12 +26,12 @@
     {
       "arch": "noarch",
       "compared_to": "aurora-secboot",
-      "evr": "0.1.13-23.fc45",
+      "evr": "0.1.13-24.fc45",
       "name": "aurora-secboot",
       "official_evr": "0.1.13-22.fc45",
       "official_sha256": "5e87190bb3f3be2c4b428948b7e0bfc4d8bc9e135d20991e21636b7ca49b5c6c",
       "reasons": [],
-      "sha256": "2557ecafb311a9d9f748e2d37b7d5e42abe1265d2ce48caaaa7388d318446445",
+      "sha256": "498cfab19332454b25461f834d0c6ff63b703a15daed01c891d0d9129cd415bf",
       "source": "aurora-firstboot"
     },
     {
@@ -85,5 +85,5 @@
     }
   },
   "status": "ready",
-  "upstream": "9adfe218f134f248ef235559696de8dff6e58c66"
+  "upstream": "9a9ffc548b1737c8126ad33f0b2c04ac5c4f46db"
 }
