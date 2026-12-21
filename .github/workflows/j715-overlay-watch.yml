@@ -1,0 +1,53 @@
+name: J715 testing overlay freshness
+
+on:
+  schedule:
+    - cron: '27 6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    if: github.repository == 'tuxpepe1893/fedora-aurora'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    container:
+      image: registry.fedoraproject.org/fedora:45@sha256:074216df519cc535eb1e659be3c9a3f9286f5d178c87bc28f2e366de364261aa
+    env:
+      GIT_TERMINAL_PROMPT: '0'
+    steps:
+      - name: Install comparison tools in the Fedora 45 container
+        run: |
+          dnf5 -y --setopt=install_weak_deps=False install \
+            ca-certificates git-core gnupg2 gnupg2-verify python3 python3-rpm zstd
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - name: Verify the official feed and compare published builds
+        run: |
+          result="$RUNNER_TEMP/overlay-freshness.json"
+          rc=0
+          /usr/bin/python3 tools/j715-testing/track.py --manifest tools/j715-testing/baseline.json > "$result" || rc=$?
+          /usr/bin/python3 - "$result" <<'PY'
+          import json
+          import os
+          import sys
+
+          with open(sys.argv[1]) as f:
+              report = json.load(f)
+          lines = [
+              f"J715 overlay **{report['status']}**",
+              f"Aurora feed `{report.get('release', 'unknown')}` · upstream `{report.get('upstream', 'unknown')[:12]}`",
+          ]
+          for item in report.get("packages", []):
+              if item["reasons"]:
+                  lines.append(f"- {item['name']} — {', '.join(item['reasons'])}")
+          lines.extend(f"- {reason}" for reason in report["reasons"])
+          summary = "\n".join(lines)
+          print(summary)
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as output:
+              print(summary, file=output)
+          PY
+          exit "$rc"
