@@ -64,7 +64,10 @@ class AuraStage1Tests(unittest.TestCase):
         template = '/usr/lib/aurora-boot/aura-owner-template.bin'
         self.assertNotIn(template, main)
         self.assertIn(template, owner.split('%changelog', 1)[0])
-        self.assertIn('Requires: aura = %{version}-%{release}', spec)
+        requires = spec.split('%package owner-stage2\n', 1)[1].split('%description', 1)[0]
+        for dep in ('aura = %{version}-%{release}', 'aurora-secboot >= 0.1.13-23',
+                    'uboot-aurora >= 2026.07-34', 'update-aura >= 20261124-33'):
+            self.assertIn('Requires: ' + dep, requires.splitlines())
         config = (ROOT / 'packages/update-aura/update-aura.sysconfig').read_text()
         self.assertFalse(any(line.strip() and not line.lstrip().startswith('#')
                              for line in config.splitlines()))

@@ -1,8 +1,8 @@
-%global commit 661f308941e2331d4dc404cbcc8896e8e7a638fe
+%global commit 3ef4cd0df1703c17966f24f92a19431f85c492e9
 %global selinuxtype targeted
 Name: aurora-firstboot
 Version: 0.1.13
-Release: 22%{?dist}
+Release: 23%{?dist}
 Summary: Aurora per-install root encryption and Linux account setup
 License: MIT
 URL: https://github.com/aurora-silicon/aurora-platform
@@ -235,12 +235,18 @@ fi
 %{_datadir}/selinux/packages/%{selinuxtype}/aurora_secboot.pp
 
 %changelog
-* Mon Dec 21 2026 tuxpepe1893 <95068538+tuxpepe1893@users.noreply.github.com> - 0.1.13-22
+* Mon Dec 21 2026 tuxpepe1893 <95068538+tuxpepe1893@users.noreply.github.com> - 0.1.13-23
 - Verify owner-signed UKIs before publication and check staged rollback floors.
   Sign enforcing payloads before the Stage 2 image and check the measured boot
   handoff when the owner requests strict enrolment.
 - Prevent partial upgrades that leave a seeded Stage 2 with an incompatible
   update-aura.
+
+* Mon Dec 21 2026 Ryan Murray <ryan@aurorasilicon.org> - 0.1.13-22
+- Refresh aurora-firstboot to aurora-platform 3ef4cd0df170. Include mktemp and
+  rmdir in the initrd, so a disk encryption interrupted by a power cut can
+  resume (#132). Warn when the console keyboard does not match a known variant,
+  such as Czech QWERTY (#126).
 
 * Sun Dec 20 2026 Ryan Murray <ryan@aurorasilicon.org> - 0.1.13-21
 - Refresh aurora-firstboot to aurora-platform 661f308941e2. Rebuild the initrd for the

@@ -1,6 +1,6 @@
 Subject: secboot: verify UKIs and both owner-signed layers of an enforcing Stage 2
 Authors: Ryan Murray, David Tal, tuxpepe1893
-Base: 661f308941e2331d4dc404cbcc8896e8e7a638fe
+Base: 3ef4cd0df1703c17966f24f92a19431f85c492e9
 Source: b8bb59f45c43faa914c416a5a07e5e7f1f109510
 
 diff --git a/secboot/README.md b/secboot/README.md

@@ -12,7 +12,7 @@
 %global monitor_free 1
 Name: aura
 Version: 1.0.0~b23
-Release: 5%{?dist}
+Release: 6%{?dist}
 Summary: Aurora bootloader for Apple Silicon
 License: MIT AND GPL-2.0-only
 URL: https://github.com/aurora-silicon/aura
@@ -48,7 +48,7 @@ Aurora bootloader for Apple Silicon. Built from the recorded Aurora source revis
 %package owner-stage2
 Summary: Unprovisioned owner-verifying Aura Stage 2 template
 Requires: aura = %{version}-%{release}
-Requires: aurora-secboot >= 0.1.13-22
+Requires: aurora-secboot >= 0.1.13-23
 Requires: uboot-aurora >= 2026.07-34
 Requires: update-aura >= 20261124-33
 
@@ -168,6 +168,10 @@ install -Dm644 ../stage1-src/tools/recovery/enroll-stage1.sh %{buildroot}%{_data
 /usr/lib/aurora-boot/aura-owner-template.bin
 
 %changelog
+* Mon Dec 21 2026 tuxpepe1893 <95068538+tuxpepe1893@users.noreply.github.com> - 1.0.0~b23-6
+- Require the signing tools built on top of the interrupted encryption fix
+  for the optional owner template. The regular Stage 2 is unchanged.
+
 * Mon Dec 21 2026 tuxpepe1893 <95068538+tuxpepe1893@users.noreply.github.com> - 1.0.0~b23-5
 - Package a separately built, unprovisioned enforcing Stage 2 template and
   the compatible owner signing tool. Preserve the default Stage 2 and Stage 1 pins.

@@ -1,4 +1,4 @@
-%global commit 5d87fa79150ac61d161df0f5e2408d04d9a296c8
+%global commit 14684aee7579824f311c42ad54018e6d62ac089a
 # APFS (aurora-silicon/apfs kmod/) is built with this kernel and installed
 # with its modules, so modules_install signs it with this build's key and
 # 'modprobe apfs' works on a stock install. Pinned in sources.json.
@@ -18,7 +18,7 @@
 %global ctxr_execmem 1
 Name: kernel-aurora
 Version: 7.3.0
-Release: 79%{?dist}.aurora
+Release: 80%{?dist}.aurora
 Summary: Aurora kernel for Apple Silicon Macs
 License: GPL-2.0-only
 URL: https://github.com/aurora-silicon/linux
@@ -249,6 +249,11 @@ fi
 %{_docdir}/aurora-userpages/
 
 %changelog
+* Mon Dec 21 2026 Aurora Silicon <hey@djdev.me> - 7.3.0-80.aurora
+- Pin linux at 14684aee7579. Drop linux#7095. It froze the screen under
+  Hyprland on M4 Macs, because every frame with the hardware cursor was
+  refused. Nothing else changes.
+
 * Mon Dec 21 2026 Aurora Silicon <hey@djdev.me> - 7.3.0-79.aurora
 - Pin linux main at 5d87fa79150a. Fix the M1/M2 GPU stall under sustained
   compute (linux#7126), the brcmfmac flowring use-after-free (linux#7109),
