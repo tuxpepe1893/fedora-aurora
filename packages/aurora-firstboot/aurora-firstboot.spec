@@ -62,6 +62,9 @@ left unpinned.
 Summary: Signed unified kernel images for the Aurora secure boot path
 Requires: python3 systemd systemd-ukify systemd-boot-unsigned sbsigntools openssl
 Requires: selinux-policy-targeted
+# Older updaters reject the owner's U-Boot seed as an unexpected image change.
+# Keep the CLI usable on its own, including in images without an updater.
+Conflicts: update-aura < 20261124-33
 Requires(post): policycoreutils
 Requires(postun): policycoreutils libselinux-utils
 Requires(posttrans): policycoreutils libselinux-utils
@@ -236,6 +239,8 @@ fi
 - Verify owner-signed UKIs before publication and check staged rollback floors.
   Sign enforcing payloads before the Stage 2 image and check the measured boot
   handoff when the owner requests strict enrolment.
+- Prevent partial upgrades that leave a seeded Stage 2 with an incompatible
+  update-aura.
 
 * Sun Dec 20 2026 Ryan Murray <ryan@aurorasilicon.org> - 0.1.13-21
 - Refresh aurora-firstboot to aurora-platform 661f308941e2. Rebuild the initrd for the

@@ -192,6 +192,17 @@ class ReleaseTests(unittest.TestCase):
         self.assertIn('Requires: fedora-repos(45)', files['aurora-release.spec'].read_text())
         self.assertIn('%fedora              45\n', files['macros.dist'].read_text())
 
+    def test_secboot_excludes_updaters_that_reject_the_owner_seed(self):
+        for fedora in (44, 45):
+            with self.subTest(fedora=fedora):
+                files = fedoralib.recipe_files(ROOT, 'aurora-firstboot', fedora)
+                text = for_fedora(files['aurora-firstboot.spec'].read_text(), fedora)
+                guard = 'Conflicts: update-aura < 20261124-33'
+                sub = text.split('%package -n aurora-secboot', 1)[1].split('%description', 1)[0]
+                self.assertIn(guard, sub.splitlines())
+                self.assertEqual(text.splitlines().count(guard), 1)
+                self.assertNotRegex(sub, r'(?m)^Requires:\s+.*\bupdate-aura\b')
+
     def test_f45_uboot_uses_the_engine_capable_compatibility_development_packages(self):
         old = fedoralib.recipe_files(ROOT, 'uboot-aurora', 44)['uboot-aurora.spec'].read_text()
         new = fedoralib.recipe_files(ROOT, 'uboot-aurora', 45)['uboot-aurora.spec'].read_text()
