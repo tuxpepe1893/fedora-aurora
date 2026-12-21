@@ -3,7 +3,7 @@
 
 Name: aurora-platform
 Version: 44
-Release: 88%{?dist}
+Release: 89%{?dist}
 Summary: Aurora Apple Silicon hardware stack
 License: MIT
 URL: https://github.com/aurora-silicon/fedora-aurora
@@ -491,6 +491,10 @@ fi
 %{_unitdir}/user@.service.d/60-aurora-gdm-monitors-sync.conf
 
 %changelog
+* Mon Dec 21 2026 Ryan Murray <ryan@aurorasilicon.org> - 44-89
+- aurora-gnome-topbar: line the top-bar pills up with the rounded display
+  corner instead of moving them in by the whole corner radius.
+
 * Mon Dec 21 2026 DjDeveloperr <43033058+DjDeveloperr@users.noreply.github.com> - 44-88
 - Require a native H.264 decoder on Dragon Player installations (#486).
 
