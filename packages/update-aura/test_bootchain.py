@@ -1299,6 +1299,117 @@ class TrialTests(unittest.TestCase):
             self.commit()
         self.assertFalse((self.ctxr.parent / 'ctxr.pin').exists())
 
+    def strict_fixture(self):
+        self.trial_setup()
+        self.put('/proc/device-tree/chosen/aura,stage1-version', b'1.0.0b23\0')
+        SigningTests.enforcing(self)
+        prefix, uboot, seed, options = SigningTests.seeded_fixture(self)
+        old = self.root / 'usr/lib64/m1n1/m1n1.bin'
+        dtb = prefix[len(old.read_bytes()):]
+        aura = bytearray(0x3000)
+        struct.pack_into('<8sIIQ', aura, 0x808, b'AURALOAD', 1, 7, len(aura))
+        struct.pack_into('<16s32sI', aura, 0x1000, bootchain.STAGE2_POLICY, bytes(range(32)), 0)
+        aura[-8:] = b'STACKBOT'
+        old.write_bytes(aura)
+        record = b'aura_sig' + struct.pack('<I', 4096) + bytes(4084)
+        tail = dtb + gzip.compress(uboot, mtime=0) + options
+        return bytes(aura), record, tail, seed
+
+    def test_enforcing_trial_checks_signed_bytes_and_live_evidence(self):
+        aura, record, tail, seed = self.strict_fixture()
+        body = aura + record + tail
+        self.signing_hook(body, seed, 'assert sys.argv[5:] == ["--require-payloads"]')
+        self.apply()
+        self.assertEqual(self.target.read_bytes(), b'GOOD-STAGE2')
+        receipt = json.loads(self.candidate.with_name('boot.bin.next.json').read_text())
+        self.assertEqual(receipt['dtb_offset'], len(aura) + len(record))
+        self.assertEqual(bootchain.loaded_body(self.candidate.read_bytes()), body)
+        self.trial_boot()
+        self.sane()
+        with self.assertRaisesRegex(bootchain.Refused, 'stage1 next-stage'):
+            self.commit()
+        self.put('/esp/EFI/BOOT/BOOTAA64.EFI', b'efi')
+        for i, (stage, component, data) in enumerate([
+                (b'stage1', b'next-stage', body), (b'stage2', b'payloads', tail),
+                (b'stage2', b'dtb', bootchain.stage2_dtbs(tail)[0]),
+                (b'stage2', b'kernel', bootchain.stage2_uboot(tail)),
+                (b'u-boot', b'efi-image', b'efi')]):
+            node = f'/proc/device-tree/chosen/aurora,boot-security/measurement@{i}/'
+            self.put(node + 'stage', stage + b'\0')
+            self.put(node + 'component', component + b'\0')
+            self.put(node + 'policy', b'enforce\0')
+            self.put(node + 'verdict', b'verified\0')
+            digest = self.put(node + 'sha256', hashlib.sha256(data).digest())
+            if component == b'payloads':
+                payload_digest = digest
+        for name, value in [('stage', b'stage2'), ('flavour', b'secure'), ('policy', b'enforce'),
+                            ('stage1-flavour', b'secure'),
+                            ('uefi-secure-boot', b'enforcing'), ('state', b'partial')]:
+            self.put('/proc/device-tree/chosen/aurora,boot-security/' + name, value + b'\0')
+        with self.assertRaisesRegex(bootchain.Refused, 'boot-security state'):
+            self.commit()
+        self.put('/proc/device-tree/chosen/aurora,boot-security/state', b'verified\0')
+        payload_digest.write_bytes(bytes(32))
+        with self.assertRaisesRegex(bootchain.Refused, 'payload measurement'):
+            self.commit()
+        payload_digest.write_bytes(hashlib.sha256(tail).digest())
+        self.put(node + 'verdict', b'measured\0')
+        with self.assertRaisesRegex(bootchain.Refused, 'u-boot efi-image'):
+            self.commit()
+        self.assertEqual(self.target.read_bytes(), b'GOOD-STAGE2')
+        self.put(node + 'verdict', b'verified\0')
+        for index, detail in ((2, 'DTB'), (3, 'U-Boot'), (4, 'EFI')):
+            sha = self.root / f'proc/device-tree/chosen/aurora,boot-security/measurement@{index}/sha256'
+            saved = sha.read_bytes()
+            sha.write_bytes(hashlib.sha256(b'other').digest())
+            with self.assertRaisesRegex(bootchain.Refused, detail):
+                self.commit()
+            sha.write_bytes(saved)
+        self.commit()
+        self.assertEqual(bootchain.loaded_body(self.target.read_bytes()), body)
+        self.assertEqual(self.prev.read_bytes(), b'GOOD-STAGE2')
+
+    def test_enforcing_trial_refuses_incompatible_tools_or_edits(self):
+        aura, record, tail, seed = self.strict_fixture()
+        with self.assertRaisesRegex(bootchain.Refused, 'signer is missing'):
+            self.apply()
+        for body, reason in [
+            (aura + tail, 'payload record'),
+            (aura + record[1:] + tail, 'payload record'),
+            (aura + record + record + tail, 'outside'),
+            (aura + record + tail + b'extra', 'outside'),
+            (b'x' + aura[1:] + record + tail, 'outside'),
+        ]:
+            with self.subTest(reason=reason):
+                self.signing_hook(body, seed)
+                with self.assertRaisesRegex(bootchain.Refused, reason):
+                    self.apply()
+        self.signing_hook(aura + record + tail, seed, 'sys.exit(2) if "--require-payloads" in sys.argv else None')
+        with self.assertRaisesRegex(bootchain.Refused, 'verification failed'):
+            self.apply()
+        self.unchanged()
+        self.assertFalse(self.marker.exists())
+
+    def test_enforcing_trial_refuses_downgrade_or_invalid_templates(self):
+        aura, record, tail, seed = self.strict_fixture()
+        path = '/usr/lib64/m1n1/m1n1.bin'
+        self.put(path, aura + b'junk')
+        with self.assertRaisesRegex(bootchain.Refused, 'invalid enforcing'):
+            self.apply()
+        self.put(path, b'AURA')
+        self.put('/proc/device-tree/chosen/aurora,boot-security/measurement@0/policy', b'audit\0')
+        self.target.write_bytes(aura + record + tail)
+        with self.assertRaisesRegex(bootchain.Refused, 'saved enforcing'):
+            self.apply()
+        self.target.write_bytes(b'GOOD-STAGE2')
+        node = '/proc/device-tree/chosen/aurora,boot-security/measurement@0/'
+        for field, value in (('stage', b'stage2'), ('component', b'payloads'), ('policy', b'enforce')):
+            self.put(node + field, value + b'\0')
+        with self.assertRaisesRegex(bootchain.Refused, 'replacement lacks'):
+            self.apply()
+        self.unchanged()
+        self.assertFalse(self.marker.exists())
+
     def test_trial_candidate_is_the_signed_stage2(self):
         self.trial_setup()
         self.signing_hook()
