@@ -1,0 +1,150 @@
+#!/usr/bin/python3
+# SPDX-License-Identifier: MIT
+"""Sign a reviewed collection of binary RPMs and corresponding SRPMs offline."""
+import argparse
+import hashlib
+import html
+import json
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import tempfile
+
+HERE = Path(__file__).resolve().parent
+
+
+def require(ok, reason):
+    if not ok:
+        raise ValueError(reason)
+
+
+def check(*args):
+    return subprocess.check_output(args)
+
+
+def digest(p):
+    with p.open('rb') as f:
+        return hashlib.file_digest(f, 'sha256').hexdigest()
+
+
+def package_info(p, db=None):
+    require(p.is_file() and not p.is_symlink(), 'expected an ordinary RPM')
+    require(re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._+~-]+\.rpm', p.name), 'bad filename')
+    return check('rpm', *(['--dbpath', db] if db else []), '-qp', '--qf', '%{NAME} %{SOURCERPM} %{SHA256HEADER}', p).decode().split()
+
+
+def sign(file, fingerprint):
+    check('gpg', '--batch', '-u', fingerprint, '--armor', '--detach-sign', file)
+    check('gpgv', '--keyring', str(file.parents[0] / '.verify-key.gpg'),
+          str(file) + '.asc', file)
+
+
+def sign_file(p, fp, key):
+    pub = p.parent / '.verify-key.gpg'
+    pub.write_bytes(key)
+    try:
+        sign(p, fp)
+    finally:
+        pub.unlink()
+
+
+def build(args, work):
+    fp = args.fingerprint.upper()
+    require(re.fullmatch('[A-F0-9]{40}', fp), 'expected full signing fingerprint')
+    require(re.fullmatch(r'https://[a-zA-Z0-9.-]+', args.origin), 'use an HTTPS origin')
+    src = args.inputs
+    binary = sorted((src / 'binary').glob('*.rpm'))
+    sources = sorted((src / 'source').glob('*.src.rpm'))
+    baseline = json.loads(args.review.read_text())
+    require(baseline['status'] == 'ready', 'build baseline has not passed review')
+    pins = {item['name']: item['sha256'] for item in baseline['packages']}
+    require(pins and len(binary) == len(pins), 'unexpected package count')
+    expected = set()
+    for rpm in binary:
+        name, source, _ = package_info(rpm)
+        require(pins.pop(name, None) == digest(rpm), 'unreviewed package: ' + name)
+        expected.add(source)
+    require({p.name for p in sources} == expected, 'supply exactly the matching source RPMs')
+    require({p.name: digest(p) for p in sources} == json.loads(args.source_hashes.read_text()),
+            'source checksums differ from review')
+    # Recheck immediately before signing. Hold on a changed recipe or superseding EVR.
+    fresh = check('/usr/bin/python3', '-I', HERE / 'track.py', '--manifest', args.review.resolve())
+    site = work / 'site'
+    repo = site / 'fedora' / '45' / 'aarch64'
+    pkgs = repo / 'Packages'
+    pkgs.mkdir(parents=True)
+    srpms = site / 'sources'
+    srpms.mkdir()
+    key = check('gpg', '--batch', '--export', fp)
+    require(key, 'missing signing key')
+    pub = site / 'RPM-GPG-KEY-j715-testing'
+    pub.write_bytes(check('gpg', '--batch', '--armor', '--export', fp))
+    db = work / 'rpmdb'
+    db.mkdir()
+    check('rpmkeys', '--dbpath', db, '--import', pub)
+    for p in binary + sources:
+        dest = (pkgs if p in binary else srpms) / p.name
+        shutil.copyfile(p, dest)
+        info = package_info(dest)
+        if p in binary:
+            require(digest(dest) == next(x['sha256'] for x in baseline['packages']
+                                        if x['name'] == info[0]), 'input changed')
+        else:
+            require(digest(dest) == json.loads(args.source_hashes.read_text())[p.name], 'source changed')
+        check('rpmsign', '--define', '_openpgp_sign_id ' + fp, '--addsign', dest)
+        result = check('rpmkeys', '--dbpath', db, '--checksig', '--verbose', dest).decode()
+        require('fingerprint: ' + fp.lower() + ': OK' in result, 'signer mismatch')
+        require(info == package_info(dest, db), 'RPM header changed')
+        # Keep source RPMs retrievable through the static asset size limit.
+        if dest.stat().st_size > 24 * 1024**2:
+            require(dest.parent == srpms, 'binary exceeds hosting limit')
+            with dest.open('rb') as stream:
+                i = 0
+                while chunk := stream.read(20 * 1024**2):
+                    dest.with_suffix('.rpm.part%03d' % i).write_bytes(chunk)
+                    i += 1
+            dest.unlink()
+    check('createrepo_c', '--checksum', 'sha256', '--unique-md-filenames', repo)
+    sign_file(repo / 'repodata/repomd.xml', fp, key)
+    (site / 'upstream.json').write_bytes(fresh)
+    (site / 'j715-testing.repo').write_text(f"""[j715-testing]
+name=J715 independent boot testing - Fedora 45 aarch64
+baseurl={args.origin}/fedora/45/aarch64/
+enabled=0
+gpgcheck=1
+repo_gpgcheck=1
+gpgkey={args.origin}/{pub.name}
+sslverify=1
+skip_if_unavailable=0
+metadata_expire=1h
+includepkgs={' '.join(sorted(item['name'] for item in baseline['packages']))}
+""")
+    links = [p.relative_to(site).as_posix() for p in sorted(site.rglob('*')) if p.is_file()]
+    links += ['SHA256SUMS', 'SHA256SUMS.asc']
+    (site / 'index.html').write_text('<!doctype html><meta charset=utf-8><title>J715 testing</title>'
+        '<h1>Independent J715 Fedora 45 testing packages</h1>'
+        '<p>Experimental ARM64 boot packages. For recoverable test systems only. '
+        'No production approval. Keep this repository disabled by default.</p>'
+        '<p>Verify the signing fingerprint independently. <code>' + fp + '</code></p>'
+        '<p>upstream.json describes the reviewed inputs before signing. SHA256SUMS covers '
+        'the signed outputs. Concatenate numbered source parts in order before use.</p><ul>' +
+        ''.join(f'<li><a href="{html.escape(s)}">{html.escape(s)}</a></li>' for s in links) + '</ul>')
+    (site / '_headers').write_text('/*\n  Cache-Control: no-store\n  X-Content-Type-Options: nosniff\n')
+    sums = site / 'SHA256SUMS'
+    sums.write_text(''.join(digest(p) + '  ' + p.relative_to(site).as_posix() + '\n'
+                            for p in sorted(site.rglob('*')) if p.is_file()))
+    sign_file(sums, fp, key)
+    require(not args.output.exists(), 'choose a fresh output path')
+    site.rename(args.output)
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--fingerprint', required=True)
+    parser.add_argument('--origin', required=True)
+    for name in ['review', 'source-hashes', 'inputs', 'output']:
+        parser.add_argument('--' + name, required=True, type=Path)
+    args = parser.parse_args()
+    with tempfile.TemporaryDirectory(dir=args.output.resolve().parent) as scratch:
+        build(args, Path(scratch))

@@ -1,0 +1,89 @@
+{
+  "base": "fe929e01c76585a6aa6e23d4bd657618cb8dd419",
+  "packages": [
+    {
+      "arch": "aarch64",
+      "compared_to": "aura",
+      "evr": "1.0.0~b23-6.fc45",
+      "name": "aura",
+      "official_evr": "1.0.0~b23-4.fc45",
+      "official_sha256": "e293f6ab48cee64d6f10e54989437c269d63f24f4459bbfa195f66a7cf206c24",
+      "reasons": [],
+      "sha256": "aad305b15376deebe0b4e201d6911c91fb422f6706c56ba7b9210f424b4e3e52",
+      "source": "aura"
+    },
+    {
+      "arch": "aarch64",
+      "compared_to": "aura",
+      "evr": "1.0.0~b23-6.fc45",
+      "name": "aura-owner-stage2",
+      "official_evr": "1.0.0~b23-4.fc45",
+      "official_sha256": "e293f6ab48cee64d6f10e54989437c269d63f24f4459bbfa195f66a7cf206c24",
+      "reasons": [],
+      "sha256": "044b4459422ac291a754ca7634b87756d0fcf18d433ed356507d9d89594906cd",
+      "source": "aura"
+    },
+    {
+      "arch": "noarch",
+      "compared_to": "aurora-secboot",
+      "evr": "0.1.13-23.fc45",
+      "name": "aurora-secboot",
+      "official_evr": "0.1.13-22.fc45",
+      "official_sha256": "5e87190bb3f3be2c4b428948b7e0bfc4d8bc9e135d20991e21636b7ca49b5c6c",
+      "reasons": [],
+      "sha256": "2557ecafb311a9d9f748e2d37b7d5e42abe1265d2ce48caaaa7388d318446445",
+      "source": "aurora-firstboot"
+    },
+    {
+      "arch": "aarch64",
+      "compared_to": "uboot-aurora",
+      "evr": "2026.07-34.fc45",
+      "name": "uboot-aurora",
+      "official_evr": "2026.07-33.fc45",
+      "official_sha256": "f8b408936bd28ad277cc57569d51e7f328fb07af27c6a3397a4d9f8296e249d6",
+      "reasons": [],
+      "sha256": "8b980144fff155dba3b6c9503d0efde1b84335178ccb8c5e4e1055bbb410c20a",
+      "source": "uboot-aurora"
+    },
+    {
+      "arch": "noarch",
+      "compared_to": "update-aura",
+      "evr": "20261124-33.fc45.aurora",
+      "name": "update-aura",
+      "official_evr": "20261124-30.fc45.aurora",
+      "official_sha256": "5d4b657cac564322684b1b62dcfa7bd32cdfc68da3d77c58e525d3306226e0a7",
+      "reasons": [],
+      "sha256": "4a940d91422d46af1584b9d140eaf5889805cee29f9081486bee46a06dc4da95",
+      "source": "update-aura"
+    }
+  ],
+  "reasons": [],
+  "release": "testing-f45-20261221.6",
+  "repomd_sha256": "ff1b1bef0688717a4cfd4125c43e18796f64294b18ed502e420d9dc2dd8aec03",
+  "revision": 1797852352,
+  "schema": 1,
+  "sources": {
+    "aura": {
+      "pin": "11f47bfdc777da4dbbc44524ffe83883099c4c5e",
+      "pin_sha256": "880a89147c015724bc2e622b8473f8610f4f86b5ded2189a2cfac32df58c1d41",
+      "recipe": "4d9e7d55b1a78090483d588ede2f40f80e7dfe1c"
+    },
+    "aurora-firstboot": {
+      "pin": "3ef4cd0df1703c17966f24f92a19431f85c492e9",
+      "pin_sha256": "35701b395dfe1ec837a8876da5c6af78ad5227e3b152ba8830706a4fe2a7cdd0",
+      "recipe": "f2358aad619b4d62050ef199f472577e92065edc"
+    },
+    "uboot-aurora": {
+      "pin": "e03891d1dcb80f94cd7c6f3c7221678547e7c1d2",
+      "pin_sha256": "226ba20fdaa62530094f6cf1d2c1902eceab5a587393cc5f53c549f16a0c89ed",
+      "recipe": "0e70672ac53a6e517cdab97e398dd4e416546089"
+    },
+    "update-aura": {
+      "pin": null,
+      "pin_sha256": null,
+      "recipe": "69ce6df9f10b6ec1ddd507b0ee23c9ef7f20f6df"
+    }
+  },
+  "status": "ready",
+  "upstream": "9adfe218f134f248ef235559696de8dff6e58c66"
+}
