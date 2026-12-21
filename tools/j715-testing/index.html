@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>J715 · Fedora 45 testing repository</title>
+<style>
+:root {color-scheme:dark;--ink:#ecf5f7;--line:#324753;--secondary:#b8c9d1;--mint:#82e0c2}
+body{background:#0b1720;color:var(--ink);font:16px/1.55 system-ui,sans-serif;max-width:860px;margin:auto;padding:clamp(20px,6vw,64px)}
+h1{font-size:clamp(32px,6vw,54px);font-weight:600;letter-spacing:-.045em;line-height:1.05;margin:22px 0}
+h2{font-size:20px;margin:36px 0 8px;letter-spacing:-.02em}
+small{color:var(--mint);font-weight:650;letter-spacing:.12em}
+p{color:var(--secondary);max-width:70ch}
+a{color:var(--mint);text-underline-offset:4px;overflow-wrap:anywhere}
+a:hover{color:white}
+ul{list-style:none;padding:0;border-top:1px solid var(--line)}
+li{padding:9px 0;border-bottom:1px solid var(--line)}
+li a{font:14px/1.4 ui-monospace,monospace;text-decoration:none}
+code{font-size:14px;overflow-wrap:anywhere}
+aside{border-left:3px solid #edb781;background:#262723;padding:14px 18px;margin:24px 0}
+footer{margin:48px 0 12px;color:var(--secondary)}
+</style>
+<main>
+<small>J715 &nbsp; / &nbsp; INDEPENDENT TESTING</small>
+<h1>Fedora 45 boot packages</h1>
+<p>Apple silicon · AArch64 · M4 MacBook Air 15″<br>Compared with Aurora Silicon <code>@RELEASE@</code>.</p>
+<aside>Experimental boot software. Keep this repository disabled on everyday systems. Use a recoverable test Mac and verify the signing key independently.</aside>
+<h2>Repository and trust</h2>
+<p>Check the signed manifest before using any files. The independent testing key fingerprint is <code>@FP@</code>.</p>
+@TRUST@
+<h2>Binary packages</h2>
+@BIN@
+<h2>Sources</h2>
+<p>Verify each numbered part, then concatenate the U-Boot parts in numeric order and check the resulting source RPM signature.</p>
+@SRC@
+<h2>Metadata</h2>
+<p>The upstream comparison records reviewed inputs before signing. SHA256SUMS covers the published build outputs.</p>
+@META@
+<footer><a href="https://github.com/tuxpepe1893/fedora-aurora/tree/main/tools/j715-testing">Build and verification tools</a> &nbsp; · &nbsp; <a href="https://github.com/tuxpepe1893/fedora-aurora/actions/workflows/j715-overlay-watch.yml">Daily upstream checks</a></footer>
+</main></html>
