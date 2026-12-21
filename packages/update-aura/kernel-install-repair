@@ -43,8 +43,12 @@ modules=${AURORA_MODULES_DIR:-/usr/lib/modules}
 rpm -q --quiet rpm 2>/dev/null || exit 0
 rpm -q kernel-aurora-core >/dev/null 2>&1 || { rm -f -- "$marker"; exit 0; }
 own=$(rpm -q --qf '%{INSTALLTID}\n' update-aura 2>/dev/null | sort -n | tail -n 1)
-kernels=$(rpm -q --qf '%{INSTALLTID} %{VERSION}-%{RELEASE}.%{ARCH}\n' kernel-aurora-core |
-    sort -k2,2V)
+# The directory of its vmlinuz names a kernel, not the package version: the
+# kernel that is built once for every distribution is 7.4.0-aurora1 in each.
+kernels=$(rpm -q --qf '[%{=INSTALLTID} %{FILENAMES}\n]' kernel-aurora-core |
+    while read -r tid path; do
+        case "$path" in /usr/lib/modules/*/vmlinuz) path=${path%/vmlinuz}; echo "$tid ${path##*/}" ;; esac
+    done | sort -k2,2V)
 
 # BLS separates a key from its value with any run of spaces or tabs: the
 # stock entries Fedora writes use several ("version    7.3.0-53..."). read
@@ -87,7 +91,7 @@ printf '%s\n' "$kernels" | { status=0; while read -r tid krel; do
     fi
     # Re-check right before adding: earlier dracut runs take minutes and a
     # concurrent dnf run may have removed this kernel or re-locked rpm.
-    if ! rpm -q --quiet "kernel-aurora-core-$krel" 2>/dev/null; then
+    if ! rpm -q --quiet --whatprovides "/usr/lib/modules/$krel/vmlinuz" 2>/dev/null; then
         if ! rpm -q --quiet rpm 2>/dev/null; then
             echo "update-aura: rpm database locked before kernel-install add $krel; keeping repair pending" >&2
             status=1

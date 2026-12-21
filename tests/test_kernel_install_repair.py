@@ -43,16 +43,17 @@ class KernelInstallRepairTests(unittest.TestCase):
 
     def run_repair(self, installed=True, args=(), locked=0, returncode=0, removed=(), **env):
         """Run the repair; `locked` queries fail on the rpm lock before one succeeds."""
-        rows = '\n'.join(f'{tid} {krel}' for tid, krel in self.kernels)
+        rows = '\n'.join(f'{tid} /usr/lib/modules/{krel}/{name}' for tid, krel in self.kernels
+                         for name in ('config', 'vmlinuz', 'dtb/apple/t8112-j473.dtb'))
         probes = self.root / 'probes'
         marker = self.root / 'repair-pending'
         marker.touch()
-        removed_cases = '\n'.join(f'*kernel-aurora-core-{k}*) exit 1 ;;' for k in removed)
+        removed_cases = '\n'.join(f'*/usr/lib/modules/{k}/vmlinuz*) exit 1 ;;' for k in removed)
         self.stub('rpm', f'''case "$*" in
 *"--quiet rpm"*) echo x >> {probes}; [ "$(wc -l < {probes})" -gt {locked} ] || {{ echo "error: can't create transaction lock on /var/lib/rpm/.rpm.lock (Resource temporarily unavailable)" >&2; exit 1; }} ;;
 *update-aura*) echo {OWN_TID} ;;
 {removed_cases}
-*"--quiet kernel-aurora-core-"*) exit 0 ;;
+*"--whatprovides /usr/lib/modules/"*) exit 0 ;;
 *kernel-aurora-core*) {'printf "%s\\n" "' + rows + '"' if installed else 'echo "package kernel-aurora-core is not installed"; exit 1'} ;;
 esac
 ''')
@@ -75,6 +76,15 @@ esac
         self.assertEqual(self.run_repair(), [
             f'add 7.3.0-26.fc45.aurora.aarch64 {modules}/7.3.0-26.fc45.aurora.aarch64/vmlinuz',
             f'add 7.3.0-27.fc45.aurora.aarch64 {modules}/7.3.0-27.fc45.aurora.aarch64/vmlinuz',
+        ])
+
+    def test_the_shared_kernel_follows_the_last_fedora_built_one(self):
+        self.kernel('7.3.0-80.fc45.aurora.aarch64', entry=True)
+        self.kernel('7.4.0-aurora2')
+        self.kernel('7.4.0-aurora10')
+        self.assertEqual(self.run_repair(), [
+            f'add 7.4.0-aurora2 {self.modules}/7.4.0-aurora2/vmlinuz',
+            f'add 7.4.0-aurora10 {self.modules}/7.4.0-aurora10/vmlinuz',
         ])
 
     def test_an_entry_with_a_wider_version_separator_counts(self):
@@ -169,14 +179,15 @@ esac
     def test_rpm_lock_collision_mid_repair_keeps_marker(self):
         self.kernel('7.3.0-20.fc45.aurora.aarch64', entry=True)
         self.kernel('7.3.0-27.fc45.aurora.aarch64')
-        rows = '\n'.join(f'{tid} {krel}' for tid, krel in self.kernels)
+        rows = '\n'.join(f'{tid} /usr/lib/modules/{krel}/{name}' for tid, krel in self.kernels
+                         for name in ('config', 'vmlinuz', 'dtb/apple/t8112-j473.dtb'))
         marker = self.root / 'repair-pending'
         marker.touch()
         lock_flag = self.root / 'locked-now'
         self.stub('rpm', f'''case "$*" in
 *"--quiet rpm"*) [ ! -f {lock_flag} ] ;;
 *update-aura*) echo {OWN_TID} ;;
-*"--quiet kernel-aurora-core-"*) touch {lock_flag}; exit 1 ;;
+*"--whatprovides /usr/lib/modules/"*) touch {lock_flag}; exit 1 ;;
 *kernel-aurora-core*) printf "%s\\n" "{rows}" ;;
 esac
 ''')
