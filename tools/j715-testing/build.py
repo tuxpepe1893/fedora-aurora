@@ -49,6 +49,30 @@ def sign_file(p, fp, key):
         pub.unlink()
 
 
+def reuse_signed(previous, dest, relative, pins):
+    """Reassemble the previously pinned signed package, if this path existed."""
+    parts = sorted(name for name in pins if name.startswith(relative + '.part'))
+    if relative in pins:
+        require(not parts, 'ambiguous prior package')
+        parts = [relative]
+    elif parts:
+        require(parts == [relative + '.part%03d' % i for i in range(len(parts))],
+                'nonconsecutive source parts')
+    else:
+        return False
+    # Copy only the exact bytes whose hashes were pinned in the checkout.
+    # The caller checks the signer and compares the RPM header with the
+    # newly reviewed input, including the payload digest.
+    with dest.open('wb') as out:
+        for part in parts:
+            src = previous / part
+            require(src.is_file() and not src.is_symlink(), 'missing prior package')
+            data = src.read_bytes()
+            require(hashlib.sha256(data).hexdigest() == pins[part], 'prior package mismatch')
+            out.write(data)
+    return True
+
+
 def build(args, work):
     fp = args.fingerprint.upper()
     require(re.fullmatch('[A-F0-9]{40}', fp), 'expected full signing fingerprint')
@@ -83,6 +107,12 @@ def build(args, work):
     db = work / 'rpmdb'
     db.mkdir()
     check('rpmkeys', '--dbpath', db, '--import', pub)
+    prior_hashes = {}
+    if args.previous_site:
+        for line in (HERE / 'release.sha256').read_text().splitlines():
+            checksum, path = line.split('  ', 1)
+            require(path not in prior_hashes, 'duplicate path in release.sha256')
+            prior_hashes[path] = checksum
     for p in binary + sources:
         dest = (pkgs if p in binary else srpms) / p.name
         shutil.copyfile(p, dest)
@@ -100,7 +130,8 @@ def build(args, work):
                                         if x['name'] == info[0]), 'input changed')
         else:
             require(digest(dest) == json.loads(args.source_hashes.read_text())[p.name], 'source changed')
-        check('rpmsign', '--define', '_openpgp_sign_id ' + fp, '--addsign', dest)
+        if not reuse_signed(args.previous_site, dest, dest.relative_to(site).as_posix(), prior_hashes):
+            check('rpmsign', '--define', '_openpgp_sign_id ' + fp, '--addsign', dest)
         result = check('rpmkeys', '--dbpath', db, '--checksig', '--verbose', dest).decode()
         require('fingerprint: ' + fp.lower() + ': OK' in result, 'signer mismatch')
         require(info == package_info(dest, db), 'RPM header changed')
@@ -158,6 +189,8 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--fingerprint', required=True)
     parser.add_argument('--origin', required=True)
+    parser.add_argument('--previous-site', type=Path,
+                        help='preserve signed RPMs matching the pinned release.sha256')
     for name in ['review', 'source-hashes', 'inputs', 'output']:
         parser.add_argument('--' + name, required=True, type=Path)
     args = parser.parse_args()
