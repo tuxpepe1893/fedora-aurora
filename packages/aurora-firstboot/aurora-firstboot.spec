@@ -2,13 +2,15 @@
 %global selinuxtype targeted
 Name: aurora-firstboot
 Version: 0.1.13
-Release: 24%{?dist}
+Release: 25%{?dist}
 Summary: Aurora per-install root encryption and Linux account setup
 License: MIT
 URL: https://github.com/aurora-silicon/aurora-platform
 Source0: aurora-firstboot-%{commit}.tar.gz
-# Only secboot and its tests change. Keep the first-boot and power sources pinned.
+# Keep the reviewed owner verification changes on the pinned platform source.
 Patch0: 0001-secboot-verify-owner-boot-chain.patch
+# Drop this ordering backport when the platform pin includes e61ce15c.
+Patch1: 0001-initrd-root-before-dracut-initqueue.patch
 BuildArch: noarch
 BuildRequires: python3
 BuildRequires: make systemd-rpm-macros
@@ -104,6 +106,8 @@ enable aurora-secboot-adopt.service
 EOF
 
 %check
+python3 -B -m unittest discover -s tests -p 'test_initrd_hooks.py'
+grep -Fx 'Before=dracut-initqueue.service' %{buildroot}%{_prefix}/lib/aurora/initrd/aurora-initrd-root.service
 # The real Aura and installer tool tests run when their checkouts are provided.
 python3 -m unittest discover -s tests -p test_secboot.py
 cmp secboot/aurora-secboot %{buildroot}%{_bindir}/aurora-secboot
@@ -235,6 +239,10 @@ fi
 %{_datadir}/selinux/packages/%{selinuxtype}/aurora_secboot.pp
 
 %changelog
+* Mon Dec 21 2026 David Tal <95068538+tuxpepe1893@users.noreply.github.com> - 0.1.13-25
+- Let encrypted root unlock finish before dracut starts its device timeout.
+- Check initrd ordering alongside owner boot-chain verification.
+
 * Mon Dec 21 2026 tuxpepe1893 <95068538+tuxpepe1893@users.noreply.github.com> - 0.1.13-24
 - Check the selected device tree and decompressed U-Boot against signed payloads.
 - Add read-only owner trial checks for the committed Stage 2, fallback, UKI and
