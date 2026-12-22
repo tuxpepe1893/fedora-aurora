@@ -20,6 +20,24 @@ Extract the five binary RPMs into an empty directory. Verify the original Fedora
 
 No hardware boot is implied. Package installation can trigger an actual trial and replace the EFI loader. Before any rollout, verify the signing key and package signatures, owner approval, current and fallback images, independent encrypted-root unlock, and a recoverable EFI backup. Preserve macOS and Recovery. Keep SEP in audit mode during the initial trial.
 
+## Updating a kernel with the same Stage 2
+
+The 0.1.13-28 owner checker handles a Fedora kernel update that leaves
+the signed Stage 2 unchanged. A byte-identical Stage 2 needs no new trial.
+The existing receipt and committed attempt identify the original trial
+kernel. Keep both records unchanged.
+
+On a later boot the checker requires a newer numeric kernel release,
+one measured signed EFI image, the running kernel and initramfs from that
+image, the measured board DTB and matching DT ABI. The ordinary checks on
+the enforcing boot chain, firmware variables, fallback and trial markers
+still apply. A boot with an outstanding trial cannot use this path.
+
+The -28 RPM in this recipe is a separate owner build. The manifest on the
+testing service identifies the versions actually published there. Check
+the installed RPM and signed rollback before proceeding. A Stage 2 backup
+cannot restore the EFI file. Use a separately tested EFI recovery path.
+
 ## Checking an existing strict installation
 
 On the Fedora 45 J715 test system, the direct EFI image contains the kernel and its initramfs. A change to the root configuration or a rebuilt file in `/boot` alone does not demonstrate which policy reached early boot. The committed Stage 2 fallback loads the same EFI path. It cannot restore a failed replacement of that file.
