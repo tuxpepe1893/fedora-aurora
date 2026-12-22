@@ -36,9 +36,9 @@
 Name:           gstreamer1-plugins-good
 Version:        1.28.10
 %if 0%{?fedora} >= 45
-Release:        2%{?dist}.aurora2
+Release:        2%{?dist}.aurora3
 %else
-Release:        1%{?dist}.aurora2
+Release:        1%{?dist}.aurora3
 %endif
 Summary:        GStreamer plugins with good code and licensing
 
@@ -79,6 +79,8 @@ Patch906:       0006-v4l2-decode-ProRes-alpha-planes.patch
 # NV12M/P010M encoders with macroblock-padded sizeimage do not map plane 1
 # into plane 0's GstMemory on non-mod-16 heights (1080p, 360p, etc.)
 Patch907:       0007-v4l2-preserve-mplane-output-plane-offsets.patch
+# Aurora: use the final ProRes coded size before configuring the capture pool.
+Patch908:       0008-v4l2proresenc-refresh-capture-size-after-output.patch
 
 BuildRequires:  meson >= 0.48.0
 BuildRequires:  gcc
@@ -406,6 +408,9 @@ find $RPM_BUILD_ROOT -name '*.la' -exec rm -fv {} ';'
 
 
 %changelog
+* Tue Dec 22 2026 David Tal <95068538+tuxpepe1893@users.noreply.github.com> - 1.28.10-2.aurora3
+- Refresh the ProRes capture buffer size after selecting the raw input format
+
 * Tue Dec 22 2026 Ryan Murray <ryan@aurorasilicon.org> - 1.28.10-2.aurora2
 - v4l2object: preserve multi-planar OUTPUT plane memory boundaries so
   NV12M/P010M encoders (Apple AVE) do not SIGSEGV on non-mod-16 heights
