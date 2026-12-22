@@ -261,6 +261,25 @@ def aura_tag(image):
     return tag.decode('ascii') if re.fullmatch(rb'[A-Za-z0-9._+-]+', tag) else None
 
 
+# SECBOOT=enforce, SECBOOT_FLAVOUR=secure ESP builds advertise the
+# verification key in their head. Only the owner verifier authenticates it.
+STAGE2_POLICY = b'AURORA-S2-ENF01\0'
+PAYLOAD_RECORD = 4096
+
+
+def enforcing_head(head):
+    if STAGE2_POLICY not in head:
+        return False
+    # The descriptor belongs after the load header and before STACKBOT.
+    # Aura owns the 32-byte public key and the minimum security version.
+    after = head.index(STAGE2_POLICY) + len(STAGE2_POLICY)
+    if (head.count(STAGE2_POLICY) != 1 or after < 0x820 or after + 36 > len(head) - 8
+            or head[0x808:0x810] != b'AURALOAD' or not head.endswith(b'STACKBOT')
+            or int.from_bytes(head[0x818:0x820], 'little') != len(head)):
+        raise Refused('invalid enforcing Stage 2 executable')
+    return True
+
+
 def loaded_body(image):
     """What a loading aura stage measures, without the image trailer, if any."""
     if len(image) >= 16 and image[-8:] == b'AURSIGT1':
@@ -268,6 +287,18 @@ def loaded_body(image):
         if offset < len(image) - 16 and image[offset:offset + 8] == b'aura_sig':
             return image[:offset]
     return image
+
+
+def enforcing_image(image):
+    """Select the policy in the executable, never in appended payloads."""
+    if STAGE2_POLICY not in image:
+        return False
+    body = loaded_body(image)
+    size = int.from_bytes(body[0x818:0x820], 'little')
+    if (body[0x808:0x810] != b'AURALOAD' or not 0x820 <= size <= len(body)
+            or body[size - 8:size] != b'STACKBOT'):
+        raise Refused('cannot locate the enforcing Stage 2 executable')
+    return enforcing_head(body[:size])
 
 
 def loaded_digest(image):
@@ -1110,6 +1141,14 @@ class Update:
         uboot = self.uboot_path().read_bytes()
         if not m1n1 or not uboot:
             raise Refused('empty aura or U-Boot input')
+        self.head_size = len(m1n1)
+        self.require_payloads = enforcing_head(m1n1)
+        if not self.require_payloads and self.stage2_enforces():
+            raise Refused('running Stage 2 enforces signatures but the replacement lacks an enforcing policy')
+        if self.require_payloads:
+            release = aura_release(*self.stage1_version())
+            if not self.supports_trial() or release is None or release < RECORDING_STAGE1:
+                raise Refused('enforcing Stage 2 requires a trial-capable loader with measurements')
         options = []
         config = self.config_path()
         if config.exists():
@@ -1207,6 +1246,16 @@ class Update:
                       for name in ('stage', 'component')}
             if fields == {'stage': stage, 'component': component}:
                 yield (entry / field).read_bytes() if (entry / field).is_file() else b''
+
+    def stage2_enforces(self):
+        if (self.chosen('aurora,boot-security/stage') == 'stage2'
+                and self.chosen('aurora,boot-security/policy') == 'enforce'):
+            return True
+        for component in (b'payloads', b'dtb', b'kernel'):
+            if any(p.rstrip(b'\0') == b'enforce'
+                   for p in self.boot_measurements(b'stage2', component, 'policy')):
+                return True
+        return False
 
     def stage1_enforces(self):
         policies = self.boot_measurements(b'stage1', b'next-stage', 'policy')
@@ -1952,7 +2001,7 @@ class Update:
         attempt = self.attempts() / digest
         if current and current[0] == 'armed':
             raise Refused('a Stage 2 trial is already armed')
-        offset = len(self.aura_path().read_bytes())
+        offset = self.head_size + (PAYLOAD_RECORD if self.require_payloads else 0)
         self.verify_stage2(payload, offset)
         self.verify_sep_identity_mirror(target)
         if candidate.exists():
@@ -2040,6 +2089,8 @@ class Update:
             selected, _, _, _ = self.plan()
             if details['kernel'] != selected:
                 raise Refused(f'spent trial is for kernel {details["kernel"]}, not {selected}')
+        if enforcing_image(payload) != self.require_payloads:
+            raise Refused('spent trial does not match the current Stage 2 payload policy')
         hold = self.stage1_hold(target) or self.downgrade_hold(payload, target)
         if hold:
             raise Refused(hold)
@@ -2404,6 +2455,50 @@ class Update:
                 'aurora/sep-os-identity on the Stage 1 ESP before updating Stage 2'
             )
 
+    def verify_enforcing_trial(self, payload):
+        """The trial must actually have checked the payloads and EFI image."""
+        size = int.from_bytes(payload[0x818:0x820], 'little')
+        if not enforcing_head(payload[:size]):
+            raise Refused('missing enforcing Stage 2 head in trial')
+        for stage, component in ((b'stage1', b'next-stage'), (b'stage2', b'payloads'),
+                                 (b'stage2', b'dtb'), (b'stage2', b'kernel'), (b'u-boot', b'efi-image')):
+            policies = [p.rstrip(b'\0') for p in self.boot_measurements(stage, component, 'policy')]
+            verdicts = [v.rstrip(b'\0') for v in self.boot_measurements(stage, component, 'verdict')]
+            # Allow a signed rehearsal under an audit Stage 1 before enrolment.
+            allowed = (b'enforce', b'audit') if stage == b'stage1' else (b'enforce',)
+            if (not policies or any(p not in allowed for p in policies)
+                    or verdicts != [b'verified'] * len(policies)):
+                raise Refused(f'enforcing trial lacks verified {stage.decode()} {component.decode()} evidence')
+            if stage == b'stage1':
+                if len(policies) != 1:
+                    raise Refused('ambiguous Stage 1 trial policy')
+                state = 'verified' if policies[0] == b'enforce' else 'partial'
+        expected = {'stage': 'stage2', 'stage1-flavour': 'secure', 'flavour': 'secure', 'policy': 'enforce',
+                    'uefi-secure-boot': 'enforcing', 'state': state}
+        for name, value in expected.items():
+            if self.chosen('aurora,boot-security/' + name) != value:
+                raise Refused(f'enforcing trial has unexpected boot-security {name}')
+        tail = loaded_body(payload)[size + PAYLOAD_RECORD:]
+        if list(self.boot_measurements(b'stage2', b'payloads')) != [hashlib.sha256(tail).digest()]:
+            raise Refused('trial payload measurement differs from the signed bytes')
+        # Match the individual handoffs as well as their containing record.
+        # Aura measures the selected DTB and the decompressed, seeded U-Boot.
+        trees = stage2_dtbs(tail)
+        dtbs = list(self.boot_measurements(b'stage2', b'dtb'))
+        if (len(dtbs) != 1 or dtbs[0] not in {hashlib.sha256(tree).digest() for tree in trees}
+                or not tail.startswith(b''.join(trees))):
+            raise Refused('trial DTB differs from the signed device trees')
+        uboot = stage2_uboot(tail)
+        if not uboot or list(self.boot_measurements(b'stage2', b'kernel')) != [hashlib.sha256(uboot).digest()]:
+            raise Refused('trial U-Boot differs from the signed payload')
+        esp = self.env.get('ESP_ROOT')
+        loader = self.path(esp) / 'EFI/BOOT/BOOTAA64.EFI' if esp else None
+        images = list(self.boot_measurements(b'u-boot', b'efi-image'))
+        if (not loader or not _nonempty_file(loader) or loader.is_symlink()
+                or any(len(d) != 32 or not any(d) for d in images)
+                or self.file_hash(loader) not in {d.hex() for d in images}):
+            raise Refused('trial EFI measurement differs from the installed loader')
+
     def verify_trial_measurement(self, payload, relative):
         """Require a recording Stage 1's next-stage measurement to match `payload`.
 
@@ -2417,6 +2512,8 @@ class Update:
         version, aura = self.stage1_version()
         release = aura_release(version, aura)
         digests = self.stage1_loaded()
+        if enforcing_image(payload):
+            self.verify_enforcing_trial(payload)
         if not digests:
             if release is not None and TRIAL_STAGE1 <= release < RECORDING_STAGE1:
                 return
@@ -2602,10 +2699,10 @@ class Update:
         owner's Stage 2 key when Stage 2 signing is on and returns it unchanged otherwise. A Stage 1
         that enforces signatures refuses an unsigned Stage 2, so a failure keeps the last one."""
         signer = self.path(self.env.get('AURORA_STAGE2_SIGNER', '/usr/bin/aurora-secboot'))
-        enforce = self.stage1_enforces()
+        enforce = self.require_payloads or self.stage1_enforces()
         if not signer.is_file():
             if enforce:
-                raise Refused('Stage 1 enforces signatures but the Stage 2 signer is missing')
+                raise Refused('boot policy enforces signatures but the Stage 2 signer is missing')
             return payload
 
         def run(action, *args):
@@ -2618,17 +2715,28 @@ class Update:
         with tempfile.TemporaryDirectory(prefix='aurora-stage2-sign.') as work:
             source, signed = Path(work) / 'stage2', Path(work) / 'stage2.signed'
             source.write_bytes(payload)
-            result = run('signing', 'stage2', 'hook', source, signed)
+            # Opt in on both calls. A seed-only updater or signer must
+            # never mistake the outer image signature for payload enforcement.
+            payload_args = ['--require-payloads'] if self.require_payloads else []
+            result = run('signing', 'stage2', 'hook', source, signed, *payload_args)
             output = signed.read_bytes()
             if self.ctxr_board() and len(output) > 16 * 1024 * 1024:
                 raise Refused('signed CTXR Stage 2 exceeds the 16 MiB slot; keeping the working images')
             if output == payload:
                 if enforce:
-                    raise Refused('Stage 1 enforces signatures but the signer left Stage 2 unsigned')
+                    raise Refused('boot policy enforces signatures but the signer left Stage 2 unsigned')
             else:
                 body = loaded_body(output)
                 if body == output:
                     raise Refused('the Stage 2 signer changed the composed image without an image trailer')
+                if self.require_payloads:
+                    # Skip exactly one inner record at the original head boundary.
+                    # Its signature, owner and version are checked separately by
+                    # the verifier. Legacy tools must reject the extra option.
+                    start = self.head_size
+                    if body[start:start + 12] != b'aura_sig' + struct.pack('<I', PAYLOAD_RECORD):
+                        raise Refused('the enforcing Stage 2 lacks its signed payload record')
+                    body = body[:start] + body[start + PAYLOAD_RECORD:]
                 if body != payload or enforce:
                     # The hook fills the owner's public UEFI variables before
                     # signing. Require exactly the same seed and no other edits.
@@ -2638,7 +2746,7 @@ class Update:
                     member = gzip.compress(seeded_uboot(uboot, seed.read_bytes()), mtime=0)
                     if body != payload[:start] + member + payload[end:]:
                         raise Refused('the Stage 2 signer changed the composed image outside the expected owner seed')
-                run('verification', 'stage2', 'verify', '--path', signed)
+                run('verification', 'stage2', 'verify', '--path', signed, *payload_args)
                 if signed.read_bytes() != output:
                     raise Refused('the signed Stage 2 changed during verification')
         for line in result.stdout.splitlines():
@@ -2666,6 +2774,10 @@ class Update:
         payload = self.sign(payload)
         target = self.target()
         previous = self.saved_stage2(target, payload)
+        if previous is not None and not self.require_payloads and enforcing_image(previous):
+            raise Refused('refusing to replace the saved enforcing Stage 2 with a legacy image')
+        if self.require_payloads and not previous:
+            raise Refused('enforcing Stage 2 needs a saved fallback for its trial')
         trial = previous is not None and self.supports_trial()
         if trial and previous != payload:
             # Check before publishing DTBs, then recheck when arming the trial.

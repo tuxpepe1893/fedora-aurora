@@ -1,6 +1,6 @@
 Name: update-aura
 Version: 20261124
-Release: 34%{?dist}.aurora
+Release: 35%{?dist}.aurora
 Summary: Transactional Aurora Stage 2 updates with retained-kernel DTB checks
 License: MIT
 URL: https://github.com/aurora-silicon/fedora-aurora
@@ -21,6 +21,7 @@ Source13: mount-system-esp.sh
 Source14: aurora-kernel-install-repair.service
 Source15: aurora-upgrade-offer.sh
 Source16: 94-aurora-trial.install
+Source17: owner-stage2.md
 Provides: aurora-stage2-ctxr-slot = 1
 Provides: update-m1n1 = %{version}-%{release}
 Obsoletes: update-m1n1 < %{version}
@@ -42,7 +43,7 @@ a backup and replace it by rename on older Stage 1 installations. With aura-try,
 keep the live image until a successful trial boot. Stage 1 is never changed.
 
 %prep
-cp %{SOURCE5} .
+cp %{SOURCE5} %{SOURCE17} .
 
 %build
 python3 -m py_compile %{SOURCE1}
@@ -231,6 +232,7 @@ AURORA_RPM_TRANSACTION_PID=$PPID %{_sbindir}/update-aura --transaction-begin || 
 
 %files
 %license LICENSE
+%doc owner-stage2.md
 %{_sbindir}/update-aura
 %{_sbindir}/update-m1n1
 %{_libexecdir}/aurora/mount-system-esp.sh
@@ -252,6 +254,10 @@ AURORA_RPM_TRANSACTION_PID=$PPID %{_sbindir}/update-aura --transaction-begin || 
 %config(noreplace) %{_sysconfdir}/profile.d/aurora-upgrade-offer.sh
 
 %changelog
+* Tue Dec 22 2026 tuxpepe1893 <95068538+tuxpepe1893@users.noreply.github.com> - 20261124-35
+- Require both signatures and a measured trial for enforcing Stage 2 inputs.
+- Keep unmarked profiles on the existing signing path.
+
 * Tue Dec 22 2026 tuxpepe1893 <95068538+tuxpepe1893@users.noreply.github.com> - 20261124-34
 - Accept exactly the owner's UEFI seed in the composed U-Boot and verify
   signed Stage 2 candidates before publishing them. Require a signer when
