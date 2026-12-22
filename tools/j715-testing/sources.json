@@ -1,6 +1,3 @@
 {
-  "aura-1.0.0~b23-6.fc45.src.rpm": "c235db92ef05603802e9b342491c85a1d1a85840fc33efb76bb3ddc61976c189",
-  "aurora-firstboot-0.1.13-24.fc45.src.rpm": "6387fe6795aff8c9bf1d58ec1b603c05d307224522df3d64212b44f2ba4865f0",
-  "uboot-aurora-2026.07-34.fc45.src.rpm": "7dfa18bbb30aea55855ad4f430d1bf547a8b2eaf5d72c0abb585f8827d3d84df",
-  "update-aura-20261124-34.fc45.aurora.src.rpm": "d0f40de8774c3bdd9c3743ae14bdd42029a63ece65977a763490031130814a8c"
+  "gstreamer1-plugins-good-1.28.10-2.fc45.aurora3~local1.src.rpm": "19d728fdddb5f6a2238a55c13c4a549575679a1a54c915798b0a344ade5fa4f9"
 }

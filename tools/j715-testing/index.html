@@ -19,16 +19,16 @@ footer{margin:48px 0 12px;color:var(--secondary)}
 </style>
 <main>
 <small>J715 &nbsp; / &nbsp; INDEPENDENT TESTING</small>
-<h1>Fedora 45 boot packages</h1>
+<h1>ProRes encoding for Fedora 45</h1>
 <p>Apple silicon · AArch64 · M4 MacBook Air 15″<br>Compared with Aurora Silicon <code>@RELEASE@</code>.</p>
-<aside>Experimental boot software. Keep this repository disabled on everyday systems. Use a recoverable test Mac and verify the signing key independently.</aside>
+<aside>This test build refreshes the coded buffer size after GStreamer selects the raw video dimensions. The Qt6 subpackage needs exactly the same version. These are the only two binary packages in the repository.</aside>
 <h2>Repository and trust</h2>
-<p>Check the signed manifest before using any files. The independent testing key fingerprint is <code>@FP@</code>.</p>
+<p>The repository definition is disabled by default and restricted to the two packages below. Verify the signed manifest before use. The independent testing key fingerprint is <code>@FP@</code>.</p>
 @TRUST@
 <h2>Binary packages</h2>
 @BIN@
 <h2>Sources</h2>
-<p>Verify each numbered part, then concatenate the U-Boot parts in numeric order and check the resulting source RPM signature.</p>
+<p>The signed source RPM contains the GStreamer source, patches and build specification. The local build sorts below the next Aurora release.</p>
 @SRC@
 <h2>Metadata</h2>
 <p>The upstream comparison records reviewed inputs before signing. SHA256SUMS covers the published build outputs.</p>

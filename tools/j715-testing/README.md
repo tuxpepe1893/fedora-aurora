@@ -1,6 +1,8 @@
 # J715 Fedora 45 testing repository
 
-Independent experimental ARM64 packages for recoverable test machines. This overlay carries the owner Stage 2 prototype and its matched dependencies. The profile is inactive by default. No boot policy is enrolled by the publisher. A working fallback, independent LUKS unlock and tested recovery are required before a real trial. Keep macOS.
+This opt-in overlay publishes one GStreamer change for the Apple ProRes encoder. The driver finalizes the coded buffer size after the raw input format is selected. The patch refreshes that size before GStreamer allocates its pool. Only **gstreamer1-plugins-good** and **gstreamer1-plugins-good-qt6** are in the binary index. The Qt6 subpackage requires the exact main package release. All boot components stay outside the feed.
+
+The submitted recipe is [26e6ec5b](https://github.com/tuxpepe1893/fedora-aurora/commit/26e6ec5b963ea81834815e2c817db55b4374e8d7). The local source RPM adds `~local1` to the release so a subsequent official `.aurora3` sorts higher. The definition uses the same priority as Aurora on this Fedora 45 installation. It pins the package names and enables both package and metadata signature verification. Other installations must opt in. For a package rollback, disable this repository and reinstall the matching pair from the signed Aurora repository or a verified offline copy. Republishing older repository contents cannot revert installed software.
 
 The [public repository](https://j715-fedora-testing.tatikashvilid.workers.dev/) and its [disabled repository definition](https://j715-fedora-testing.tatikashvilid.workers.dev/j715-testing.repo) are served by Cloudflare. Compare release.sha256 with the signed manifest from the public service. The scheduled workflow runs check-live.py to compare the key, manifest, package inventory and signed repository index against the pinned release. After a reviewed publication or rollback, update release.sha256 and the input baseline together. Keep the previous manifest digest for recovery.
 
@@ -22,7 +24,7 @@ Review the report and refresh baseline.json and the filename-to-SHA256 map in so
 
 ## Prepare a signed release
 
-Use a dedicated GNUPGHOME outside this checkout. Verify the public key fingerprint independently before trusting any RPMs. The initial test key is D53CCE68B2E685C7B80CC56568F0AFA60BE3B332 and expires on 21 March 2027. Replace it through a reviewed key rotation before expiry. Do not import it into the system database for testing.
+Use a dedicated GNUPGHOME outside this checkout. Verify the public key fingerprint independently before trusting any RPMs. The initial test key is D53CCE68B2E685C7B80CC56568F0AFA60BE3B332 and expires on 21 March 2027. Replace it through a reviewed key rotation before expiry. Use an isolated keyring for verification. Check the fingerprint before allowing DNF to trust the signing key on a machine that opts in.
 
     /usr/bin/python3 build.py --review baseline.json --source-hashes sources.json \
       --fingerprint "$FINGERPRINT" --origin "$HTTPS_ORIGIN" --inputs "$INPUT" --output "$SITE"
@@ -30,7 +32,7 @@ Use a dedicated GNUPGHOME outside this checkout. Verify the public key fingerpri
 
 When refreshing the same signing key, pass `--previous-site DIR` to build.py with the previous release directory. It reuses the exact signed bytes of packages with unchanged paths, including split sources. Every part must match the checkout's pinned release.sha256. Every RPM must pass signature checks and match the reviewed header. A mismatch stops the build. Bump the RPM release when changing package contents. This lets DNF use cached metadata for unchanged packages.
 
-The second command checks the signed manifests, repeats upstream comparison and asks the Cloudflare CLI to validate an assets-only deployment. Its default is a dry run. The HTTPS origin must match the chosen deployment. The repo file is disabled and limited to the five selected packages. Test with an isolated DNF cache. Record the printed manifest digest for rollback.
+The second command checks the signed manifests, repeats upstream comparison and asks the Cloudflare CLI to validate an assets-only deployment. Its default is a dry run. The HTTPS origin must match the chosen deployment. The repo file is disabled and limited to the two matched GStreamer packages. Test with an isolated DNF cache. Record the printed manifest digest for rollback.
 
 ## Publish and roll back
 
@@ -39,11 +41,11 @@ Only use the public deploy mode for approved public builds. Use a dedicated GCS 
     /usr/bin/python3 publish.py "$SITE" --worker "$WORKER" --fingerprint "$FINGERPRINT" \
       --bucket "$BUCKET" --publish
 
-This creates a new private snapshots/<manifest-digest>.tar object with a generation precondition, reads it back, compares the bytes and rechecks every signed file before deployment. Deployments replace the Worker version as one unit. Public files include the corresponding sources. Reassemble large sources in numeric order with cat *.src.rpm.part* only when exactly one set of parts is present. Verify SHA256SUMS and its detached signature first and verify the reassembled SRPM signature too.
+This creates a new private snapshots/<manifest-digest>.tar object with a generation precondition, reads it back, compares the bytes and rechecks every signed file before deployment. Deployments replace the Worker version as one unit. Public files include the corresponding sources. Verify SHA256SUMS and its detached signature first and check the source RPM signature too.
 
 To redeploy an earlier trusted release from the same bucket, use its independently recorded manifest digest and original key. This explicit rollback skips the current upstream freshness comparison.
 
     /usr/bin/python3 publish.py "$SITE" --worker "$WORKER" --fingerprint "$FINGERPRINT" \
       --bucket "$BUCKET" --restore "$OLD_DIGEST"
 
-Restoring repository contents does not downgrade any installed system. Backup and test the device boot chain separately. This project never uploads private keys, mutable device recovery material, macOS content or live system images.
+Restoring repository contents does not downgrade any installed system. The previous boot-package archive is kept privately for recovery. Do not re-publish it as a ProRes release. This project never uploads private keys, mutable device recovery material, macOS content or live system images.

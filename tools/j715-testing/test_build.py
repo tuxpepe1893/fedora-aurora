@@ -8,6 +8,27 @@ import unittest
 import build
 
 
+class MediaScope(unittest.TestCase):
+    def setUp(self):
+        name = 'gstreamer1-plugins-good'
+        self.main = dict(name=name, source=name, arch='aarch64', evr='1.28.10-2.fc45.aurora3~local1')
+        self.qt = dict(self.main, name=name + '-qt6')
+
+    def test_both_orders(self):
+        for pair in ([self.main, self.qt], [self.qt, self.main]):
+            build.require_prores({'packages': pair})
+
+    def test_only_matching_pair(self):
+        for rows in ([], [self.main], [self.qt], [self.main, self.main],
+                     [self.main, self.qt, dict(self.main, name='aura')],
+                     [self.main, dict(self.qt, name='update-aura')],
+                     [self.main, dict(self.qt, evr='1.28.10-2.fc45.aurora2')],
+                     [self.main, dict(self.qt, arch='x86_64')],
+                     [self.main, dict(self.qt, source='unrelated')]):
+            with self.subTest(rows=rows), self.assertRaises(ValueError):
+                build.require_prores({'packages': rows})
+
+
 class PackageReuse(unittest.TestCase):
     def setUp(self):
         temp = TemporaryDirectory()

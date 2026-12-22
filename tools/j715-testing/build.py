@@ -73,6 +73,17 @@ def reuse_signed(previous, dest, relative, pins):
     return True
 
 
+def require_prores(report):
+    """Limit publication to the matched GStreamer pair from one build."""
+    name = 'gstreamer1-plugins-good'
+    packages = report['packages']
+    require(len(packages) == 2 and {p['name'] for p in packages} == {name, name + '-qt6'},
+            'expected only the ProRes plugin and its matching Qt6 package')
+    require(len({p['evr'] for p in packages}) == 1
+            and all(p['arch'] == 'aarch64' and p['source'] == name for p in packages),
+            'expected matching aarch64 builds from the GStreamer source')
+
+
 def build(args, work):
     fp = args.fingerprint.upper()
     require(re.fullmatch('[A-F0-9]{40}', fp), 'expected full signing fingerprint')
@@ -82,6 +93,7 @@ def build(args, work):
     sources = sorted((src / 'source').glob('*.src.rpm'))
     baseline = json.loads(args.review.read_text())
     require(baseline['status'] == 'ready', 'build baseline has not passed review')
+    require_prores(baseline)
     pins = {item['name']: item['sha256'] for item in baseline['packages']}
     require(pins and len(binary) == len(pins), 'unexpected package count')
     expected = set()
@@ -101,6 +113,8 @@ def build(args, work):
     srpms = site / 'sources'
     srpms.mkdir()
     key = check('gpg', '--batch', '--export', fp)
+    require(key == check('gpg', '--batch', '--dearmor', '--output', '-',
+                         HERE / 'RPM-GPG-KEY-j715-testing'), 'key differs from the reviewed pin')
     require(key, 'missing signing key')
     pub = site / 'RPM-GPG-KEY-j715-testing'
     pub.write_bytes(check('gpg', '--batch', '--armor', '--export', fp))
@@ -114,6 +128,8 @@ def build(args, work):
             require(path not in prior_hashes, 'duplicate path in release.sha256')
             prior_hashes[path] = checksum
     for p in binary + sources:
+        require(re.fullmatch('gstreamer1-plugins-good(?:-qt6)?-[0-9].*', p.name),
+                'unexpected ProRes package filename')
         dest = (pkgs if p in binary else srpms) / p.name
         shutil.copyfile(p, dest)
         info = package_info(dest)
@@ -148,9 +164,10 @@ def build(args, work):
     sign_file(repo / 'repodata/repomd.xml', fp, key)
     (site / 'upstream.json').write_bytes(fresh)
     (site / 'j715-testing.repo').write_text(f"""[j715-testing]
-name=J715 independent boot testing - Fedora 45 aarch64
+name=J715 ProRes encoder testing - Fedora 45 aarch64
 baseurl={args.origin}/fedora/45/aarch64/
 enabled=0
+priority=1
 gpgcheck=1
 repo_gpgcheck=1
 gpgkey={args.origin}/{pub.name}
