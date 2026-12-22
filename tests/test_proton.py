@@ -380,6 +380,19 @@ class ProtonPreparation(unittest.TestCase):
         self.assertRegex(spec, r'(?m)^Recommends: aurora-proton$')
         self.assertNotRegex(spec, r'(?m)^Requires:.*aurora-proton')
 
+    def test_steam_brings_the_controller_rules(self):
+        spec = (ROOT / 'packages/aurora-steam-native/aurora-steam-native.spec').read_text()
+        steam = spec.split('%package -n steam\n', 1)[1].split('%description -n steam\n', 1)[0]
+        self.assertRegex(steam, r'(?m)^Requires: steam-devices$')
+        # The rule for /dev/uinput takes effect at install, not at the next boot,
+        # and never on the host of an image build.
+        self.assertRegex(steam, r'(?m)^Requires\(post\): steam-devices kmod ')
+        post = spec.split('%post -n steam\n', 1)[1].split('\n%files', 1)[0]
+        guard = 'if [ -S /run/udev/control ] && ! systemd-detect-virt -q --chroot; then'
+        steps = [post.index(step) for step in (guard, 'udevadm control --reload', 'modprobe -q uinput',
+                                               'udevadm trigger --sysname-match=uinput')]
+        self.assertEqual(steps, sorted(steps))
+
     def test_empty_custom_paths_prepare_the_default(self):
         result = self.run_environment(STEAM_EXTRA_COMPAT_TOOLS_PATHS='')
         self.assertEqual(result.returncode, 0, result.stderr)

@@ -195,6 +195,14 @@
     "archive_root": "aurora-platform-3ef4cd0df1703c17966f24f92a19431f85c492e9",
     "sha256": "e2bbbcc308991b922ee8e2f022c1be03e7b745a1a2557156cbcdedeab3c7bbff"
   },
+  "aurora-control": {
+    "repository": "https://github.com/aurora-silicon/aurora-platform",
+    "commit": "feb9450765b62ccd9b762edf98f971bd35a0dae9",
+    "version": "1.0",
+    "source_url": "https://codeload.github.com/aurora-silicon/aurora-platform/tar.gz/feb9450765b62ccd9b762edf98f971bd35a0dae9",
+    "archive_root": "aurora-platform-feb9450765b62ccd9b762edf98f971bd35a0dae9",
+    "sha256": "974f24cca429f6a9bf2b61508947f86cce4f491f1f3f13eb05dd94c7adf3631c"
+  },
   "avd-fw": {
     "repository": "https://github.com/aurora-silicon/avd-fw",
     "commit": "23240ad07345073ae6e12a0323a23418e0664fe2",

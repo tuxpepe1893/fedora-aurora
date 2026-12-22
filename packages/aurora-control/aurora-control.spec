@@ -1,0 +1,46 @@
+%global commit feb9450765b62ccd9b762edf98f971bd35a0dae9
+
+Name: aurora-control
+Version: 1.0
+Release: 1%{?dist}
+Summary: Change Aurora settings of this Mac, such as the notch area
+License: MIT
+URL: https://github.com/aurora-silicon/aurora-platform
+Source0: aurora-control-%{commit}.tar.gz
+BuildArch: noarch
+BuildRequires: make python3 systemd-rpm-macros
+Requires: python3 polkit systemd
+
+%description
+"aurora-control notch on" uses the whole built-in screen, including the area
+beside the notch; "aurora-control notch off" keeps the desktop below it. The
+change is immediate and is kept after a restart. The person at the Mac needs
+no password; over ssh an administrator password is needed.
+
+%prep
+%autosetup -p1 -n aurora-platform-%{commit}
+
+%build
+
+%check
+python3 -m unittest tests.test_control
+
+%install
+make install-control DESTDIR=%{buildroot} PREFIX=%{_prefix}
+
+%files
+%license LICENSE
+%{_bindir}/aurora-control
+%dir %{_libexecdir}/aurora
+%{_libexecdir}/aurora/aurora-control-helper
+%{_datadir}/polkit-1/actions/org.aurorasilicon.control.policy
+%{_unitdir}/aurora-control-restore.service
+%{_unitdir}/graphical.target.wants/aurora-control-restore.service
+%dir %{_unitdir}/plasmalogin.service.d
+%{_unitdir}/plasmalogin.service.d/zz-aurora-control.conf
+%{_datadir}/doc/aurora-control/
+
+%changelog
+* Tue Dec 22 2026 Ryan Murray <ryan@aurorasilicon.org> - 1.0-1
+- Package aurora-control from aurora-platform: show or hide the notch area of
+  the built-in screen with one command.

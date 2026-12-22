@@ -2319,4 +2319,14 @@ class SpecTests(unittest.TestCase):
         platform = (ROOT / 'packages/aurora-platform/aurora-platform.spec').read_text()
         core = platform.split('%package core', 1)[1].split('%description core', 1)[0]
         self.assertRegex(core, r'(?m)^Requires: .*\baurora-cec\b')
+    def test_aurora_control_packaged_and_required_by_platform_core(self):
+        pin = json.loads((ROOT / 'sources.json').read_text())['aurora-control']
+        spec = (ROOT / 'packages/aurora-control/aurora-control.spec').read_text()
+        self.assertIn(f"%global commit {pin['commit']}", spec)
+        self.assertIn(f"Version: {pin['version']}", spec)
+        self.assertIn('make install-control', spec)
+        self.assertIn('python3 -m unittest tests.test_control', spec)
+        platform = (ROOT / 'packages/aurora-platform/aurora-platform.spec').read_text()
+        core = platform.split('%package core', 1)[1].split('%description core', 1)[0]
+        self.assertRegex(core, r'(?m)^Requires: aurora-control$')
 if __name__ == '__main__': unittest.main()

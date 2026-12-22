@@ -3,7 +3,7 @@
 
 Name: aurora-platform
 Version: 44
-Release: 93%{?dist}
+Release: 95%{?dist}
 Summary: Aurora Apple Silicon hardware stack
 License: MIT
 URL: https://github.com/aurora-silicon/fedora-aurora
@@ -151,6 +151,8 @@ Requires: bolt
 Requires: tuned
 Requires: aurora-power-budget
 Requires: aurora-cec
+# Settings of this Mac from a terminal, such as "aurora-control notch off".
+Requires: aurora-control
 # Wake for network access (magic packet) follows the power adapter.
 Requires: ethtool iw
 Requires: python3
@@ -490,6 +492,14 @@ fi
 %{_unitdir}/user@.service.d/60-aurora-gdm-monitors-sync.conf
 
 %changelog
+* Tue Dec 22 2026 Ryan Murray <ryan@aurorasilicon.org> - 44-95
+- aurora-gnome-topbar: run aurora-gdm-monitors-sync with Python's isolated
+  mode, so it uses only the system's Python modules.
+
+* Tue Dec 22 2026 Ryan Murray <ryan@aurorasilicon.org> - 44-94
+- Require aurora-control from aurora-platform-core: "aurora-control notch on"
+  and "off" show or hide the notch area of the built-in screen.
+
 * Tue Dec 22 2026 Ryan Murray <ryan@aurorasilicon.org> - 44-93
 - aurora-mpv-defaults: stop installing mpv on GNOME and Plasma, where it became
   the default video player. The settings now arrive with mpv when the owner

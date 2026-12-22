@@ -22,6 +22,15 @@ class PublishQueue(unittest.TestCase):
         deploy = (WORKFLOWS / 'deploy-snapshot.yml').read_text()
         self.assertIn('concurrency:\n  group: repository-deployment\n  cancel-in-progress: false', deploy)
 
+    def test_only_runs_of_this_repository_start_or_queue_a_publication(self):
+        # The repository and the event of the finished run count, not only its branch.
+        # The group matters too: a waiting run is cancelled when another one arrives.
+        queue = re.search(r'^concurrency:\n(.*?)^env:', self.publish, re.M | re.S).group(1)
+        plan = re.search(r'^  plan:\n(.*?)^    runs-on:', self.publish, re.M | re.S).group(1)
+        for gate in (queue, plan):
+            self.assertIn('github.event.workflow_run.head_repository.full_name == github.repository', gate)
+            self.assertIn("github.event.workflow_run.event != 'pull_request'", gate)
+
 
 if __name__ == '__main__':
     unittest.main()

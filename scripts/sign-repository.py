@@ -181,7 +181,9 @@ def main():
                 run("rpmsign", "--define", f"_gpg_path {home}",
                     "--define", f"_openpgp_sign_id {expected}",
                     "--define", f"_gpg_sign_cmd_extra_args --batch --pinentry-mode loopback --passphrase-file {passfile}",
-                    "--addsign", str(target))
+                    # Published packages carry the release signature. rpm skips them for the same key,
+                    # but refuses to add the throwaway one, so a dry run replaces it.
+                    "--resign" if args.dry_run_public_key else "--addsign", str(target))
                 rpmtrust.verify_rpm_signature(target, rpmdb, expected, check_output=subprocess.check_output)
             with target.open("rb") as stream:
                 digest = hashlib.file_digest(stream, "sha256").hexdigest()

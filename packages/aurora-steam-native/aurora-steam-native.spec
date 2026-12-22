@@ -5,7 +5,7 @@
 %global lib %{_libexecdir}/aurora-steam-native
 Name: aurora-steam-native
 Version: 0
-Release: 16.git048670c%{?dist}
+Release: 17.git048670c%{?dist}
 Summary: Valve's native ARM64 Steam client in a 4 KiB page process tree
 License: MIT
 URL: https://github.com/aurora-silicon/aurora-steam-native
@@ -63,6 +63,10 @@ Requires: %{name} = %{version}-%{release}
 # aurora-gamemode brings gamemoded and Aurora's settings.
 # AURORA_STEAM_GAMEMODE=0 turns it off.
 Recommends: aurora-gamemode
+# Valve's udev rules give the logged-in user /dev/uinput, where Steam Input makes
+# its virtual gamepads, and the hidraw nodes of the controllers Steam drives itself.
+Requires: steam-devices
+Requires(post): steam-devices kmod systemd systemd-udev
 
 %description -n steam
 `steam` for Aurora on Apple Silicon. The first start installs Valve's native
@@ -138,6 +142,16 @@ test -x %{buildroot}%{_bindir}/aurora-core-pin
 python3 %{SOURCE5} bin/aurora-play
 python3 %{SOURCE6} install-steam-arm64.py
 
+%post -n steam
+# Until its module loads, /dev/uinput is a static node, whose permissions udev
+# sets only when it starts. Load it under the new rules, so that controllers
+# work before the next boot.
+if [ -S /run/udev/control ] && ! systemd-detect-virt -q --chroot; then
+  udevadm control --reload >/dev/null 2>&1 || :
+  modprobe -q uinput || :
+  udevadm trigger --sysname-match=uinput >/dev/null 2>&1 || :
+fi
+
 %files
 %license LICENSES/MIT.txt
 %doc README.md docs/fex-vulkan-thunks.md docs/heterogeneous-core-pinner.md
@@ -153,6 +167,11 @@ python3 %{SOURCE6} install-steam-arm64.py
 %{_datadir}/applications/steam.desktop
 
 %changelog
+* Mon Dec 21 2026 DjDeveloperr <hey@djdev.me> - 0-17.git048670c
+- steam: require steam-devices, so that Steam Input's virtual gamepads and the
+  controllers Steam drives itself (DualSense, Switch Pro, 8BitDo, Steam
+  Controller) work for the logged-in user, without a reboot after installing.
+
 * Sun Dec 20 2026 DjDeveloperr <hey@djdev.me> - 0-16.git048670c
 - Restore executable shader helpers on existing Steam installations.
 

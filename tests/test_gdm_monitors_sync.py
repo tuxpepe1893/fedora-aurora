@@ -75,6 +75,9 @@ class GdmMonitorsSyncTests(unittest.TestCase):
             big.write_bytes(b' ' * (self.mod.MAX_BYTES + 10))
             self.assertIsNone(self.mod.read_valid_monitors_xml(big, uid))
 
+    def test_monitors_sync_uses_only_the_systems_python(self):
+        self.assertEqual(SCRIPT.read_text().splitlines()[0], '#!/usr/bin/python3 -I')
+
     def test_named_pipes_do_not_block(self):
         # GDM waits for this script, so a pipe left by a user must not hang it.
         script = f'''

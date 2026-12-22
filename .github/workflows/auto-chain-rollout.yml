@@ -25,6 +25,8 @@ jobs:
     if: >-
       vars.AUTO_BUILD_IMAGES == 'true' &&
       github.event.workflow_run.name == 'Publish signed testing repository' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.event != 'pull_request' &&
       github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-24.04
     permissions:
@@ -111,6 +113,8 @@ jobs:
       (vars.AUTO_BUILD_IMAGES == 'true' ||
        github.event.workflow_run.triggering_actor.login == 'github-actions[bot]') &&
       github.event.workflow_run.name == 'Native Fedora Aurora images' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.event != 'pull_request' &&
       github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-24.04
     permissions:
