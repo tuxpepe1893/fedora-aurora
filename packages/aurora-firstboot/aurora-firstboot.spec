@@ -2,7 +2,7 @@
 %global selinuxtype targeted
 Name: aurora-firstboot
 Version: 0.1.13
-Release: 23%{?dist}
+Release: 24%{?dist}
 Summary: Aurora per-install root encryption and Linux account setup
 License: MIT
 URL: https://github.com/aurora-silicon/aurora-platform
@@ -88,9 +88,11 @@ install -Dm644 /dev/stdin %{buildroot}%{_unitdir}/plasmalogin.service.d/aurora-n
 # KWin does not know about the camera notch: title bars and fullscreen windows
 # would end up behind it and the rounded corners. Give Plasma the picture that
 # starts below the notch (the kernel keeps the rows beside it black). Macs
-# without a notch have no such file. To keep the full panel, create an empty
-# /etc/systemd/system/plasmalogin.service.d/aurora-notch.conf.
-ExecStartPre=-+/bin/sh -c 'for f in /sys/class/drm/card*-eDP-*/notch; do if [ -e "$f" ]; then echo hidden > "$f"; fi; done'
+# without a notch have no such file. To keep the full panel, run
+# 'aurora-control notch on': its saved choice is applied before the login
+# screen, and the panel is then not switched here and back again. Every write
+# is a display commit, so a notch that is hidden already is left alone.
+ExecStartPre=-+/bin/sh -c 'if [ "$(cat /var/lib/aurora/control/notch 2>/dev/null)" = shown ]; then exit 0; fi; for f in /sys/class/drm/card*-eDP-*/notch; do if [ "$(cat "$f" 2>/dev/null)" = shown ]; then echo hidden > "$f"; fi; done'
 EOF
 install -Dm644 /dev/stdin %{buildroot}/usr/lib/systemd/system-preset/90-aurora-firstboot.preset <<'EOF'
 enable aurora-firstboot.service
@@ -235,6 +237,10 @@ fi
 %{_datadir}/selinux/packages/%{selinuxtype}/aurora_secboot.pp
 
 %changelog
+* Tue Dec 22 2026 Ryan Murray <ryan@aurorasilicon.org> - 0.1.13-24
+- Do not hide the notch at login when 'aurora-control notch on' is saved, and
+  leave a notch that is hidden already alone.
+
 * Tue Dec 22 2026 Ryan Murray <ryan@aurorasilicon.org> - 0.1.13-23
 - Start Plasma below the camera notch, so title bars and fullscreen windows are
   not hidden behind it (aurora-platform#163).

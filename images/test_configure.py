@@ -236,6 +236,17 @@ class ConfigureTests(unittest.TestCase):
         ])
         self.assertEqual(configure.git(self.source, "status", "--porcelain"), "")
 
+    def test_brlapi_key_is_removed_last(self):
+        # In KIWI's last script in the image root, never in config.sh, which
+        # these tests run on the build machine.
+        for profile in configure.PROFILES:
+            with self.subTest(profile=profile):
+                out = self.root / f"keys-{profile}"
+                self.prepare(out, profile=profile)
+                last = (out / "pre_disk_sync.sh").read_text()
+                self.assertTrue(last.endswith("\nrm -f /etc/brlapi.key\n\nexit 0\n"), last)
+                self.assertNotIn("brlapi.key", (out / "config.sh").read_text())
+
     def test_every_profile_ships_sshd_off(self):
         for profile in configure.PROFILES:
             with self.subTest(profile=profile):

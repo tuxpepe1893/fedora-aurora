@@ -3,7 +3,7 @@
 
 Name: aurora-platform
 Version: 44
-Release: 95%{?dist}
+Release: 98%{?dist}
 Summary: Aurora Apple Silicon hardware stack
 License: MIT
 URL: https://github.com/aurora-silicon/fedora-aurora
@@ -88,6 +88,8 @@ Source164: 90-aurora-user-shutdown-timeouts.conf
 Source165: 63-aurora-wake-usb-hid.rules
 Source166: 90-aurora-egpu-initrd.conf
 Source167: 04-iscsi
+Source168: aurora-install-keys
+Source169: aurora-install-keys.service
 
 %description
 Aurora Apple Silicon hardware stack.
@@ -312,6 +314,10 @@ install -Dm644 %{SOURCE127} %{buildroot}%{_unitdir}/aurora-power-defaults.servic
 # are not Apple silicon Macs.
 install -d %{buildroot}%{_unitdir}/sysinit.target.wants
 ln -s ../aurora-power-defaults.service %{buildroot}%{_unitdir}/sysinit.target.wants/aurora-power-defaults.service
+# The BrlAPI key is made on each Mac, once, before anything uses it.
+install -Dm755 %{SOURCE168} %{buildroot}%{_libexecdir}/aurora/aurora-install-keys
+install -Dm644 %{SOURCE169} %{buildroot}%{_unitdir}/aurora-install-keys.service
+ln -s ../aurora-install-keys.service %{buildroot}%{_unitdir}/sysinit.target.wants/aurora-install-keys.service
 install -Dm644 %{SOURCE118} %{buildroot}%{_prefix}/lib/systemd/system.conf.d/90-aurora-reboot-watchdog.conf
 install -Dm644 %{SOURCE161} %{buildroot}%{_prefix}/lib/systemd/system.conf.d/90-aurora-mount-ratelimit.conf
 install -Dm644 %{SOURCE163} %{buildroot}%{_prefix}/lib/systemd/system.conf.d/90-aurora-shutdown-timeouts.conf
@@ -411,6 +417,8 @@ fi
 %{_libexecdir}/aurora/aurora-irq-steerable
 %{_unitdir}/aurora-power-defaults.service
 %{_unitdir}/sysinit.target.wants/aurora-power-defaults.service
+%{_unitdir}/aurora-install-keys.service
+%{_unitdir}/sysinit.target.wants/aurora-install-keys.service
 %{_unitdir}/aurora-wifi-regdom.service
 %{_unitdir}/aurora-wifi-regdom.timer
 %{_unitdir}/multi-user.target.wants/aurora-wifi-regdom.service
@@ -445,6 +453,7 @@ fi
 %{_libexecdir}/aurora/aurora-grub-console
 %{_libexecdir}/aurora/aurora-grub-uuid
 %{_libexecdir}/aurora/aurora-ppd-config
+%{_libexecdir}/aurora/aurora-install-keys
 %{_libexecdir}/aurora/aurora-wake-for-network
 %{_libexecdir}/aurora/aurora-wifi-regdom
 %dir %{_prefix}/lib/tuned/profiles/aurora-performance
@@ -492,6 +501,11 @@ fi
 %{_unitdir}/user@.service.d/60-aurora-gdm-monitors-sync.conf
 
 %changelog
+* Tue Dec 22 2026 Ryan Murray <ryan@aurorasilicon.org> - 44-98
+- aurora-platform-core: make the BrlAPI key on each Mac, once, before the
+  services that use it (aurora-install-keys.service). A key the owner made or
+  replaced stays.
+
 * Tue Dec 22 2026 Ryan Murray <ryan@aurorasilicon.org> - 44-95
 - aurora-gnome-topbar: run aurora-gdm-monitors-sync with Python's isolated
   mode, so it uses only the system's Python modules.
