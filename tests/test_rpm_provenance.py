@@ -34,7 +34,7 @@ class TestRpmProvenance(unittest.TestCase):
         for delta in ({'labels': ['self-hosted']}, {'runner_group_id': 2}, {'runner_group_name': 'other'},
                       {'runner_name': 'unrecognized'}, {'conclusion': 'failure'}, {'run_id': 0}):
             self.assertFalse(verify(jobs=[managed | delta]))
-        # Only the kernel may also come from the 32-vCPU size.
+        # Only the kernel and Mesa may also come from the 32-vCPU size.
         big = managed | {'name': 'rpm (44, kernel-aurora)', 'labels': [provenance.NAMESPACE_KERNEL_LABEL]}
         def kernel(job, fedora=44):
             return provenance.gcp_build_invocations(META, REPO, 'kernel-aurora', fedora, jobs=[job])
@@ -45,8 +45,11 @@ class TestRpmProvenance(unittest.TestCase):
                       {'runner_group_name': 'other'}, {'runner_name': 'unrecognized'}, {'conclusion': 'failure'}):
             self.assertFalse(kernel(big | delta))
         self.assertFalse(verify(jobs=[managed | {'labels': big['labels']}]))
+        self.assertTrue(provenance.gcp_build_invocations(
+            META, REPO, 'mesa-aurora', 45, jobs=[big | {'name': 'rpm (45, mesa-aurora)'}]))
         workflow = (Path(__file__).resolve().parents[1] / provenance.WORKFLOW).read_text()
-        self.assertEqual(workflow.count(big['labels'][0]), 1)
+        self.assertEqual(workflow.count(big['labels'][0]), 2)
+        self.assertIn(f"(matrix.package == 'mesa-aurora' && '{big['labels'][0]}' || ", workflow)
         self.assertIn(big['labels'][0], workflow.split('\n  rpm-kernel:\n', 1)[1].split('\n    steps:', 1)[0])
         ubicloud = JOB | {
             'runner_group_name': 'Default', 'runner_group_id': 1, 'runner_name': 'gr' + 'a1' * 12,

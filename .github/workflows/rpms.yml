@@ -52,6 +52,7 @@ jobs:
       x86-builds: ${{ steps.matrix.outputs.x86-builds }}
       heavy-builds: ${{ steps.matrix.outputs.heavy-builds }}
       fedora45: ${{ steps.matrix.outputs.fedora45 }}
+      reuse-source: ${{ steps.reuse-source.outputs.source }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -62,6 +63,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           python3 scripts/ci-plan.py >> "$GITHUB_OUTPUT"
+      - name: Find the merged pull request's build
+        id: reuse-source
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/reuse-pr-build.py --find >> "$GITHUB_OUTPUT"
       - id: matrix
         env:
           FULL: ${{ steps.plan.outputs.full }}
@@ -124,7 +132,7 @@ jobs:
           !contains(fromJSON('["aurora-flatpak-gl","libva-v4l2-request-avd","mil-hwx-compiler"]'), matrix.package) &&
           ((github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')) ||
            (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.type == 'User' && github.actor != 'dependabot[bot]')) &&
-          'namespace-profile-linux-arm64-8x16' || 'ubuntu-24.04-arm' }}
+          (matrix.package == 'mesa-aurora' && 'nscloud-ubuntu-24.04-arm64-32x64' || 'namespace-profile-linux-arm64-8x16') || 'ubuntu-24.04-arm' }}
     timeout-minutes: 180
     permissions:
       contents: read
@@ -139,9 +147,26 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: false
+      # The pull request built this package from the tree that is now main: take
+      # those RPMs over instead of compiling them again. Anything in doubt builds.
+      - name: Reuse the pull request's build
+        id: reuse
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && matrix.producer == ''
+        timeout-minutes: 10
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE: ${{ matrix.release }}
+          PACKAGE: ${{ matrix.package }}
+          REUSE_SOURCE: ${{ needs.plan.outputs.reuse-source }}
+        run: |
+          set -euo pipefail
+          python3 scripts/reuse-pr-build.py --fedora-release "$RELEASE" --package "$PACKAGE" > reuse.txt 2> >(tee build.log >&2)
+          cat reuse.txt >> "$GITHUB_OUTPUT"
       - &source-pins
         name: Identify redistributable source pins
         id: sources
+        if: steps.reuse.outputs.reused != 'true'
         env:
           RELEASE: ${{ matrix.release }}
           PACKAGE: ${{ matrix.package }}
@@ -182,7 +207,7 @@ jobs:
           restore-keys: |
             rpm-ccache-v1-${{ matrix.package }}-f${{ matrix.release }}-${{ runner.arch }}-
       - name: Prepare graphics build capacity
-        if: matrix.package == 'aurora-flatpak-gl' || matrix.package == 'mesa-aurora'
+        if: steps.reuse.outputs.reused != 'true' && (matrix.package == 'aurora-flatpak-gl' || matrix.package == 'mesa-aurora')
         run: |
           sudo rm -rf /usr/local/lib/android /opt/ghc /usr/share/dotnet
           df -h "$RUNNER_TEMP"
@@ -190,7 +215,7 @@ jobs:
       # aurora-silicon/mesa builds the extension once for every distribution.
       # Without a verified payload the package builds it from source.
       - name: Fetch the shared Flatpak GL build
-        if: matrix.package == 'aurora-flatpak-gl'
+        if: steps.reuse.outputs.reused != 'true' && matrix.package == 'aurora-flatpak-gl'
         timeout-minutes: 60
         env:
           GH_TOKEN: ${{ github.token }}
@@ -208,6 +233,7 @@ jobs:
           read -r mesa libva <<< "$pins"
           python3 scripts/fetch-flatpak-gl.py "$mesa" out/flatpak-gl-shared.tar --libva "$libva"
       - name: Build Fedora ${{ matrix.release }} RPMs natively
+        if: steps.reuse.outputs.reused != 'true'
         env:
           RPM_PRODUCER: ${{ matrix.producer }}
           RPM_ADDITIONAL_CONSUMER: ${{ matrix.additional_consumer }}
@@ -238,6 +264,8 @@ jobs:
           echo "Runner parallelism: nproc=$(nproc) AURORA_BUILD_JOBS=$(nproc)"
           docker run --rm -e AURORA_FEDORA_RELEASE=${{ matrix.release }} "${sandbox[@]}" "${ccache_args[@]}" --platform linux/arm64 -v "$PWD:/src" -w /src \
             registry.fedoraproject.org/fedora:${{ matrix.release }} bash -euo pipefail -c '
+              # dnf stays on a mirror that sends 1 kB/s; some jobs lost 5 to 28 minutes.
+              printf "minrate=200k\ntimeout=15\nmax_parallel_downloads=10\n" >> /etc/dnf/dnf.conf
               dnf install -y rpm-build dnf5-plugins python3 git tar gzip coreutils findutils
               if [[ -n ${CCACHE_DIR:-} ]]; then dnf install -y ccache; fi
               if [[ $1 == aurora-flatpak-gl && -f out/flatpak-gl-shared.tar ]]; then
@@ -274,14 +302,18 @@ jobs:
               fi
             ' build '${{ matrix.package }}' "$RPM_PRODUCER" "$RPM_ADDITIONAL_CONSUMER" 2>&1 | tee build.log
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        if: always() && matrix.release == '45' && matrix.package == 'mutter'
+        if: always() && steps.reuse.outputs.reused != 'true' && matrix.release == '45' && matrix.package == 'mutter'
         with:
           name: mutter-f45-test-logs-attempt-${{ github.run_attempt }}
           path: out/build/mutter/test-logs.*/
           retention-days: 30
-      # Provenance for the exact RPM bytes; publication verifies it.
+      # Provenance for the exact RPM bytes; publication verifies it. A pull
+      # request's own lets main reuse the build (scripts/reuse-pr-build.py). A
+      # fork's run has no token to sign with.
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
-        if: success() && github.event_name != 'pull_request'
+        if: success() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        # Without one, main builds the package itself. That must not fail the pull request.
+        continue-on-error: ${{ github.event_name == 'pull_request' }}
         with:
           subject-path: |
             out/rpms/*.rpm
@@ -424,6 +456,7 @@ jobs:
           set -euo pipefail
           docker run --rm -e AURORA_FEDORA_RELEASE=${{ matrix.release }} --platform linux/arm64 -v "$PWD:/src" -w /src \
             registry.fedoraproject.org/fedora:${{ matrix.release }} bash -euo pipefail -c '
+              printf "minrate=200k\ntimeout=15\nmax_parallel_downloads=10\n" >> /etc/dnf/dnf.conf
               dnf install -y rpm-build dnf5-plugins python3 git tar gzip coreutils findutils
               AURORA_INSTALL_BUILDDEPS=1 AURORA_BUILD_JOBS=3 bash scripts/build-rpm "$1"
             ' build '${{ matrix.package }}' 2>&1 | tee build.log
@@ -482,6 +515,7 @@ jobs:
           set -euo pipefail
           docker run --rm -e AURORA_FEDORA_RELEASE=${{ matrix.release }} --platform linux/amd64 -v "$PWD:/src" -w /src \
             registry.fedoraproject.org/fedora:${{ matrix.release }} bash -euo pipefail -c '
+              printf "minrate=200k\ntimeout=15\nmax_parallel_downloads=10\n" >> /etc/dnf/dnf.conf
               dnf install -y rpm-build dnf5-plugins python3 git tar gzip coreutils findutils
               AURORA_INSTALL_BUILDDEPS=1 AURORA_BUILD_JOBS="$(nproc)" bash scripts/build-rpm "$1"
             ' build '${{ matrix.package }}' 2>&1 | tee build.log

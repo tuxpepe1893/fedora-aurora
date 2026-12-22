@@ -219,6 +219,18 @@ def prepare(source, destination, profile, repository_url, key, fingerprint, lock
     with fstab_script.open("a") as script:
         script.write(ESP_FSCK)
 
+    # KIWI runs this in the image root last, after every package is installed.
+    last = destination / "pre_disk_sync.sh"
+    text = last.read_text()
+    if text.count("\nexit 0\n") != 1:
+        raise ValueError("upstream final image script changed; review the integration")
+    last.write_text(text.replace("\nexit 0\n", """
+# aurora-install-keys makes the BrlAPI key on each Mac at its first boot.
+rm -f /etc/brlapi.key
+
+exit 0
+"""))
+
     (destination / REPOSITORY_SPEED).write_text(REPOSITORY_SPEED_SCRIPT)
     # No Asahi kernel, bootloader or branding repository can replace Aurora RPMs.
     (destination / "repositories/asahi.xml").unlink()

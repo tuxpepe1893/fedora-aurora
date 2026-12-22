@@ -1,8 +1,8 @@
-%global commit feb9450765b62ccd9b762edf98f971bd35a0dae9
+%global commit efb2b498a27276dbfa2acbba962b257168090e15
 
 Name: aurora-control
 Version: 1.0
-Release: 1%{?dist}
+Release: 2%{?dist}
 Summary: Change Aurora settings of this Mac, such as the notch area
 License: MIT
 URL: https://github.com/aurora-silicon/aurora-platform
@@ -41,6 +41,9 @@ make install-control DESTDIR=%{buildroot} PREFIX=%{_prefix}
 %{_datadir}/doc/aurora-control/
 
 %changelog
+* Tue Dec 22 2026 Ryan Murray <ryan@aurorasilicon.org> - 1.0-2
+- Do not write the notch setting again at login when it is right already.
+
 * Tue Dec 22 2026 Ryan Murray <ryan@aurorasilicon.org> - 1.0-1
 - Package aurora-control from aurora-platform: show or hide the notch area of
   the built-in screen with one command.

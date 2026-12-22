@@ -32,6 +32,9 @@ policy to powersupersave and kernel.sched_util_clamp_min_rt_default to 0 at
 boot, before aurora-power-modes records its baseline, so Balanced keeps them.
 "systemctl mask aurora-power-defaults.service" keeps the kernel's defaults.
 
+aurora-install-keys.service makes the BrlAPI key (/etc/brlapi.key) on each
+Mac, once. A key the owner made or replaced stays.
+
 /dev/accel/accel* (the Neural Engine) belongs to the accel group, mode 0660,
 and the user of the active local session gets an ACL on it
 (70-aurora-accel.rules). Add other users with "usermod -aG accel USER".
