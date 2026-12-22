@@ -18,4 +18,24 @@ The extension ships only `/usr/lib/aurora-boot/aura-owner-template.bin` and `/us
 
 Extract the five binary RPMs into an empty directory. Verify the original Fedora image and signer byte for byte against the signed distribution package. Provide the matching Platform and Installer trees, Fedora kernel and board DTB to the Platform owner-boot offline verifier. Use `--packages` with the extracted files and `--post-commit` in a disposable environment. The Fedora 45 kernel 7.3.0-84 and J715 DTB passed owner-key provisioning, signature verification, a simulated CTXR commit with fallback retention, and rejection of incomplete measurements.
 
-No hardware boot is implied. Package installation can trigger an actual trial and replace the EFI loader. Before any rollout, verify the signing key and package signatures, owner approval, current and fallback images, independent encrypted-root unlock, and a recoverable EFI backup. Preserve macOS and Recovery. Keep SEP in audit mode.
+No hardware boot is implied. Package installation can trigger an actual trial and replace the EFI loader. Before any rollout, verify the signing key and package signatures, owner approval, current and fallback images, independent encrypted-root unlock, and a recoverable EFI backup. Preserve macOS and Recovery. Keep SEP in audit mode during the initial trial.
+
+## Checking an existing strict installation
+
+On the Fedora 45 J715 test system, the direct EFI image contains the kernel and its initramfs. A change to the root configuration or a rebuilt file in `/boot` alone does not demonstrate which policy reached early boot. The committed Stage 2 fallback loads the same EFI path. It cannot restore a failed replacement of that file.
+
+After an independently authorized transition and a successful restart, review this checkout and run the read-only check from this directory.
+
+```sh
+sudo /usr/bin/python3 -IB check-sep-boot.py
+```
+
+The checker expects the owner version of `aurora-secboot`, Fedora's `ukify` and `lsinitrd`, the Aurora SEP tools and the direct, single-profile layout. It checks the signed active and fallback chain twice, binds the installed loader to the EFI measurement and inspects the signed initramfs digest before reading its early settings. The live and embedded policy and token plugin must agree. Missing or stale early key-store evidence blocks the check even when the installed helper exits successfully.
+
+A pending image before restart should fail this check. Investigate failures before changing any other boot files. A pass does not demonstrate which unlock method was used at boot. Test the SEP token and independent disk passphrase separately. Keep a tested recovery path that does not depend on reading the encrypted root. This check cannot establish integrity of a writable root or qualify migration.
+
+Run the regression tests without privileges.
+
+```sh
+/usr/bin/python3 -B -m unittest test_sep_boot
+```
