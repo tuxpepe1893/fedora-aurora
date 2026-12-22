@@ -1218,7 +1218,7 @@ fi
 #---------------------------------------------------------------------
 
 %changelog
-* Mon Dec 21 2026 Aurora Silicon <hey@djdev.me> - 162.0.2-1.aurora6
+* Tue Dec 22 2026 Aurora Silicon <hey@djdev.me> - 162.0.2-1.aurora6
 - Rebuild of Fedora's firefox-162.0.2-1.
 - Allow V4L2 stateless (Request API) decoders in the RDD sandbox.
 - Allow sysinfo in the RDD sandbox, so Mesa's zink driver can create the
