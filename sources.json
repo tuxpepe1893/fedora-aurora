@@ -343,12 +343,12 @@
   },
   "abrt": {
     "repository": "https://github.com/abrt/abrt",
-    "commit": "1ae85385932385711259cd06124e4306bfe75a23",
-    "version": "2.17.9",
-    "source_url": "https://github.com/abrt/abrt/archive/refs/tags/2.17.9.tar.gz",
-    "archive_root": "abrt-2.17.9",
-    "archive_file": "2.17.9.tar.gz",
-    "sha256": "dce5698de521b250aabbe7a2540fc8fc3fb2f838b3a6604e1711b560e7b887f0"
+    "commit": "95032bd4bb4448f030411975447f51ce7a782dd3",
+    "version": "2.17.10",
+    "source_url": "https://github.com/abrt/abrt/archive/refs/tags/2.17.10.tar.gz",
+    "archive_root": "abrt-2.17.10",
+    "archive_file": "2.17.10.tar.gz",
+    "sha256": "f7170a7b6367ccb816e98688dba24e7f6553fbdc229805bf442ff2160cd56ca6"
   },
   "docker-ce": {
     "repository": "https://github.com/moby/moby",

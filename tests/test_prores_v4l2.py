@@ -20,11 +20,12 @@ FFMPEG = ['0001-avcodec-v4l2_buffers-use-the-driver-s-strides-for-si.patch',
 
 class ProResV4l2Tests(unittest.TestCase):
     def test_ffmpeg_applies_the_patches_and_builds_the_codecs(self):
-        for fedora, release in ((44, '3'), (45, '4')):
+        for fedora, release in ((44, '3'), (45, '1')):
             files = fedoralib.recipe_files(ROOT, 'ffmpeg', fedora)
             spec = files['ffmpeg.spec'].read_text()
             with self.subTest(fedora=fedora):
-                self.assertRegex(spec, rf'(?m)^Release:\s+{release}%\{{\?dist\}}\.aurora[1-9][0-9]*$')
+                # test_fedora_releases.py compares the version and release with Fedora's.
+                self.assertRegex(spec, r'(?m)^Release:\s+[1-9][0-9]*%\{\?dist\}\.aurora[1-9][0-9]*$')
                 self.assertEqual(re.findall(r'(?m)^Patch90\d:\s+(\S+)$', spec), FFMPEG)
                 for patch in FFMPEG:
                     self.assertIn(patch, files)

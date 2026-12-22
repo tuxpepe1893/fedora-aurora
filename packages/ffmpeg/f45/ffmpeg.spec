@@ -99,8 +99,8 @@
 Name:           ffmpeg
 %global pkg_name %{name}%{?pkg_suffix}
 
-Version:        9.0.2
-Release:        4%{?dist}.aurora6
+Version:        9.0.3
+Release:        1%{?dist}.aurora1
 Summary:        A complete solution to record, convert and stream audio and video
 License:        GPL-3.0-or-later
 URL:            https://ffmpeg.org/
@@ -113,8 +113,7 @@ Source20:       enable_decoders
 Source21:       enable_encoders
 Source22:       ffmpeg-first-packet-headers.patch
 Source23:       ffmpeg-v4l2-early-eof.patch
-Source24:       ffmpeg-upstream-empty-flush.patch
-Source25:       ffmpeg-v4l2-output-color.patch
+Source24:       ffmpeg-v4l2-output-color.patch
 
 # Fixes for reduced codec selection on free build
 Patch1:         ffmpeg-codec-choice.patch
@@ -131,8 +130,6 @@ Patch5:         https://code.ffmpeg.org/FFmpeg/FFmpeg/commit/883e8a6336b2651f7be
 # fix H.264/HEVC streamcopy timestamps without native decoders
 # https://bugzilla.redhat.com/show_bug.cgi?id=2483137
 Patch6:         https://code.ffmpeg.org/FFmpeg/FFmpeg/pulls/24968.patch#/ffmpeg-fix-streamcopy-pts.patch
-# fix build with openapv >= 1.1
-Patch7:         https://code.ffmpeg.org/FFmpeg/FFmpeg/commit/a7502e5ff39ef53d475b9ee7dd6d4aeb48f047e6.patch#/ffmpeg-openapv1.1.patch
 
 # Aurora: V4L2 mem2mem ProRes decoder and encoder (prores_v4l2m2m) for the
 # ProRes engine of Apple silicon Macs, with the stride and raw format fixes it
@@ -142,7 +139,7 @@ Patch901:       0002-avcodec-v4l2_context-pick-the-raw-V4L2-format-the-dr.patch
 Patch902:       0003-avcodec-v4l2_m2m-add-ProRes-decoder-and-encoder.patch
 Patch903:       0004-avcodec-v4l2_m2m-pass-ProRes-encoder-colour-tags.patch
 
-# FFmpeg 9.0.2 uses build-time Vulkan shaders. Backport upstream's mirror and
+# FFmpeg 9.0 uses build-time Vulkan shaders. Backport upstream's mirror and
 # transpose fixes, including landscape passthrough for legacy directions 4–7.
 Patch910:       ffmpeg-vulkan-flip.patch
 Patch911:       ffmpeg-vulkan-transpose.patch
@@ -720,7 +717,6 @@ This build includes native H.264 and HEVC decoding and Aurora's V4L2 codecs.
 %{__patch} -p1 --fuzz=0 --no-backup-if-mismatch < %{SOURCE22}
 %{__patch} -p1 --fuzz=0 --no-backup-if-mismatch < %{SOURCE23}
 %{__patch} -p1 --fuzz=0 --no-backup-if-mismatch < %{SOURCE24}
-%{__patch} -p1 --fuzz=0 --no-backup-if-mismatch < %{SOURCE25}
 install -m 0644 %{SOURCE20} enable_decoders
 install -m 0644 %{SOURCE21} enable_encoders
 # fix -O3 -g in host_cflags
@@ -1045,6 +1041,11 @@ rm -rf %{buildroot}%{_datadir}
 
 
 %changelog
+* Tue Dec 22 2026 DjDeveloperr <hey@djdev.me> - 9.0.3-1.aurora1
+- Rebase onto Fedora's ffmpeg-9.0.3-1 security update, retaining the Aurora
+  V4L2, ProRes, muxing and Vulkan patches.
+- Drop the OpenAPV 1.1 and empty hardware encoding job patches merged upstream.
+
 * Mon Dec 21 2026 tuxpepe1893 <95068538+tuxpepe1893@users.noreply.github.com> - 9.0.2-4.aurora6
 - Backport upstream Vulkan flip and transpose fixes for all directions.
 

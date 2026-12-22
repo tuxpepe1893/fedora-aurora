@@ -197,14 +197,14 @@ ExcludeArch: i686
 
 Summary:        Mozilla Firefox Web browser
 Name:           firefox
-Version:        162.0
+Version:        162.0.2
 Release:        1%{?dist}.aurora6
 URL:            https://www.mozilla.org/firefox/
 # Automatically converted from old format: MPLv1.1 or GPLv2+ or LGPLv2+ - review is highly recommended.
 License:        LicenseRef-Callaway-MPLv1.1 OR GPL-2.0-or-later OR LicenseRef-Callaway-LGPLv2+
 Source0:        https://archive.mozilla.org/pub/firefox/releases/%{version}%{?pre_version}/source/firefox-%{version}%{?pre_version}.source.tar.xz
 %if %{with langpacks}
-Source1:        firefox-langpacks-%{version}%{?pre_version}-20261204.tar.xz
+Source1:        firefox-langpacks-%{version}%{?pre_version}-20261221.tar.xz
 %endif
 Source2:        cbindgen-vendor.tar.xz
 Source3:        dump_syms-vendor.tar.xz
@@ -758,13 +758,13 @@ CARGO_HOME=`pwd`/my_rust_vendor/.cargo NINJA_FLAGS=-v CC=clang CXX=clang++ env -
     -DCMAKE_INSTALL_PREFIX=build/install \
     -DCMAKE_C_COMPILER_WORKS=ON \
     -DCMAKE_CXX_COMPILER_WORKS=ON \
-    -DCMAKE_C_COMPILER=%{_bindir}/clang \
-    -DCMAKE_CXX_COMPILER=%{_bindir}/clang++ \
+    -DCMAKE_C_COMPILER=`which clang` \
+    -DCMAKE_CXX_COMPILER=`which clang++` \
     -DCMAKE_C_COMPILER_TARGET=wasm32-wasip1 \
     -DCMAKE_CXX_COMPILER_TARGET=wasm32-wasip1 \
     -DWASI_SDK_TARGETS=wasm32-wasip1 \
-    -DCMAKE_AR=%{_bindir}/llvm-ar \
-    -DCMAKE_RANLIB=%{_bindir}/llvm-ranlib \
+    -DCMAKE_AR=`which llvm-ar` \
+    -DCMAKE_RANLIB=`which llvm-ranlib` \
     -DCMAKE_C_COMPILER_WORKS=ON \
     -DCMAKE_CXX_COMPILER_WORKS=ON
 CARGO_HOME=`pwd`/my_rust_vendor/.cargo NINJA_FLAGS=-v CC=clang CXX=clang++ env -u CFLAGS -u CXXFLAGS -u FFLAGS -u VALFLAGS -u RUSTFLAGS -u LDFLAGS -u LT_SYS_LIBRARY_PATH cmake --build build/sysroot --target install
@@ -1218,8 +1218,8 @@ fi
 #---------------------------------------------------------------------
 
 %changelog
-* Sat Dec 19 2026 Aurora Silicon <hey@djdev.me> - 162.0-1.aurora6
-- Rebuild of Fedora's firefox-162.0-1.
+* Tue Dec 22 2026 Aurora Silicon <hey@djdev.me> - 162.0.2-1.aurora6
+- Rebuild of Fedora's firefox-162.0.2-1.
 - Allow V4L2 stateless (Request API) decoders in the RDD sandbox.
 - Allow sysinfo in the RDD sandbox, so Mesa's zink driver can create the
   GBM device behind VA-API DMABuf surfaces.
@@ -1235,6 +1235,9 @@ fi
   media.use-remote-encoder.video.platform by default.
 - Build aarch64 with clang, lld, ThinLTO and mozjemalloc, as Mozilla builds
   its Linux aarch64 release (no PGO: it does not fit the native builder).
+
+* Mon Dec 21 2026 Martin Stransky <stransky@redhat.com> - 162.0.2-1
+- Update to latest upstream (162.0.2)
 
 * Fri Dec 04 2026 Martin Stransky <stransky@redhat.com> - 162.0-1
 - Update to latest upstream (162.0)

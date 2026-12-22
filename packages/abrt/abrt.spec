@@ -56,11 +56,11 @@
 
 Summary: Automatic bug detection and reporting tool
 Name: abrt
-Version: 2.17.9
-Release: 1%{?dist}.aurora2
+Version: 2.17.10
+Release: 1%{?dist}.aurora1
 License: GPL-2.0-or-later
 URL: https://abrt.readthedocs.org/
-Source: https://github.com/abrt/abrt/archive/refs/tags/2.17.9.tar.gz
+Source: https://github.com/abrt/abrt/archive/refs/tags/2.17.10.tar.gz
 Patch100: abrt-preserve-staging.patch
 Source100: test-staging-scan.py
 BuildRequires: git-core
@@ -997,6 +997,10 @@ killall abrt-dbus >/dev/null 2>&1 || :
 %config(noreplace) %{_sysconfdir}/profile.d/abrt-console-notification.sh
 
 %changelog
+* Tue Dec 22 2026 Ryan Murray <ryan@aurorasilicon.org> - 2.17.10-1.aurora1
+- Update to 2.17.10, a security release: CVE-2026-110330, CVE-2026-110331,
+  CVE-2026-118620, CVE-2026-118621, CVE-2026-118622
+
 * Mon Dec 21 2026 Ryan Murray <81541646+RyanTheTide@users.noreply.github.com> - 2.17.9-1.aurora2
 - Rebuild with no functional change, so the repository also carries the source
   package for this build.

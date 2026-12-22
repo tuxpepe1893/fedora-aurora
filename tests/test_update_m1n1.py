@@ -541,8 +541,12 @@ class Recipes(unittest.TestCase):
                 if booted:
                     (root / 'run/systemd/system').mkdir(parents=True)
                 log = root / 'calls'
-                for tool in (root / 'bin/systemctl', root / 'libexec/aurora/kernel-install-repair'):
-                    tool.write_text(f'#!/bin/sh\necho "$(basename "$0") $*" >> {log}\n')
+                # A finished repair clears its marker. In an image build it is due again on the
+                # Mac's first boot, where the machine ID is a different one.
+                for tool, body in ((root / 'bin/systemctl', ''),
+                                   (root / 'libexec/aurora/kernel-install-repair',
+                                    f'rm {root / "state/repair-pending"}\n')):
+                    tool.write_text(f'#!/bin/sh\necho "$(basename "$0") $*" >> {log}\n{body}')
                     tool.chmod(0o755)
                 script = posttrans.replace('/run/systemd/system', str(root / 'run/systemd/system'))
                 script = script.replace('/run/update-aura', str(root / 'run-update-aura'))

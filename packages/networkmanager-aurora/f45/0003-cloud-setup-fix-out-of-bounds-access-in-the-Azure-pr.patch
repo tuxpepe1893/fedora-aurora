@@ -1,0 +1,109 @@
+From 5d7cb4216225f5f76e4db0af9f2e17dc188b9150 Mon Sep 17 00:00:00 2001
+From: Beniamino Galvani <bgalvani@redhat.com>
+Date: Thu, 26 Nov 2026 17:39:26 +0100
+Subject: [PATCH 3/3] cloud-setup: fix out-of-bounds access in the Azure
+ provider
+
+After fetching each private IP address in _get_config_fetch_done_cb(),
+the address is stored into ipv4s_arr[ipaddress_idx]. The size of the
+array is the number of addresses reported by the IMDS on the interface
+and the address index is parsed from a string reported by the server
+for each address. Since there is no sanity check on the reported
+index, the server can return a bad index and overwrite 4 bytes at an
+arbitrary offset in the heap with arbitrary data. Furthermore, it can
+return duplicate indices, leaving elements of the array uninitialized.
+
+Use the position of the address as index instead. With a well-behaved
+server there are no functional changes because the indices must be
+consecutive integers starting from 0.
+
+Fixes: 72014db629cf ('cloud-setup: azure: ensure that primary address is placed first')
+https://gitlab.freedesktop.org/NetworkManager/NetworkManager/-/work_items/2066
+
+(cherry picked from commit ec3206f79d2ebbee1fba1952cee8e0149726b4ff)
+(cherry picked from commit a02cd4c25aab54acbdcf8530607b9257c31bd7cd)
+---
+ src/nm-cloud-setup/nmcs-provider-azure.c |  3 +-
+ src/tests/client/test-client.py          | 45 ++++++++++++++++++++++++
+ 2 files changed, 47 insertions(+), 1 deletion(-)
+
+diff --git a/src/nm-cloud-setup/nmcs-provider-azure.c b/src/nm-cloud-setup/nmcs-provider-azure.c
+index d4999b5f48..8bb105d963 100644
+--- a/src/nm-cloud-setup/nmcs-provider-azure.c
++++ b/src/nm-cloud-setup/nmcs-provider-azure.c
+@@ -155,6 +155,7 @@ _get_config_fetch_done_cb(NMHttpClient      *http_client,
+         _LOGD("interface[%" G_GSSIZE_FORMAT "]: received address %s",
+               iface_data->intern_iface_idx,
+               nm_inet4_ntop(tmp_addr, tmp_addr_str));
++        nm_assert(ipaddress_idx < iface_get_config->ipv4s_len);
+         iface_get_config->ipv4s_arr[ipaddress_idx] = tmp_addr;
+         break;
+ 
+@@ -297,7 +298,7 @@ _get_config_ips_prefix_list_cb(GObject *source, GAsyncResult *result, gpointer u
+ 
+         ipaddress_req_data                = g_new(AzureIpAddressReqData, 1);
+         ipaddress_req_data->iface_data    = iface_data;
+-        ipaddress_req_data->ipaddress_idx = ips_prefix_idx;
++        ipaddress_req_data->ipaddress_idx = iface_data->n_iface_data_pending;
+ 
+         iface_data->n_iface_data_pending++;
+         nm_http_client_poll_req(
+diff --git a/src/tests/client/test-client.py b/src/tests/client/test-client.py
+index 3d618e35d5..f9452a9a09 100755
+--- a/src/tests/client/test-client.py
++++ b/src/tests/client/test-client.py
+@@ -2818,6 +2818,51 @@ class TestNmCloudSetup(unittest.TestCase):
+         )
+         self.assertEqual(exitstatus, 0, "Unexpectedly returned a non-zero status")
+ 
++    @cloud_setup_test
++    def test_azure_bad_ipaddress_index(self):
++        self._mock_devices()
++
++        # The index of the address is out of range and must not be
++        # used to access the array of addresses.
++        _azure_meta = "/metadata/instance"
++        _azure_iface = _azure_meta + "/network/interface/"
++        _azure_ipaddr = _azure_iface + "0/ipv4/ipAddress/"
++        _azure_query = "?format=text&api-version=2017-04-02"
++        self._mock_path(_azure_meta + _azure_query, "")
++        self._mock_path(_azure_iface + _azure_query, "0\n")
++        self._mock_path(
++            _azure_iface + "0/macAddress" + _azure_query, TestNmCloudSetup._mac1
++        )
++        self._mock_path(_azure_ipaddr + _azure_query, "100000000\n")
++        self._mock_path(
++            _azure_ipaddr + "100000000/privateIpAddress" + _azure_query,
++            TestNmCloudSetup._ip1,
++        )
++        self._mock_path(
++            _azure_iface + "0/ipv4/subnet/0/address/" + _azure_query, "172.31.16.0"
++        )
++        self._mock_path(_azure_iface + "0/ipv4/subnet/0/prefix/" + _azure_query, "20")
++
++        pexp = self.ctx.cmd_call_pexpect(
++            ENV_NM_TEST_CLIENT_CLOUD_SETUP_PATH,
++            [],
++            {
++                "NM_CLOUD_SETUP_AZURE_HOST": self.md_url,
++                "NM_CLOUD_SETUP_LOG": "trace",
++                "NM_CLOUD_SETUP_AZURE": "yes",
++            },
++        )
++
++        pexp.expect("provider azure detected")
++        pexp.expect("get-config: success")
++        exitstatus, signalstatus, valgrind_log = self.ctx.cmd_close_pexpect(pexp)
++        Util.valgrind_check_log(valgrind_log, "test_azure_bad_ipaddress_index")
++        self.assertIsNone(
++            signalstatus,
++            "Unexpectedly got " + Util.signal_no_to_str(signalstatus or 0),
++        )
++        self.assertEqual(exitstatus, 0, "Unexpectedly returned a non-zero status")
++
+     @cloud_setup_test
+     def test_ec2(self):
+         self._mock_connections()
+-- 
+2.56.1
+

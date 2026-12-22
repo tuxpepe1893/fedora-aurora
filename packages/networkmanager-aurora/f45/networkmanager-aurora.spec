@@ -6,7 +6,7 @@ Group:   System Environment/Base
 
 Epoch:   1
 Version: 1.58.1
-Release: 3%{?dist}.aurora2
+Release: 4%{?dist}.aurora1
 
 ###############################################################################
 
@@ -159,9 +159,13 @@ Source8: readme-ifcfg-rh.txt
 Source9: readme-ifcfg-rh-migrated.txt
 Source10: 24-clat-auto.conf
 
+# Fedora 1.58.1-4: CVE-2026-132787, CVE-2026-135229 and nm-cloud-setup
+Patch1: 0001-n-dhcp4-probe-only-raise-lease-events-once-the-lease.patch
+Patch2: 0002-dhcp-fix-use-after-free-after-repeated-DHCPv6-leases.patch
+Patch3: 0003-cloud-setup-fix-out-of-bounds-access-in-the-Azure-pr.patch
 # Aurora: keep a Wake-on-LAN/WLAN device that is still activated after wake
 # instead of tearing it down (Wi-Fi association and Ethernet carrier kept across suspend)
-Patch1: 0001-manager-keep-wake-on-lan-devices-that-are-still-activated-after-wake.patch
+Patch100: 0001-manager-keep-wake-on-lan-devices-that-are-still-activated-after-wake.patch
 
 Requires(post): systemd
 Requires(preun): systemd
@@ -1074,6 +1078,10 @@ fi
 
 
 %changelog
+* Tue Dec 22 2026 Ryan Murray <ryan@aurorasilicon.org> - 1:1.58.1-4.aurora1
+- Take the fixes of Fedora's 1.58.1-4: CVE-2026-132787 (DHCPv4 client),
+  CVE-2026-135229 (DHCPv6 client) and nm-cloud-setup on Azure
+
 * Mon Dec 21 2026 Ryan Murray <81541646+RyanTheTide@users.noreply.github.com> - 1:1.58.1-3.aurora2
 - Rebuild with no functional change, so the repository also carries the source
   package for this build.

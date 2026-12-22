@@ -6,7 +6,7 @@ Group:   System Environment/Base
 
 Epoch:   1
 Version: 1.56.1
-Release: 2%{?dist}.aurora1
+Release: 3%{?dist}.aurora1
 
 ###############################################################################
 
@@ -177,9 +177,14 @@ Patch1: 0001-pacrunner-don-t-pass-DNS-search-domains-to-PAC-runne.patch
 # Keep until next rebase, https://gitlab.freedesktop.org/NetworkManager/NetworkManager/-/commit/d86050f6d4c5f82772cff6967a31cb8779c06298
 Patch2: 0001-libnm-use-correct-directory-permissions-in-nm_utils_.patch
 
+# Fedora 1.56.1-3: CVE-2026-132787, CVE-2026-135229 and nm-cloud-setup
+Patch3: 0003-n-dhcp4-probe-only-raise-lease-events-once-the-lease.patch
+Patch4: 0004-dhcp-fix-use-after-free-after-repeated-DHCPv6-leases.patch
+Patch5: 0005-cloud-setup-fix-out-of-bounds-access-in-the-Azure-pr.patch
+
 # Aurora: keep a Wake-on-LAN/WLAN device that is still activated after wake
 # instead of tearing it down (Wi-Fi association kept across suspend)
-Patch3: 0001-manager-keep-wake-on-lan-devices-that-are-still-activated-after-wake.patch
+Patch100: 0001-manager-keep-wake-on-lan-devices-that-are-still-activated-after-wake.patch
 
 Requires(post): systemd
 Requires(post): systemd-udev
@@ -1077,6 +1082,10 @@ fi
 
 
 %changelog
+* Tue Dec 22 2026 Ryan Murray <ryan@aurorasilicon.org> - 1:1.56.1-3.aurora1
+- Take the fixes of Fedora's 1.56.1-3: CVE-2026-132787 (DHCPv4 client),
+  CVE-2026-135229 (DHCPv6 client) and nm-cloud-setup on Azure
+
 * Mon Nov 09 2026 Ryan Murray <81541646+RyanTheTide@users.noreply.github.com> - 1:1.56.1-2.aurora1
 - Keep Wake-on-LAN/WLAN devices that are still activated after wake
 

@@ -1,6 +1,7 @@
 #!/bin/sh
 # SPDX-License-Identifier: MIT
-# Finish installing Aurora kernels whose kernel-install run stopped early.
+# Finish installing Aurora kernels whose kernel-install run stopped early, and
+# give the boot entries of the image's kernels this Mac's machine ID.
 #
 # Before 20261107-6 the Stage 2 updater refused a boot entry whose kernel was
 # gone and every kernel from before the DT ABI marker. 15-update-m1n1.install
@@ -9,6 +10,11 @@
 # kernel-aurora-core newer than every one that has a boot entry. Kernels
 # installed in the same transaction as this package are left to their own
 # %posttrans.
+#
+# The kernel in an image is installed during the image build, so its boot entry
+# is named after the builder's machine ID. This Mac gets its own ID on first
+# boot. GRUB sorts entries by name, which then puts the image's kernel before
+# newer ones, and kernel-install does not remove an entry with another ID.
 set -u
 entries=${AURORA_BLS_ENTRIES:-/boot/loader/entries}
 entries=${entries%/}
@@ -49,6 +55,49 @@ kernels=$(rpm -q --qf '[%{=INSTALLTID} %{FILENAMES}\n]' kernel-aurora-core |
     while read -r tid path; do
         case "$path" in /usr/lib/modules/*/vmlinuz) path=${path%/vmlinuz}; echo "$tid ${path##*/}" ;; esac
     done | sort -k2,2V)
+
+is_machine_id() {
+    case "$1" in *[!0-9a-f]*) return 1 ;; esac
+    [ "${#1}" -eq 32 ]
+}
+
+# Point GRUB's saved default and one-shot entry from entry $1 to entry $2.
+move_grub_choice() {
+    choices=$(grub2-editenv - list 2>/dev/null) || return 1
+    printf '%s\n' "$choices" | { status=0; while IFS='=' read -r key value; do
+        case "$key" in saved_entry|next_entry) ;; *) continue ;; esac
+        [ "$value" = "$1" ] || continue
+        grub2-editenv - set "$key=$2" || status=1
+    done; exit "$status"; }
+}
+
+# <other machine ID>-<kernel>.conf becomes <this Mac's>-<kernel>.conf, unless
+# that exists. The new name is on disk before GRUB's choice names it, and that
+# before the old one goes. A second run finishes one that was interrupted.
+rename_failed=
+machine_id=
+{ read -r machine_id < "${AURORA_MACHINE_ID:-/etc/machine-id}"; } 2>/dev/null || :
+if is_machine_id "$machine_id"; then
+    for krel in $(printf '%s\n' "$kernels" | cut -d' ' -f2); do
+        for old in "$entries"/*-"$krel.conf"; do
+            [ -f "$old" ] && [ ! -L "$old" ] || continue
+            id=${old##*/}
+            id=${id%-"$krel.conf"}
+            new="$entries/$machine_id-$krel.conf"
+            is_machine_id "$id" && [ "$id" != "$machine_id" ] || continue
+            if [ -e "$new" ] || [ -L "$new" ]; then
+                [ ! -L "$new" ] && [ "$old" -ef "$new" ] || continue
+            fi
+            if { [ -e "$new" ] || ln "$old" "$new"; } && sync &&
+                move_grub_choice "$id-$krel" "$machine_id-$krel" && sync && rm -f -- "$old"; then
+                echo "update-aura: the boot entry for kernel $krel now has this Mac's machine ID" >&2
+            else
+                echo "update-aura: could not rename the boot entry for kernel $krel; keeping repair pending" >&2
+                rename_failed=yes
+            fi
+        done
+    done
+fi
 
 # BLS separates a key from its value with any run of spaces or tabs: the
 # stock entries Fedora writes use several ("version    7.3.0-53..."). read
@@ -131,5 +180,6 @@ if [ -n "$newest_installed" ] && has_entry "$newest_installed" check-initrd &&
     echo "Check /boot space and the saved boot selection before retrying kernel-install add $newest_installed $modules/$newest_installed/vmlinuz" >&2
     exit "$failure_status"
 fi
+[ -z "$rename_failed" ] || exit "$failure_status"
 rm -f -- "$marker"
 exit 0

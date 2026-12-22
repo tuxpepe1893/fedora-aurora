@@ -107,8 +107,8 @@
 Name:           ffmpeg
 %global pkg_name %{name}%{?pkg_suffix}
 
-Version:        8.1.3
-Release:        3%{?dist}.aurora5
+Version:        8.1.4
+Release:        1%{?dist}.aurora1
 Summary:        A complete solution to record, convert and stream audio and video
 License:        GPL-3.0-or-later
 URL:            https://ffmpeg.org/
@@ -121,8 +121,7 @@ Source20:       enable_decoders
 Source21:       enable_encoders
 Source22:       ffmpeg-first-packet-headers.patch
 Source23:       ffmpeg-v4l2-early-eof.patch
-Source24:       ffmpeg-upstream-empty-flush.patch
-Source25:       ffmpeg-v4l2-output-color.patch
+Source24:       ffmpeg-v4l2-output-color.patch
 
 # Fixes for reduced codec selection on free build
 Patch1:         ffmpeg-codec-choice.patch
@@ -138,10 +137,6 @@ Patch5:         https://code.ffmpeg.org/FFmpeg/FFmpeg/commit/883e8a6336b2651f7be
 # fix H.264/HEVC streamcopy timestamps without native decoders
 # https://bugzilla.redhat.com/show_bug.cgi?id=2483137
 Patch6:         https://code.ffmpeg.org/FFmpeg/FFmpeg/pulls/24968.patch#/ffmpeg-fix-streamcopy-pts.patch
-# fix build with openapv >= 1.1
-Patch7:         https://code.ffmpeg.org/FFmpeg/FFmpeg/commit/0880196367273612c3113279438b4b999045d123.patch#/ffmpeg-openapv1.1.patch
-# Add upstream commit to address firefox vulkan direct-export rendering issue
-Patch11:         https://git.ffmpeg.org/gitweb/ffmpeg.git/patch/25e187f8494966377a4b9d077260ce7b501a911c#/ffmpeg-vulkan-direct-export.patch
 
 # Aurora: V4L2 mem2mem ProRes decoder and encoder (prores_v4l2m2m) for the
 # ProRes engine of Apple silicon Macs, with the stride and raw format fixes it
@@ -719,7 +714,6 @@ This build includes native H.264 and HEVC decoding and Aurora's V4L2 codecs.
 %{__patch} -p1 --fuzz=0 --no-backup-if-mismatch < %{SOURCE22}
 %{__patch} -p1 --fuzz=0 --no-backup-if-mismatch < %{SOURCE23}
 %{__patch} -p1 --fuzz=0 --no-backup-if-mismatch < %{SOURCE24}
-%{__patch} -p1 --fuzz=0 --no-backup-if-mismatch < %{SOURCE25}
 install -m 0644 %{SOURCE20} enable_decoders
 install -m 0644 %{SOURCE21} enable_encoders
 # fix -O3 -g in host_cflags
@@ -1047,6 +1041,12 @@ rm -rf %{buildroot}%{_datadir}
 
 
 %changelog
+* Tue Dec 22 2026 DjDeveloperr <hey@djdev.me> - 8.1.4-1.aurora1
+- Rebase onto Fedora's ffmpeg-8.1.4-1 security update, retaining the Aurora
+  V4L2, ProRes and muxing patches.
+- Drop the OpenAPV 1.1, Vulkan direct export and empty hardware encoding job
+  patches merged upstream.
+
 * Sat Dec 12 2026 Ryan Murray <ryan@aurorasilicon.org> - 8.1.3-3.aurora5
 - Pass color metadata to V4L2 encoders before setting the output format.
 

@@ -27,6 +27,14 @@ class KernelInstallRepairTests(unittest.TestCase):
         self.log = self.root / 'kernel-install.log'
         self.kernels = []
         self.stub('kernel-install', f'echo "$@" >> {self.log}\n')
+        self.machine_id = self.root / 'machine-id'
+        self.grubenv = self.root / 'grubenv'
+        self.stub('grub2-editenv', f'''[ "$1" = - ] || exit 1
+case "$2" in
+list) [ ! -e {self.grubenv} ] || cat {self.grubenv} ;;
+set) key=${{3%%=*}}; {{ grep -v "^$key=" {self.grubenv}; echo "$3"; }} > {self.grubenv}.new; mv {self.grubenv}.new {self.grubenv} ;;
+esac
+''')
 
     def stub(self, name, body):
         path = self.bin / name
@@ -59,9 +67,11 @@ esac
 ''')
         env = {**os.environ, 'PATH': f'{self.bin}:{os.environ["PATH"]}',
                'AURORA_BLS_ENTRIES': str(self.entries), 'AURORA_MODULES_DIR': str(self.modules),
-               'AURORA_RPM_WAIT_STEP': '0', 'AURORA_REPAIR_MARKER': str(marker), **env}
+               'AURORA_RPM_WAIT_STEP': '0', 'AURORA_REPAIR_MARKER': str(marker),
+               'AURORA_MACHINE_ID': str(self.machine_id), **env}
         done = subprocess.run(['sh', str(SCRIPT), *args], env=env, capture_output=True, text=True, timeout=30)
         self.assertEqual(done.returncode, returncode, done.stderr)
+        self.stderr = done.stderr
         self.probes = len(probes.read_text().splitlines()) if probes.exists() else 0
         self.marker_left = marker.exists()
         return self.log.read_text().splitlines() if self.log.exists() else []
@@ -326,6 +336,120 @@ esac
         self.assertEqual(len(self.run_repair()), 1)
         self.assertTrue(self.marker_left)
 
+    IMAGE_ID = '0' * 31 + '1'
+    MAC_ID = 'f' * 31 + '2'
+
+    def image_entry(self, krel, owner=None):
+        path = self.entries / f'{owner or self.IMAGE_ID}-{krel}.conf'
+        path.write_text(f'title Aurora\nversion {krel}\nlinux /vmlinuz-{krel}\n')
+        return path
+
+    def entry_names(self):
+        return sorted(path.name for path in self.entries.iterdir())
+
+    def test_an_image_entry_takes_the_machine_id_of_this_mac(self):
+        # The image's kernel entry has the build's machine ID, so GRUB sorts it
+        # apart from later kernels and kernel-install never removes it.
+        self.machine_id.write_text(self.MAC_ID + '\n')
+        for krel in ('7.3.0-78.fc45.aurora.aarch64', '7.3.0-80.fc45.aurora.aarch64'):
+            self.kernel(krel)
+        old = self.image_entry('7.3.0-78.fc45.aurora.aarch64')
+        body = old.read_bytes()
+        self.image_entry('7.3.0-80.fc45.aurora.aarch64', self.MAC_ID)
+        self.grubenv.write_text(f'saved_entry={self.MAC_ID}-7.3.0-80.fc45.aurora.aarch64\nboot_success=1\n')
+        env = self.grubenv.read_text()
+        self.assertEqual(self.run_repair(), [])
+        self.assertEqual(self.entry_names(), [f'{self.MAC_ID}-7.3.0-78.fc45.aurora.aarch64.conf',
+                                              f'{self.MAC_ID}-7.3.0-80.fc45.aurora.aarch64.conf'])
+        self.assertEqual((self.entries / self.entry_names()[0]).read_bytes(), body)
+        self.assertEqual(self.grubenv.read_text(), env)
+        self.assertFalse(self.marker_left)
+
+        # Nothing is left to do the next time.
+        before = self.entry_names()
+        self.run_repair()
+        self.assertEqual(self.entry_names(), before)
+        self.assertEqual(self.stderr, '')
+
+    def test_the_saved_default_and_one_shot_entry_follow_the_rename(self):
+        self.machine_id.write_text(self.MAC_ID + '\n')
+        krel = '7.4.0-aurora1'
+        self.kernel(krel)
+        self.image_entry(krel)
+        self.grubenv.write_text(f'menu_auto_hide=1\nsaved_entry={self.IMAGE_ID}-{krel}\nnext_entry={self.IMAGE_ID}-{krel}\n')
+        self.run_repair()
+        self.assertEqual(self.entry_names(), [f'{self.MAC_ID}-{krel}.conf'])
+        self.assertEqual(sorted(self.grubenv.read_text().splitlines()), [
+            'menu_auto_hide=1', f'next_entry={self.MAC_ID}-{krel}', f'saved_entry={self.MAC_ID}-{krel}'])
+
+    def test_a_rename_that_was_interrupted_is_finished(self):
+        self.machine_id.write_text(self.MAC_ID + '\n')
+        krel = '7.3.0-78.fc45.aurora.aarch64'
+        self.kernel(krel)
+        old = self.image_entry(krel)
+        os.link(old, self.entries / f'{self.MAC_ID}-{krel}.conf')
+        self.grubenv.write_text(f'saved_entry={self.IMAGE_ID}-{krel}\n')
+        self.run_repair()
+        self.assertEqual(self.entry_names(), [f'{self.MAC_ID}-{krel}.conf'])
+        self.assertEqual(self.grubenv.read_text(), f'saved_entry={self.MAC_ID}-{krel}\n')
+
+    def test_other_entries_keep_their_names(self):
+        self.machine_id.write_text(self.MAC_ID + '\n')
+        both = '7.3.0-80.fc45.aurora.aarch64'
+        self.kernel(both)
+        self.image_entry(both)                      # this kernel already has an entry of this Mac
+        self.image_entry(both, self.MAC_ID)
+        self.image_entry('7.3.0-53.fc45.aurora.aarch64')   # not installed
+        self.image_entry('0-rescue')
+        custom = '7.3.0-78.fc45.aurora.aarch64'     # its only entry has a name of the user's own
+        self.kernel(custom)
+        self.image_entry(custom, 'custom')
+        before = self.entry_names()
+        self.run_repair()
+        self.assertEqual(self.entry_names(), before)
+
+    def test_without_a_final_machine_id_no_entry_is_renamed(self):
+        self.kernel('7.3.0-80.fc45.aurora.aarch64')
+        self.image_entry('7.3.0-80.fc45.aurora.aarch64')
+        before = self.entry_names()
+        for value in (None, '', 'uninitialized\n'):
+            with self.subTest(machine_id=value):
+                if value is not None:
+                    self.machine_id.write_text(value)
+                self.run_repair()
+                self.assertEqual(self.entry_names(), before)
+
+    def test_a_link_to_the_old_name_is_left_alone(self):
+        # Following the link would remove the file that it points to.
+        self.machine_id.write_text(self.MAC_ID + '\n')
+        krel = '7.3.0-78.fc45.aurora.aarch64'
+        self.kernel(krel)
+        old = self.image_entry(krel)
+        (self.entries / f'{self.MAC_ID}-{krel}.conf').symlink_to(old.name)
+        before = self.entry_names()
+        self.run_repair()
+        self.assertEqual(self.entry_names(), before)
+        self.assertTrue(old.is_file())
+
+    def test_a_saved_default_that_cannot_be_read_keeps_the_old_entry(self):
+        self.machine_id.write_text(self.MAC_ID + '\n')
+        krel = '7.3.0-78.fc45.aurora.aarch64'
+        self.kernel(krel)
+        old = self.image_entry(krel)
+        self.stub('grub2-editenv', 'exit 1\n')
+        self.run_repair(args=('--after-transaction',), returncode=1)
+        self.assertTrue(old.exists())
+        self.assertTrue(self.marker_left)
+
+    def test_a_saved_default_that_cannot_be_written_keeps_the_old_entry(self):
+        self.machine_id.write_text(self.MAC_ID + '\n')
+        krel = '7.3.0-78.fc45.aurora.aarch64'
+        self.kernel(krel)
+        old = self.image_entry(krel)
+        self.stub('grub2-editenv', f'[ "$2" = list ] && echo saved_entry={self.IMAGE_ID}-{krel}\n')
+        self.run_repair(args=('--after-transaction',), returncode=1)
+        self.assertTrue(old.exists())
+        self.assertTrue(self.marker_left)
 
 if __name__ == '__main__':
     unittest.main()
