@@ -1364,6 +1364,15 @@ output.write_bytes(data[:slot] + key.read_bytes() + data[slot + 32:])
         update = bootchain.Update(self.root, self.env)
         self.assertEqual(update.aura_head(), aura)
         self.assertEqual(original.read_bytes(), template)
+        owner = script.with_name('owner_secboot_sign.py')
+        owner.symlink_to(script.name)
+        with self.assertRaisesRegex(bootchain.Refused, 'owner-aware'):
+            update.aura_head()
+        owner.unlink()
+        script.rename(owner)
+        script.write_text('raise SystemExit(1)')
+        self.assertEqual(update.aura_head(), aura)
+        script = owner
         script.write_bytes(script.read_bytes() + b"\noutput.write_bytes(output.read_bytes() + b'x')\n")
         with self.assertRaisesRegex(bootchain.Refused, 'outside'):
             self.apply()

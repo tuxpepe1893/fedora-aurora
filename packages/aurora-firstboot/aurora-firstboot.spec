@@ -2,7 +2,7 @@
 %global selinuxtype targeted
 Name: aurora-firstboot
 Version: 0.1.13
-Release: 26%{?dist}
+Release: 27%{?dist}
 Summary: Aurora per-install root encryption and Linux account setup
 License: MIT
 URL: https://github.com/aurora-silicon/aurora-platform
@@ -11,6 +11,7 @@ Source0: aurora-firstboot-%{commit}.tar.gz
 Patch0: 0001-secboot-verify-owner-boot-chain.patch
 # Drop this ordering backport when the platform pin includes e61ce15c.
 Patch1: 0001-initrd-root-before-dracut-initqueue.patch
+Patch2: 0003-owner-signer.patch
 BuildArch: noarch
 BuildRequires: python3
 BuildRequires: make systemd-rpm-macros
@@ -250,6 +251,9 @@ fi
 %{_datadir}/selinux/packages/%{selinuxtype}/aurora_secboot.pp
 
 %changelog
+* Tue Dec 22 2026 David Tal <95068538+tuxpepe1893@users.noreply.github.com> - 0.1.13-27
+- Select the owner signer alongside the Fedora Aura tools.
+
 * Tue Dec 22 2026 David Tal <95068538+tuxpepe1893@users.noreply.github.com> - 0.1.13-26
 - Include the Plasma notch adjustment alongside the owner and dracut changes.
 

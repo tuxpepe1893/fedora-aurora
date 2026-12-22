@@ -1,6 +1,6 @@
 Name: update-aura
 Version: 20261124
-Release: 34%{?dist}.aurora
+Release: 35%{?dist}.aurora
 Summary: Transactional Aurora Stage 2 updates with retained-kernel DTB checks
 License: MIT
 URL: https://github.com/aurora-silicon/fedora-aurora
@@ -249,6 +249,9 @@ AURORA_RPM_TRANSACTION_PID=$PPID %{_sbindir}/update-aura --transaction-begin || 
 %config(noreplace) %{_sysconfdir}/profile.d/aurora-upgrade-offer.sh
 
 %changelog
+* Tue Dec 22 2026 David Tal <95068538+tuxpepe1893@users.noreply.github.com> - 20261124-35
+- Load the optional owner signer for the enforcing template.
+
 * Mon Dec 21 2026 David Tal <95068538+tuxpepe1893@users.noreply.github.com> - 20261124-34
 - Integrate the kernel-install-repair fix from upstream release 31 (#1038).
   Use the vmlinuz directory to identify kernels shared across distributions

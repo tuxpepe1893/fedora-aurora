@@ -1195,7 +1195,9 @@ class Update:
         public = public_path.read_bytes()
         if len(public) != 32 or not any(public):
             raise Refused('invalid Stage 2 owner public key')
-        tool = self.path('/usr/share/aura/tools/secboot_sign.py')
+        tool = self.path('/usr/share/aura/tools/owner_secboot_sign.py')
+        if not tool.is_symlink() and not tool.exists():
+            tool = self.path('/usr/share/aura/tools/secboot_sign.py')
         if not tool.is_file() or tool.is_symlink():
             raise Refused('missing owner-aware Aura signing tools')
         with tempfile.TemporaryDirectory(prefix='aura-owner-') as work:

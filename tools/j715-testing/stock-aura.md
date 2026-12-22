@@ -1,0 +1,21 @@
+# Using Fedora Aura b23.1 with the experimental owner extension
+
+The stock Fedora 45 package provides Stage 1, the normal Stage 2 image and the standard Aura tools. Its Stage 2 lacks the enforcing descriptor. Its signer lacks owner key provisioning. The optional extension provides a separate enforcing image and an owner-aware signer. An owner installation still boots the custom Stage 2, even with the distribution RPM installed.
+
+Use the separate `aura-owner-stage2.spec` here with the Fedora `aura` source archive pinned at `0941b16483614897eaa40525ea19d15421e9be48` and both patches from `packages/aura`. The first patch yields the J614s tree at `839d6986`. The second adds the empty owner template at `b7dfa1bc`. Build this spec instead of the combined testing build in `packages/aura/aura.spec`. The standalone extension has a distinct release number. Keep the builds in separate output directories and verify the requirements and file list before selecting a build.
+
+| Component | Fedora 45 test input |
+| --- | --- |
+| aura | Fedora 1.0.0~b23.1-1 |
+| aura-owner-stage2 | separate extension 1.0.0~b23.1-3 |
+| aurora-secboot | testing 0.1.13-27 |
+| update-aura | testing 20261124-35 |
+| uboot-aurora | existing testing 2026.07-34 |
+
+The extension ships only `/usr/lib/aurora-boot/aura-owner-template.bin` and `/usr/share/aura/tools/owner_secboot_sign.py`. The signer is separate from `secboot_sign.py`. The version dependency deliberately stops the next Aura update until the extension has been qualified with it. Keep the existing U-Boot pin. The testing repository publication remains separate.
+
+## Offline verification
+
+Extract the five binary RPMs into an empty directory. Verify the original Fedora image and signer byte for byte against the signed distribution package. Provide the matching Platform and Installer trees, Fedora kernel and board DTB to the Platform owner-boot offline verifier. Use `--packages` with the extracted files and `--post-commit` in a disposable environment. The Fedora 45 kernel 7.3.0-84 and J715 DTB passed owner-key provisioning, signature verification, a simulated CTXR commit with fallback retention, and rejection of incomplete measurements.
+
+No hardware boot is implied. Package installation can trigger an actual trial and replace the EFI loader. Before any rollout, verify the signing key and package signatures, owner approval, current and fallback images, independent encrypted-root unlock, and a recoverable EFI backup. Preserve macOS and Recovery. Keep SEP in audit mode.
