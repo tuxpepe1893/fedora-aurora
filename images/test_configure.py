@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shlex
 import subprocess
 import tempfile
 import unittest
@@ -103,6 +104,14 @@ class ConfigureTests(unittest.TestCase):
                     key=self.key, fingerprint=self.fingerprint, lock=self.lock)
         args.update(kwargs)
         return configure.prepare(**args)
+
+    @staticmethod
+    def image_config(output, image):
+        """Redirect all image probes before the first run, including Plymouth and firewalld."""
+        config = output / "config.sh"
+        root = shlex.quote(str(image))
+        config.write_text(re.sub(r"(?<![\w/])/(?:usr|etc)/", lambda m: root + m[0], config.read_text()))
+        return config
 
     @staticmethod
     def mock_image_commands(commands, systemctl):
@@ -361,11 +370,7 @@ class ConfigureTests(unittest.TestCase):
         output = self.root / "peripheral-preset"
         self.prepare(output)
         image_root = self.root / "peripheral-image-root"
-        config = output / "config.sh"
-        config.write_text(config.read_text().replace("/usr/lib/systemd/system", str(image_root / "usr/lib/systemd/system"))
-                          .replace("/usr/libexec/aurora", str(image_root / "usr/libexec/aurora"))
-                          .replace("/usr/lib/modules/", str(image_root / "usr/lib/modules") + "/")
-                          .replace("/etc/xdg/autostart", str(image_root / "etc/xdg/autostart")))
+        config = self.image_config(output, image_root)
         kernel = image_root / "usr/lib/modules/fixture/config"
         kernel.parent.mkdir(parents=True)
         kernel.write_text("CONFIG_SECURITY_SELINUX=y\nCONFIG_SND_SOC_MAX98357A=m\n")
@@ -373,7 +378,7 @@ class ConfigureTests(unittest.TestCase):
         self.mock_image_commands(commands, 'printf "%s\\n" "$AURORA_TEST_UNIT_STATE"\n')
         for state in ("enabled", "disabled", "masked", "static"):
             with self.subTest(state=state):
-                result = subprocess.run(["bash", str(output / "config.sh")],
+                result = subprocess.run(["bash", str(config)],
                                         env={**os.environ, "PATH": str(commands) + ":" + os.environ["PATH"],
                                              "AURORA_TEST_UNIT_STATE": state},
                                         stdout=subprocess.PIPE, stderr=subprocess.PIPE)
@@ -385,11 +390,7 @@ class ConfigureTests(unittest.TestCase):
         image = self.root / "plasma-image-root"
         units = image / "usr/lib/systemd/system"
         units.mkdir(parents=True)
-        config = output / "config.sh"
-        config.write_text(config.read_text().replace("/usr/lib/systemd/system", str(units))
-                          .replace("/usr/libexec/aurora", str(image / "usr/libexec/aurora"))
-                          .replace("/usr/lib/modules/", str(image / "usr/lib/modules") + "/")
-                          .replace("/etc/xdg/autostart", str(image / "etc/xdg/autostart")))
+        config = self.image_config(output, image)
         kernel = image / "usr/lib/modules/fixture/config"
         kernel.parent.mkdir(parents=True)
         kernel.write_text("CONFIG_SECURITY_SELINUX=y\nCONFIG_SND_SOC_MAX98357A=m\n")
@@ -426,11 +427,7 @@ class ConfigureTests(unittest.TestCase):
         units = image / "usr/lib/systemd/system"
         units.mkdir(parents=True)
         sessions = image / "usr/share/gnome-session/sessions"
-        config = output / "config.sh"
-        config.write_text(config.read_text().replace("/usr/lib/systemd/system", str(units))
-                          .replace("/usr/share/gnome-session/sessions", str(sessions))
-                          .replace("/usr/lib/modules/", str(image / "usr/lib/modules") + "/")
-                          .replace("/etc/xdg/autostart", str(image / "etc/xdg/autostart")))
+        config = self.image_config(output, image)
         kernel = image / "usr/lib/modules/fixture/config"
         kernel.parent.mkdir(parents=True)
         kernel.write_text("CONFIG_SECURITY_SELINUX=y\nCONFIG_SND_SOC_MAX98357A=m\n")
@@ -466,18 +463,6 @@ class ConfigureTests(unittest.TestCase):
         kmscon_dropin.parent.mkdir()
         kmscon_dropin.touch()
         self.assertTrue(accepted())
-        # Desktop images boot to the Aurora splash, never to the Fedora default.
-        config.write_text(config.read_text().replace("/usr/share/plymouth/themes",
-                                                     str(image / "usr/share/plymouth/themes")))
-        theme = image / "usr/share/plymouth/themes/aurora/aurora.plymouth"
-        theme.parent.mkdir(parents=True)
-        theme.touch()
-        chooser = commands / "plymouth-set-default-theme"
-        chooser.write_text("#!/bin/sh\necho bgrt\n")
-        chooser.chmod(0o755)
-        self.assertFalse(accepted())
-        chooser.write_text("#!/bin/sh\necho aurora\n")
-        self.assertTrue(accepted())
         desktop = ET.parse(output / "components/desktop-environments.xml").getroot()
         desktop_packages = {n.get("name") for g in desktop.iter("packages")
                             if g.get("profiles") == "DesktopCommon" for n in g.iter("package")}
@@ -486,6 +471,64 @@ class ConfigureTests(unittest.TestCase):
         self.assertLessEqual({"gamemode", "aurora-gamemode"}, desktop_packages)
         base = ET.parse(output / "components/base.xml").getroot()
         self.assertFalse({"gamemode", "aurora-gamemode"} & {n.get("name") for n in base.iter("package")})
+
+    def desktop_fixture(self, name, profile):
+        output = self.root / name
+        self.prepare(output, profile=profile)
+        image = self.root / f"{name} image"
+        config = self.image_config(output, image)
+        kernel = image / "usr/lib/modules/fixture/config"
+        kernel.parent.mkdir(parents=True)
+        kernel.write_text("CONFIG_SECURITY_SELINUX=y\nCONFIG_SND_SOC_MAX98357A=m\n")
+        commands = self.root / f"{name}-commands"
+        self.mock_image_commands(commands, "printf 'enabled\\n'\n")
+        return config, image, commands
+
+    def test_firewalld_check_runs_the_image_helper(self):
+        config, image, commands = self.desktop_fixture("firewall", "fedora-kde")
+        firewall = image / "etc/firewalld"
+        firewall.mkdir(parents=True)
+        (firewall / "firewalld-workstation.conf").touch()
+        helper = image / "usr/libexec/aurora-release/firewalld-desktop-defaults"
+        helper.parent.mkdir(parents=True)
+        helper.write_text('#!/bin/sh\ntouch "$FIREWALL_MARKER"\n')
+        helper.chmod(0o755)
+        marker = self.root / "firewall.called"
+        env = {**os.environ, "PATH": f"{commands}:{os.environ['PATH']}", "FIREWALL_MARKER": str(marker)}
+
+        result = subprocess.run(["bash", str(config)], env=env, capture_output=True, text=True)
+        self.assertTrue(marker.is_file())
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Desktop images must use the FedoraWorkstation firewalld zone", result.stderr)
+        (firewall / "firewalld.conf").symlink_to("firewalld-workstation.conf")
+        result = subprocess.run(["bash", str(config)], env=env, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_splash_check_uses_only_the_image_theme(self):
+        config, image, commands = self.desktop_fixture("splash", "fedora-gnome")
+        chooser = commands / "plymouth-set-default-theme"
+        chooser.write_text('#!/bin/sh\necho "$SPLASH" >> "$SPLASH_LOG"\necho "$SPLASH"\n')
+        chooser.chmod(0o755)
+        log = self.root / "splash.log"
+
+        def run(splash):
+            env = {**os.environ, "PATH": f"{commands}:{os.environ['PATH']}",
+                   "SPLASH": splash, "SPLASH_LOG": str(log)}
+            return subprocess.run(["bash", str(config)], env=env, capture_output=True, text=True)
+
+        # Even on an Aurora host, only an installed image theme should invoke the chooser.
+        result = run("bgrt")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse(log.exists())
+        theme = image / "usr/share/plymouth/themes/aurora/aurora.plymouth"
+        theme.parent.mkdir(parents=True)
+        theme.touch()
+        result = run("bgrt")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Desktop images must boot to the Aurora splash", result.stderr)
+        result = run("aurora")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(log.read_text().splitlines(), ["bgrt", "aurora"])
 
     def test_tg3_firmware_is_common_without_split_firmware(self):
         for release in ("44", "45"):
@@ -537,11 +580,7 @@ class ConfigureTests(unittest.TestCase):
         kernel = image / "usr/lib/modules/fixture/config"
         kernel.parent.mkdir(parents=True)
         kernel.write_text("CONFIG_SECURITY_SELINUX=y\nCONFIG_SND_SOC_MAX98357A=m\n")
-        config = output / "config.sh"
-        config.write_text(config.read_text().replace("/usr/lib/systemd/system", str(units))
-                          .replace("/usr/share/gnome-session/sessions", str(sessions))
-                          .replace("/usr/lib/modules/", str(image / "usr/lib/modules") + "/")
-                          .replace("/etc/xdg/autostart", str(image / "etc/xdg/autostart")))
+        config = self.image_config(output, image)
         commands = self.root / "gnome-ext-commands"
         self.mock_image_commands(commands, "printf 'enabled\\n'\n")
         (commands / "rpm").write_text(
@@ -561,10 +600,7 @@ class ConfigureTests(unittest.TestCase):
         output = self.root / "kernel-gate"
         self.prepare(output)
         image = self.root / "kernel-image-root"
-        config = output / "config.sh"
-        config.write_text(config.read_text().replace("/usr/lib/systemd/system", str(image / "usr/lib/systemd/system"))
-                          .replace("/usr/lib/modules/", str(image / "usr/lib/modules") + "/")
-                          .replace("/etc/xdg/autostart", str(image / "etc/xdg/autostart")))
+        config = self.image_config(output, image)
         kernel = image / "usr/lib/modules/fixture/config"
         kernel.parent.mkdir(parents=True)
         commands = self.root / "kernel-commands"
@@ -608,10 +644,7 @@ class ConfigureTests(unittest.TestCase):
                               'is-enabled "$unit"'):
                     self.assertLess(preset, script.index(check), check)
         image = self.root / "presets-image-root"
-        config = self.root / "presets-fedora-minimal/config.sh"
-        config.write_text(config.read_text().replace("/usr/lib/systemd/system", str(image / "usr/lib/systemd/system"))
-                          .replace("/usr/lib/modules/", str(image / "usr/lib/modules") + "/")
-                          .replace("/etc/xdg/autostart", str(image / "etc/xdg/autostart")))
+        config = self.image_config(self.root / "presets-fedora-minimal", image)
         kernel = image / "usr/lib/modules/fixture/config"
         kernel.parent.mkdir(parents=True)
         kernel.write_text("CONFIG_SECURITY_SELINUX=y\nCONFIG_SND_SOC_MAX98357A=m\n")
