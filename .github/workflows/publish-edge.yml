@@ -16,8 +16,8 @@ on:
       fedora-release:
         description: Fedora release of the signed Edge snapshot
         type: choice
-        options: ['44', '45']
-        default: '44'
+        options: ['45', '44']
+        default: '45'
       signing-run:
         description: Optional Fedora 44 legacy edge-f44-sign-rpms.yml run on main; leave empty to publish from the signed Testing snapshot
         default: ''

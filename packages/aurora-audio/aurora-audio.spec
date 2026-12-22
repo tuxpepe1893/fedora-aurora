@@ -1,7 +1,7 @@
-%global commit c60c367ca4cf3431469acec467d167aa22605bdc
+%global commit d7bc2c239e20653d3dbcace1bc18f805ee044104
 Name: aurora-audio
 Version: 4.1
-Release: 35%{?dist}
+Release: 36%{?dist}
 Summary: Aurora Apple Silicon audio profiles
 License: MIT
 URL: https://github.com/aurora-silicon/asahi-audio
@@ -152,6 +152,11 @@ cp -a legacy-speakers/. %{buildroot}/
 %{_datadir}/aurora-audio/
 
 %changelog
+* Tue Dec 22 2026 Ryan Murray <ryan@aurorasilicon.org> - 4.1-36
+- Move to asahi-audio d7bc2c23: the headphone jack switch waits for WirePlumber's
+  event source instead of stopping, so headphones plugged in at login are used
+  (asahi-audio#73, fixes #76).
+
 * Mon Dec 21 2026 Ryan Murray <ryan@aurorasilicon.org> - 4.1-35
 - Move to asahi-audio c60c367c: the raw speaker PCM is never the default sink
   or a stream's fallback target before speakerguardd v2 owns the speakers

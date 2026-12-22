@@ -1,0 +1,341 @@
+From feae2bc9553ac425a00132435d94118cb5b4b780 Mon Sep 17 00:00:00 2001
+From: Cameron VanNatta <33290963+Noremacam@users.noreply.github.com>
+Date: Sun, 20 Dec 2026 09:51:01 -0500
+Subject: [PATCH] compositor: Add drop shadows to floating Wayland SSD windows
+
+Floating Wayland windows that use MetaWindowDecoration currently have
+no drop shadow, making them look flat next to libadwaita CSD windows.
+
+Render a 9-slice drop shadow (4 corners and 4 stretched 1 px edges)
+using a separable Gaussian blur over a mask with 12 px rounded top
+corners and square bottom corners, combining a soft ambient shadow
+(sigma 8 px) with a tighter contact shadow (sigma 2.5 px) offset 2 px
+downward. Lighter alphas are used for light mode and unfocused/backdrop
+windows to match libadwaita's box shadows.
+
+Shadow textures are cached by (focused, dark) so resizes never
+re-render them, and have no X11/Cairo dependency. Shadows are hidden
+when the window is maximized or tiled.
+
+Signed-off-by: Cameron VanNatta <33290963+Noremacam@users.noreply.github.com>
+---
+ src/compositor/meta-window-decoration.c | 252 ++++++++++++++++++++++++
+ 1 file changed, 252 insertions(+)
+
+diff --git a/src/compositor/meta-window-decoration.c b/src/compositor/meta-window-decoration.c
+index 5b3560a..cc8ddff 100644
+--- a/src/compositor/meta-window-decoration.c
++++ b/src/compositor/meta-window-decoration.c
+@@ -60,6 +60,9 @@
+ #define BUTTON_PADDING 7
+ #define TITLE_PADDING 12
+ #define CORNER_RADIUS 12
++#define SHADOW_PAD 28
++#define SHADOW_OFFSET_Y 2
++#define SHADOW_CORNER (SHADOW_PAD + CORNER_RADIUS)
+ #define RESIZE_MARGIN 8
+ #define RESIZE_CORNER 16
+ #define DOUBLE_CLICK_TIME_MS 400
+@@ -94,6 +97,8 @@ struct _MetaWindowDecoration
+   ClutterActor *titlebar_top;
+   ClutterActor *titlebar_bottom;
+   ClutterActor *corners[2];
++  /* 0..3: TL, TR, BL, BR corners; 4..7: T, B, L, R edges */
++  ClutterActor *shadows[8];
+   ClutterActor *titlebar;
+   ClutterActor *title;
+   ClutterActor *edges[8];
+@@ -106,6 +111,7 @@ struct _MetaWindowDecoration
+   float margin;
+   gboolean rounded;
+   int corner_state_key;
++  int shadow_state_key;
+ 
+   gboolean listening_to_prefs;
+   GSettings *interface_settings;
+@@ -568,6 +574,205 @@ update_corners (MetaWindowDecoration *self)
+     }
+ }
+ 
++static CoglTexture *
++make_shadow_slice (CoglContext *cogl_context,
++                   const float *mask,
++                   int          mask_size,
++                   int          x0,
++                   int          y0,
++                   int          w,
++                   int          h)
++{
++  g_autofree uint8_t *pixels = NULL;
++  g_autoptr (GError) error = NULL;
++  CoglTexture *texture;
++  int x, y;
++
++  pixels = g_malloc0 (w * h * 4);
++  for (y = 0; y < h; y++)
++    {
++      for (x = 0; x < w; x++)
++        {
++          float a = CLAMP (mask[(y0 + y) * mask_size + (x0 + x)], 0.0f, 1.0f);
++          uint8_t *p = &pixels[(y * w + x) * 4];
++
++          /* Pure black shadow, premultiplied RGBA (RGB stays 0). */
++          p[3] = (uint8_t) roundf (a * 255.0f);
++        }
++    }
++
++  texture = cogl_texture_2d_new_from_data (cogl_context, w, h,
++                                           COGL_PIXEL_FORMAT_RGBA_8888_PRE,
++                                           w * 4, pixels, &error);
++  if (!texture)
++    g_warning ("Failed to create decoration shadow texture: %s",
++               error->message);
++
++  return texture;
++}
++
++static void
++blur_separable (float *dst,
++                float *tmp,
++                int    size,
++                float  sigma)
++{
++  int radius = (int) ceilf (sigma * 3.0f);
++  g_autofree float *kernel = g_new0 (float, radius * 2 + 1);
++  float sum = 0.0f;
++  int i, x, y;
++
++  for (i = -radius; i <= radius; i++)
++    {
++      float v = expf (-(i * i) / (2.0f * sigma * sigma));
++
++      kernel[i + radius] = v;
++      sum += v;
++    }
++  for (i = 0; i < radius * 2 + 1; i++)
++    kernel[i] /= sum;
++
++  for (y = 0; y < size; y++)
++    {
++      for (x = 0; x < size; x++)
++        {
++          float acc = 0.0f;
++
++          for (i = -radius; i <= radius; i++)
++            {
++              int sx = CLAMP (x + i, 0, size - 1);
++
++              acc += dst[y * size + sx] * kernel[i + radius];
++            }
++          tmp[y * size + x] = acc;
++        }
++    }
++
++  for (y = 0; y < size; y++)
++    {
++      for (x = 0; x < size; x++)
++        {
++          float acc = 0.0f;
++
++          for (i = -radius; i <= radius; i++)
++            {
++              int sy = CLAMP (y + i, 0, size - 1);
++
++              acc += tmp[sy * size + x] * kernel[i + radius];
++            }
++          dst[y * size + x] = acc;
++        }
++    }
++}
++
++/* Generates a 9-slice drop shadow matching libadwaita floating windows:
++ * a soft ambient shadow layered with a tighter contact shadow. */
++static void
++update_shadows (MetaWindowDecoration *self)
++{
++  MetaContext *context;
++  MetaBackend *backend;
++  ClutterBackend *clutter_backend;
++  CoglContext *cogl_context;
++  gboolean focused;
++  int state_key;
++  const int size = SHADOW_CORNER * 2 + 1;
++  const int rect_min = SHADOW_PAD;
++  const int rect_max = size - SHADOW_PAD - 1;
++  g_autofree float *base = NULL;
++  g_autofree float *ambient = NULL;
++  g_autofree float *key = NULL;
++  g_autofree float *tmp = NULL;
++  g_autofree float *combined = NULL;
++  float ambient_alpha, key_alpha;
++  /* Slice bounds: TL, TR, BL, BR corners, then T, B, L, R 1 px edges. */
++  const int rects[8][4] = {
++    { 0, 0, SHADOW_CORNER, SHADOW_CORNER },
++    { SHADOW_CORNER + 1, 0, SHADOW_CORNER, SHADOW_CORNER },
++    { 0, SHADOW_CORNER + 1, SHADOW_CORNER, SHADOW_CORNER },
++    { SHADOW_CORNER + 1, SHADOW_CORNER + 1, SHADOW_CORNER, SHADOW_CORNER },
++    { SHADOW_CORNER, 0, 1, SHADOW_CORNER },
++    { SHADOW_CORNER, SHADOW_CORNER + 1, 1, SHADOW_CORNER },
++    { 0, SHADOW_CORNER, SHADOW_CORNER, 1 },
++    { SHADOW_CORNER + 1, SHADOW_CORNER, SHADOW_CORNER, 1 },
++  };
++  int x, y, i;
++
++  if (!self->rounded || !self->window)
++    return;
++
++  focused = meta_window_appears_focused (self->window);
++  state_key = (focused ? 1 : 0) | ((self->dark ? 1 : 0) << 1);
++  if (state_key == self->shadow_state_key)
++    return;
++  self->shadow_state_key = state_key;
++
++  context = meta_display_get_context (self->window->display);
++  backend = meta_context_get_backend (context);
++  clutter_backend = meta_backend_get_clutter_backend (backend);
++  cogl_context = clutter_backend_get_cogl_context (clutter_backend);
++
++  base = g_new0 (float, size * size);
++  ambient = g_new0 (float, size * size);
++  key = g_new0 (float, size * size);
++  tmp = g_new0 (float, size * size);
++  combined = g_new0 (float, size * size);
++
++  /* Top corners are rounded to CORNER_RADIUS; bottom corners are square. */
++  for (y = rect_min; y <= rect_max; y++)
++    {
++      for (x = rect_min; x <= rect_max; x++)
++        {
++          gboolean inside = TRUE;
++
++          if (y < rect_min + CORNER_RADIUS && x < rect_min + CORNER_RADIUS)
++            inside = hypotf (x - (rect_min + CORNER_RADIUS),
++                             y - (rect_min + CORNER_RADIUS)) <= CORNER_RADIUS;
++          else if (y < rect_min + CORNER_RADIUS &&
++                   x > rect_max - CORNER_RADIUS)
++            inside = hypotf (x - (rect_max - CORNER_RADIUS),
++                             y - (rect_min + CORNER_RADIUS)) <= CORNER_RADIUS;
++
++          base[y * size + x] = inside ? 1.0f : 0.0f;
++        }
++    }
++
++  memcpy (ambient, base, size * size * sizeof (float));
++  memcpy (key, base, size * size * sizeof (float));
++  blur_separable (ambient, tmp, size, 8.0f);
++  blur_separable (key, tmp, size, 2.5f);
++
++  if (self->dark)
++    {
++      ambient_alpha = focused ? 0.34f : 0.22f;
++      key_alpha = focused ? 0.28f : 0.16f;
++    }
++  else
++    {
++      ambient_alpha = focused ? 0.18f : 0.11f;
++      key_alpha = focused ? 0.16f : 0.10f;
++    }
++
++  for (i = 0; i < size * size; i++)
++    combined[i] = CLAMP (ambient[i] * ambient_alpha + key[i] * key_alpha,
++                         0.0f, 1.0f);
++
++  for (i = 0; i < 8; i++)
++    {
++      g_autoptr (CoglTexture) texture = NULL;
++      g_autoptr (ClutterContent) content = NULL;
++
++      texture = make_shadow_slice (cogl_context, combined, size,
++                                   rects[i][0], rects[i][1],
++                                   rects[i][2], rects[i][3]);
++      if (!texture)
++        continue;
++
++      content = clutter_texture_content_new_from_texture (texture, NULL);
++      clutter_actor_set_content (self->shadows[i], content);
++    }
++}
++
+ static void
+ update_colors (MetaWindowDecoration *self)
+ {
+@@ -589,6 +794,7 @@ update_colors (MetaWindowDecoration *self)
+                           &foreground_colors[dark][backdrop]);
+ 
+   update_corners (self);
++  update_shadows (self);
+ 
+   for (i = 0; i < (int) self->buttons->len; i++)
+     update_button (g_ptr_array_index (self->buttons, i));
+@@ -649,6 +855,43 @@ relayout (MetaWindowDecoration *self)
+                                   m + self->width - r, m);
+       clutter_actor_set_size (self->corners[1], r, r);
+       clutter_actor_show (self->corners[1]);
++
++      /* Position 9-slice drop shadow slightly below the frame rect. */
++      {
++        float sx = m - SHADOW_PAD;
++        float sy = m - SHADOW_PAD + SHADOW_OFFSET_Y;
++        float sw = self->width + 2 * SHADOW_PAD;
++        float sh = self->height + 2 * SHADOW_PAD;
++        float inner_w = MAX (self->width - 2 * r, 0);
++        float inner_h = MAX (self->height - 2 * r, 0);
++        float sc = SHADOW_CORNER;
++
++        /* TL, TR, BL, BR */
++        clutter_actor_set_position (self->shadows[0], sx, sy);
++        clutter_actor_set_size (self->shadows[0], sc, sc);
++        clutter_actor_set_position (self->shadows[1], sx + sw - sc, sy);
++        clutter_actor_set_size (self->shadows[1], sc, sc);
++        clutter_actor_set_position (self->shadows[2], sx, sy + sh - sc);
++        clutter_actor_set_size (self->shadows[2], sc, sc);
++        clutter_actor_set_position (self->shadows[3],
++                                    sx + sw - sc, sy + sh - sc);
++        clutter_actor_set_size (self->shadows[3], sc, sc);
++
++        /* T, B, L, R */
++        clutter_actor_set_position (self->shadows[4], sx + sc, sy);
++        clutter_actor_set_size (self->shadows[4], inner_w, sc);
++        clutter_actor_set_position (self->shadows[5],
++                                    sx + sc, sy + sh - sc);
++        clutter_actor_set_size (self->shadows[5], inner_w, sc);
++        clutter_actor_set_position (self->shadows[6], sx, sy + sc);
++        clutter_actor_set_size (self->shadows[6], sc, inner_h);
++        clutter_actor_set_position (self->shadows[7],
++                                    sx + sw - sc, sy + sc);
++        clutter_actor_set_size (self->shadows[7], sc, inner_h);
++
++        for (i = 0; i < 8; i++)
++          clutter_actor_show (self->shadows[i]);
++      }
+     }
+   else
+     {
+@@ -660,6 +903,8 @@ relayout (MetaWindowDecoration *self)
+       clutter_actor_hide (self->titlebar_bottom);
+       clutter_actor_hide (self->corners[0]);
+       clutter_actor_hide (self->corners[1]);
++      for (i = 0; i < 8; i++)
++        clutter_actor_hide (self->shadows[i]);
+     }
+ 
+   if (self->window)
+@@ -1169,8 +1414,15 @@ meta_window_decoration_new (MetaWindow *window)
+   actor = CLUTTER_ACTOR (self);
+   self->window = window;
+   self->corner_state_key = -1;
++  self->shadow_state_key = -1;
+   self->buttons = g_ptr_array_new_with_free_func ((GDestroyNotify) button_free);
+ 
++  for (i = 0; i < 8; i++)
++    {
++      self->shadows[i] = clutter_actor_new ();
++      clutter_actor_add_child (actor, self->shadows[i]);
++    }
++
+   self->border = clutter_actor_new ();
+   clutter_actor_add_child (actor, self->border);
+ 
+-- 
+2.56.1
+

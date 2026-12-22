@@ -369,12 +369,27 @@ def assemble(base, candidates, output, expected, candidate_srpms=None, srpms_out
     return sorted(path.name for path, _ in selected.values())
 
 
+def frozen_sources(base, candidates, current):
+    """The source set of a frozen release: the base snapshot plus one ordered build of current recipes."""
+    def sources(directory):
+        return {metadata(path)[2] for path in directory.glob('*.rpm')
+                if not path.name.endswith(('.src.rpm', '.nosrc.rpm'))}
+
+    built = sources(candidates)
+    if not built or not built <= set(current):
+        raise ValueError(f'Not a build of current recipes: {sorted(built - set(current))}')
+    names = {source.rsplit('-', 2)[0] for source in built}
+    return built | {source for source in sources(base) if source.rsplit('-', 2)[0] not in names}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--fedora-release', type=int, choices=fedoralib.RELEASES, default=44)
     parser.add_argument('--base', type=Path)
     parser.add_argument('--defer', action='append', default=[], metavar='RECIPE',
                         help='keep the verified base outputs for this pending recipe')
+    parser.add_argument('--keep-base', action='store_true',
+                        help='frozen release: keep every base package that the candidates do not rebuild')
     parser.add_argument('--candidates', type=Path, required=True)
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--srpms-output', type=Path,
@@ -391,8 +406,13 @@ def main():
     deferred = {source for source, recipe in expected_by_source.items() if recipe in args.defer}
     if args.defer and (not args.base or len(deferred) != len(set(args.defer))):
         parser.error('Deferred recipes require a matching spec and a signed base')
+    expected = set(expected_by_source)
+    if args.keep_base:
+        if not args.base or args.defer:
+            parser.error('--keep-base requires a signed base and no deferred recipes')
+        expected = frozen_sources(args.base, args.candidates, expected)
     try:
-        names = assemble(args.base, args.candidates, args.output, set(expected_by_source),
+        names = assemble(args.base, args.candidates, args.output, expected,
                          srpms_output=args.srpms_output, deferred_sources=deferred)
     except IncompleteSnapshot as error:
         if args.missing_output:

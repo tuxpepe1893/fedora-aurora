@@ -12,7 +12,7 @@
 #     aurora-repos' vendor policy lets the Aurora build replace Fedora's.
 Name:           shairport-sync
 Version:        4.3.7
-Release:        6%{?dist}.aurora.ap2.6
+Release:        6%{?dist}.aurora.ap2.7
 Summary:        AirTunes emulator. Multi-Room with Audio Synchronisation (AirPlay 2 build)
 # MIT licensed except for tinysvcmdns under BSD,
 # FFTConvolver/ under GPLv3+ and audio_sndio.c
@@ -123,6 +123,10 @@ fi
 %{_sysusersdir}/shairport-sync.conf
 
 %changelog
+* Mon Dec 21 2026 Ryan Murray <81541646+RyanTheTide@users.noreply.github.com> - 4.3.7-6.aurora.ap2.7
+- Rebuild with no functional change, so the repository also carries the source
+  package for this build.
+
 * Tue Nov 03 2026 Aurora Silicon <noreply@aurorasilicon.org> - 4.3.7-6.aurora.ap2.6
 - Build in fedora-aurora for Fedora 44 and 45 (the receivers ran local ap2.3/ap2.4 builds)
 - Drop the ap2.5 manufacturer experiment (Patch3); same sources and patches as ap2.4

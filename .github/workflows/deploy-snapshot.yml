@@ -3,17 +3,17 @@ on:
   workflow_dispatch:
     inputs:
       fedora-release:
-        description: Fedora release (45 supports testing and Edge)
+        description: Fedora release (44 is frozen; select it only to serve one of its existing snapshots again)
         type: choice
-        options: ['44', '45']
-        default: '44'
+        options: ['45', '44']
+        default: '45'
       channel:
         description: Update channel to change (edge serves only the snapshot the adopted Edge train names)
         type: choice
         options: [testing, stable, edge]
         default: testing
       release-tag:
-        description: Immutable signed snapshot for the selected Fedora release. For 44 stable, empty promotes testing
+        description: Immutable signed snapshot for the selected Fedora release. For stable, empty promotes testing
         default: ''
       allow-downgrade:
         description: Allow a package version to go backwards (rollback); requires stable-promotion approval
@@ -30,7 +30,7 @@ on:
         default: false
       fedora-release:
         type: string
-        default: '44'
+        default: '45'
       channel:
         type: string
         required: true
@@ -60,7 +60,7 @@ jobs:
     permissions: {}
     steps:
       - env:
-          FEDORA_RELEASE: ${{ inputs.fedora-release || '44' }}
+          FEDORA_RELEASE: ${{ inputs.fedora-release || '45' }}
           CHANNEL: ${{ inputs.channel }}
           TAG: ${{ inputs.release-tag }}
         run: echo "Approved $CHANNEL change to ${TAG:-the current testing snapshot}." >> "$GITHUB_STEP_SUMMARY"
@@ -82,7 +82,7 @@ jobs:
         name: Authenticate every channel's snapshot and assemble the site
         env:
           GH_TOKEN: ${{ github.token }}
-          FEDORA_RELEASE: ${{ inputs.fedora-release || '44' }}
+          FEDORA_RELEASE: ${{ inputs.fedora-release || '45' }}
           CHANNEL: ${{ inputs.channel }}
           RELEASE_TAG: ${{ inputs.release-tag }}
           ALLOW_DOWNGRADE: ${{ inputs.allow-downgrade }}
@@ -174,7 +174,7 @@ jobs:
           name: channel-state
       - name: Record the channel change on the channels branch
         env:
-          FEDORA_RELEASE: ${{ inputs.fedora-release || '44' }}
+          FEDORA_RELEASE: ${{ inputs.fedora-release || '45' }}
           CHANNEL: ${{ inputs.channel }}
         run: python3 scripts/channel-site.py record --fedora-release "$FEDORA_RELEASE" --channel "$CHANNEL" --state channel-state.json
 
@@ -190,7 +190,7 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.assemble.outputs.tag }}
-          FEDORA_RELEASE: ${{ inputs.fedora-release || '44' }}
+          FEDORA_RELEASE: ${{ inputs.fedora-release || '45' }}
         run: |
           for profile in fedora-minimal fedora-kde fedora-gnome; do
             gh workflow run images.yml --repo "$GITHUB_REPOSITORY" --ref main -f profile="$profile" -f fedora-release="$FEDORA_RELEASE"

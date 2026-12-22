@@ -6,7 +6,7 @@ Group:   System Environment/Base
 
 Epoch:   1
 Version: 1.58.1
-Release: 3%{?dist}.aurora1
+Release: 3%{?dist}.aurora2
 
 ###############################################################################
 
@@ -1074,6 +1074,10 @@ fi
 
 
 %changelog
+* Mon Dec 21 2026 Ryan Murray <81541646+RyanTheTide@users.noreply.github.com> - 1:1.58.1-3.aurora2
+- Rebuild with no functional change, so the repository also carries the source
+  package for this build.
+
 * Mon Nov 09 2026 Ryan Murray <81541646+RyanTheTide@users.noreply.github.com> - 1:1.58.1-3.aurora1
 - Keep Wake-on-LAN/WLAN devices that are still activated after wake
 

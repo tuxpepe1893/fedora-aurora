@@ -7,7 +7,7 @@
 
 Name:           nautilus
 Version:        51.2
-Release:        1%{?dist}.aurora1
+Release:        1%{?dist}.aurora2
 Summary:        File manager for GNOME
 
 # Sources are GPL-3.0-or-later and Appdata is CC0-1.0.
@@ -163,6 +163,10 @@ desktop-file-validate $RPM_BUILD_ROOT%{_datadir}/applications/*.desktop
 %doc %{_datadir}/doc/nautilus/
 
 %changelog
+* Mon Dec 21 2026 Ryan Murray <81541646+RyanTheTide@users.noreply.github.com> - 51.2-1.aurora2
+- Rebuild with no functional change, so the repository also carries the source
+  package for this build.
+
 * Fri Dec 04 2026 Ryan Murray <ryan@aurorasilicon.org> - 51.2-1.aurora1
 - Preview the item under a force click: Apple Force Touch trackpads send
   XF86Info (hid-magicmouse's Force Click device holds KEY_INFO for the deep

@@ -10,6 +10,7 @@
     "aura": {
       "repository": "aurora-silicon/aura",
       "branch": "main",
+      "manual_update_reason": "Stage 2 carries Patch0 until aurora-silicon/aura#967 merges. Update the commit, patch and release_tag together.",
       "merge": "auto"
     },
     "aurora-bless": {

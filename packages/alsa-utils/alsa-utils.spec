@@ -7,7 +7,7 @@
 Summary: Advanced Linux Sound Architecture (ALSA) utilities
 Name:    alsa-utils
 Version: %{baseversion}%{?fixversion}
-Release: 2%{?dist}.aurora1
+Release: 2%{?dist}.aurora2
 License: GPL-2.0-or-later
 URL:     http://www.alsa-project.org/
 Source:  alsa-utils-%{version}.tar.bz2
@@ -208,6 +208,10 @@ fi
 %systemd_postun_with_restart alsa-state.service
 
 %changelog
+* Mon Dec 21 2026 Ryan Murray <81541646+RyanTheTide@users.noreply.github.com> - 1.2.16-2.aurora2
+- Rebuild with no functional change, so the repository also carries the source
+  package for this build.
+
 * Wed Oct 28 2026 Ryan Murray <ryan@aurorasilicon.org> - 1.2.16-2.aurora1
 - alsactl: skip controls another process has locked, so alsa-restore no
   longer fails on the speaker controls speakersafetyd and speakerguardd hold

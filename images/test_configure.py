@@ -311,6 +311,8 @@ class ConfigureTests(unittest.TestCase):
         for alias, node in repositories.items():
             with self.subTest(alias=alias):
                 self.assertEqual(node.get("package_gpgcheck"), "true")
+                self.assertEqual(node.get("customize"),
+                                 None if alias == configure.BUILD_REPOSITORY_ALIAS else configure.REPOSITORY_SPEED)
                 self.assertIsNotNone(node.find("source/signing"))
         self.assertEqual(repositories["fedora"].find("source/signing").get("key"),
                          "file:///usr/share/distribution-gpg-keys/fedora/RPM-GPG-KEY-fedora-$releasever-primary")
@@ -498,19 +500,15 @@ class ConfigureTests(unittest.TestCase):
                 self.assertLessEqual({"brcmfmac-firmware", "iwlwifi-mvm-firmware", "cirrus-audio-firmware",
                                       "amd-ucode-firmware"}, excluded)
 
-    def test_mpv_defaults_are_fedora_45_desktop_only(self):
-        component = "components/desktop-environments.xml"
-        for release in ("44", "45"):
-            with self.subTest(release=release):
-                output = self.root / f"mpv-{release}"
-                receipt = self.prepare(output, lock={**self.lock, "fedora_release": release})
-                groups = ET.parse(output / component).iter("packages")
-                profiles = [group.get("profiles") for group in groups
-                            if group.find("package[@name='aurora-mpv-defaults']") is not None]
-                self.assertEqual(profiles, ["DesktopCommon"] if release == "45" else [])
-                self.assertEqual("aurora-mpv-defaults" in receipt["packages"][component], release == "45")
-                base = ET.parse(output / "components/base.xml")
-                self.assertIsNone(base.find(".//package[@name='aurora-mpv-defaults']"))
+    def test_images_keep_the_stock_video_player(self):
+        for profile in ("fedora-gnome", "fedora-kde", "fedora-minimal"):
+            with self.subTest(profile=profile):
+                output = self.root / f"video-{profile}"
+                self.prepare(output, profile=profile, lock={**self.lock, "fedora_release": "45"})
+                named = {n.get("name") for path in (output / "components").glob("*.xml")
+                         for n in ET.parse(path).iter("package")}
+                self.assertIn("aurora-platform", named)
+                self.assertFalse({"mpv", "aurora-mpv-defaults"} & named)
 
     def test_gnome_images_ship_extensions_app(self):
         component = "components/desktop-environments.xml"

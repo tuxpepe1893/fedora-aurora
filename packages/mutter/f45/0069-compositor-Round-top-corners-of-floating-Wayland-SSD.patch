@@ -1,0 +1,323 @@
+From 348a2174ebeb0bae2de4c2d38f01b32b7ba42329 Mon Sep 17 00:00:00 2001
+From: Cameron VanNatta <33290963+Noremacam@users.noreply.github.com>
+Date: Sun, 20 Dec 2026 09:49:59 -0500
+Subject: [PATCH] compositor: Round top corners of floating Wayland SSD
+ titlebars
+
+MetaWindowDecoration currently draws square top corners on all Wayland
+server-side decorated windows, even when floating.
+
+Rasterize two 12 px top corner textures (4x4 supersampled, scaled by
+resource scale) matching the active light/dark and focused/backdrop
+palette with the 1 px outer border arc, and split the straight top
+border and titlebar fill around them while keeping the titlebar actor
+as the single reactive hit-test area. Corner textures are cached by
+focus, color scheme, scale and border width so window resizes never
+re-render them.
+
+Only round corners when the window is floating (maximized and tiled
+windows keep square corners). Client surfaces are not clipped, so
+popups and direct scanout behavior are unchanged.
+
+Signed-off-by: Cameron VanNatta <33290963+Noremacam@users.noreply.github.com>
+---
+ src/compositor/meta-window-decoration.c | 214 +++++++++++++++++++++++-
+ 1 file changed, 212 insertions(+), 2 deletions(-)
+
+diff --git a/src/compositor/meta-window-decoration.c b/src/compositor/meta-window-decoration.c
+index 4ce2c8e..5b3560a 100644
+--- a/src/compositor/meta-window-decoration.c
++++ b/src/compositor/meta-window-decoration.c
+@@ -48,6 +48,7 @@
+ 
+ #include "clutter/clutter-pango.h"
+ 
++#include "core/meta-window-config-private.h"
+ #include "core/window-private.h"
+ #include "meta/meta-backend.h"
+ #include "meta/meta-context.h"
+@@ -58,6 +59,7 @@
+ #define BUTTON_SPACING 6
+ #define BUTTON_PADDING 7
+ #define TITLE_PADDING 12
++#define CORNER_RADIUS 12
+ #define RESIZE_MARGIN 8
+ #define RESIZE_CORNER 16
+ #define DOUBLE_CLICK_TIME_MS 400
+@@ -88,6 +90,10 @@ struct _MetaWindowDecoration
+   MetaWindow *window;
+ 
+   ClutterActor *border;
++  ClutterActor *border_top;
++  ClutterActor *titlebar_top;
++  ClutterActor *titlebar_bottom;
++  ClutterActor *corners[2];
+   ClutterActor *titlebar;
+   ClutterActor *title;
+   ClutterActor *edges[8];
+@@ -98,6 +104,8 @@ struct _MetaWindowDecoration
+   MetaFrameBorder borders;
+   gboolean resizable;
+   float margin;
++  gboolean rounded;
++  int corner_state_key;
+ 
+   gboolean listening_to_prefs;
+   GSettings *interface_settings;
+@@ -433,19 +441,155 @@ update_title (MetaWindowDecoration *self)
+   clutter_text_set_text (CLUTTER_TEXT (self->title), title ? title : "");
+ }
+ 
++static gboolean
++should_round_corners (MetaWindowDecoration *self)
++{
++  return self->window &&
++         self->borders.left > 0 &&
++         self->borders.top >= CORNER_RADIUS &&
++         self->width >= 2 * CORNER_RADIUS &&
++         meta_window_config_is_floating (self->window->config);
++}
++
++static CoglTexture *
++render_corner (MetaWindowDecoration *self,
++               gboolean              right,
++               gboolean              focused,
++               int                   border_width,
++               float                 scale)
++{
++  MetaContext *context = meta_display_get_context (self->window->display);
++  MetaBackend *backend = meta_context_get_backend (context);
++  ClutterBackend *clutter_backend = meta_backend_get_clutter_backend (backend);
++  CoglContext *cogl_context = clutter_backend_get_cogl_context (clutter_backend);
++  int dark = self->dark ? 1 : 0;
++  const CoglColor *bg = &titlebar_colors[dark][focused ? 0 : 1];
++  const CoglColor *bd = &border_colors[dark];
++  g_autofree uint8_t *pixels = NULL;
++  g_autoptr (GError) error = NULL;
++  CoglTexture *texture;
++  int size = (int) ceilf (CORNER_RADIUS * scale);
++  const int samples = 4;
++  const float inv_samples = 1.0f / (float) (samples * samples);
++  int x, y;
++
++  pixels = g_malloc0 (size * size * 4);
++
++  for (y = 0; y < size; y++)
++    {
++      for (x = 0; x < size; x++)
++        {
++          float r_acc = 0, g_acc = 0, b_acc = 0, a_acc = 0;
++          int sx, sy;
++          uint8_t *p = &pixels[(y * size + x) * 4];
++
++          for (sy = 0; sy < samples; sy++)
++            {
++              for (sx = 0; sx < samples; sx++)
++                {
++                  float ux = (x + (sx + 0.5f) / samples) / scale;
++                  float uy = (y + (sy + 0.5f) / samples) / scale;
++                  float cx = right ? 0.0f : (float) CORNER_RADIUS;
++                  float cy = (float) CORNER_RADIUS;
++                  float d = hypotf (ux - cx, uy - cy);
++
++                  if (d <= (float) (CORNER_RADIUS - border_width))
++                    {
++                      float a = bg->alpha / 255.0f;
++
++                      r_acc += bg->red * a;
++                      g_acc += bg->green * a;
++                      b_acc += bg->blue * a;
++                      a_acc += a;
++                    }
++                  else if (d <= (float) CORNER_RADIUS)
++                    {
++                      float a = bd->alpha / 255.0f;
++
++                      r_acc += bd->red * a;
++                      g_acc += bd->green * a;
++                      b_acc += bd->blue * a;
++                      a_acc += a;
++                    }
++                }
++            }
++
++          p[0] = (uint8_t) roundf (r_acc * inv_samples);
++          p[1] = (uint8_t) roundf (g_acc * inv_samples);
++          p[2] = (uint8_t) roundf (b_acc * inv_samples);
++          p[3] = (uint8_t) roundf (255.0f * a_acc * inv_samples);
++        }
++    }
++
++  texture = cogl_texture_2d_new_from_data (cogl_context, size, size,
++                                           COGL_PIXEL_FORMAT_RGBA_8888_PRE,
++                                           size * 4, pixels, &error);
++  if (!texture)
++    g_warning ("Failed to create decoration corner texture: %s",
++               error->message);
++
++  return texture;
++}
++
++static void
++update_corners (MetaWindowDecoration *self)
++{
++  gboolean focused;
++  int border_width;
++  float scale;
++  int state_key;
++  int i;
++
++  if (!self->rounded || !self->window)
++    return;
++
++  focused = meta_window_appears_focused (self->window);
++  border_width = self->borders.left;
++  scale = get_scale (self);
++  state_key = ((focused ? 1 : 0) |
++               ((self->dark ? 1 : 0) << 1) |
++               ((int) (scale * 4) << 2) |
++               (border_width << 10));
++  if (state_key == self->corner_state_key)
++    return;
++  self->corner_state_key = state_key;
++
++  for (i = 0; i < 2; i++)
++    {
++      g_autoptr (CoglTexture) texture = NULL;
++      g_autoptr (ClutterContent) content = NULL;
++
++      texture = render_corner (self, i == 1, focused, border_width, scale);
++      if (!texture)
++        continue;
++
++      content = clutter_texture_content_new_from_texture (texture, NULL);
++      clutter_actor_set_content (self->corners[i], content);
++    }
++}
++
+ static void
+ update_colors (MetaWindowDecoration *self)
+ {
+   int dark = self->dark ? 1 : 0;
+   int backdrop = meta_window_appears_focused (self->window) ? 0 : 1;
++  CoglColor transparent = COGL_COLOR_INIT (0x00, 0x00, 0x00, 0x00);
+   int i;
+ 
+   clutter_actor_set_background_color (self->border, &border_colors[dark]);
++  clutter_actor_set_background_color (self->border_top, &border_colors[dark]);
++  clutter_actor_set_background_color (self->titlebar_top,
++                                      &titlebar_colors[dark][backdrop]);
++  clutter_actor_set_background_color (self->titlebar_bottom,
++                                      &titlebar_colors[dark][backdrop]);
+   clutter_actor_set_background_color (self->titlebar,
++                                      self->rounded ? &transparent :
+                                       &titlebar_colors[dark][backdrop]);
+   clutter_text_set_color (CLUTTER_TEXT (self->title),
+                           &foreground_colors[dark][backdrop]);
+ 
++  update_corners (self);
++
+   for (i = 0; i < (int) self->buttons->len; i++)
+     update_button (g_ptr_array_index (self->buttons, i));
+ }
+@@ -458,10 +602,10 @@ relayout (MetaWindowDecoration *self)
+   float titlebar_x, titlebar_y, titlebar_width, titlebar_height;
+   float left_x, right_x, button_y;
+   float title_width, title_x, title_space;
++  gboolean rounded = should_round_corners (self);
+   int i;
+ 
+-  clutter_actor_set_position (self->border, m, m);
+-  clutter_actor_set_size (self->border, self->width, self->height);
++  self->rounded = rounded;
+ 
+   /* The titlebar sits inside the top border line when there is one. */
+   titlebar_x = m + borders->left;
+@@ -471,6 +615,56 @@ relayout (MetaWindowDecoration *self)
+   clutter_actor_set_position (self->titlebar, titlebar_x, titlebar_y);
+   clutter_actor_set_size (self->titlebar, titlebar_width, titlebar_height);
+ 
++  if (rounded)
++    {
++      float r = CORNER_RADIUS;
++      float b = borders->left;
++
++      clutter_actor_set_position (self->border, m, m + r);
++      clutter_actor_set_size (self->border, self->width,
++                              MAX (self->height - r, 0));
++
++      clutter_actor_set_position (self->border_top, m + r, m);
++      clutter_actor_set_size (self->border_top,
++                              MAX (self->width - 2 * r, 0), b);
++      clutter_actor_show (self->border_top);
++
++      clutter_actor_set_position (self->titlebar_top, m + r, m + b);
++      clutter_actor_set_size (self->titlebar_top,
++                              MAX (self->width - 2 * r, 0),
++                              MAX (r - b, 0));
++      clutter_actor_show (self->titlebar_top);
++
++      clutter_actor_set_position (self->titlebar_bottom, m + b, m + r);
++      clutter_actor_set_size (self->titlebar_bottom,
++                              titlebar_width,
++                              MAX (borders->top - r, 0));
++      clutter_actor_show (self->titlebar_bottom);
++
++      clutter_actor_set_position (self->corners[0], m, m);
++      clutter_actor_set_size (self->corners[0], r, r);
++      clutter_actor_show (self->corners[0]);
++
++      clutter_actor_set_position (self->corners[1],
++                                  m + self->width - r, m);
++      clutter_actor_set_size (self->corners[1], r, r);
++      clutter_actor_show (self->corners[1]);
++    }
++  else
++    {
++      clutter_actor_set_position (self->border, m, m);
++      clutter_actor_set_size (self->border, self->width, self->height);
++
++      clutter_actor_hide (self->border_top);
++      clutter_actor_hide (self->titlebar_top);
++      clutter_actor_hide (self->titlebar_bottom);
++      clutter_actor_hide (self->corners[0]);
++      clutter_actor_hide (self->corners[1]);
++    }
++
++  if (self->window)
++    update_colors (self);
++
+   button_y = titlebar_y + floorf ((titlebar_height - BUTTON_SIZE) / 2);
+   left_x = titlebar_x + BUTTON_PADDING;
+   for (i = 0; i < (int) self->buttons->len; i++)
+@@ -974,11 +1168,27 @@ meta_window_decoration_new (MetaWindow *window)
+                        NULL);
+   actor = CLUTTER_ACTOR (self);
+   self->window = window;
++  self->corner_state_key = -1;
+   self->buttons = g_ptr_array_new_with_free_func ((GDestroyNotify) button_free);
+ 
+   self->border = clutter_actor_new ();
+   clutter_actor_add_child (actor, self->border);
+ 
++  self->border_top = clutter_actor_new ();
++  clutter_actor_add_child (actor, self->border_top);
++
++  self->titlebar_top = clutter_actor_new ();
++  clutter_actor_add_child (actor, self->titlebar_top);
++
++  self->titlebar_bottom = clutter_actor_new ();
++  clutter_actor_add_child (actor, self->titlebar_bottom);
++
++  for (i = 0; i < 2; i++)
++    {
++      self->corners[i] = clutter_actor_new ();
++      clutter_actor_add_child (actor, self->corners[i]);
++    }
++
+   self->titlebar = clutter_actor_new ();
+   clutter_actor_set_reactive (self->titlebar, TRUE);
+   g_object_set_qdata (G_OBJECT (self->titlebar), quark_part,
+-- 
+2.56.1
+

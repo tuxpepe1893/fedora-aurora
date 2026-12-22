@@ -4,7 +4,7 @@
 
 Name:           virglrenderer
 Version:        1.3.0
-Release:        2%{?dist}.aurora1
+Release:        2%{?dist}.aurora2
 
 Summary:        Virgl Rendering library.
 License:        MIT
@@ -78,6 +78,10 @@ driver to test virgl rendering without GL.
 %{_bindir}/virgl_test_server
 
 %changelog
+* Mon Dec 21 2026 Ryan Murray <81541646+RyanTheTide@users.noreply.github.com> - 1.3.0-2.aurora2
+- Rebuild with no functional change, so the repository also carries the source
+  package for this build.
+
 * Sat Dec 05 2026 Ryan Murray <ryan@aurorasilicon.org> - 1.3.0-2.aurora1
 - Match DRM driver name "aurora" alongside "asahi" for VIRTGPU_CAPSET_DRM
   AGX native contexts, keep the matched backend for context creation, and

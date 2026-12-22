@@ -21,7 +21,7 @@ still rebuilds them.
 | Aurora channel | Due after Fedora's push |
 |---|---|
 | testing (Fedora 44 and 45) | 72 hours |
-| stable (Fedora 44 only; Fedora 45 is testing-only) | 7 days |
+| stable (Fedora 44 and 45, once served) | 7 days |
 
 The deadline covers `firefox` and the matching `firefox-langpacks`, built
 from the same source package. Each Fedora release has its own Bodhi update

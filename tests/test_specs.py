@@ -817,6 +817,16 @@ class SpecTests(unittest.TestCase):
         self.assertIn('# aurora-builder: x86_64', guest[3].splitlines())
         self.assertIn('Requires: mesa-dri-drivers = %{version}-%{release}', guest[3])
         self.assertIn('Requires: mesa-vulkan-drivers = %{version}-%{release}', guest[3])
+    def test_fex_guest_layer_ships_the_expat_its_drivers_link(self):
+        # Fedora 45's x86 drivers need LIBEXPAT_2.9.0; the stock FEX image has 2.8.0.
+        for spec in (ROOT / 'packages/mesa-aurora-fex-guest').glob('**/mesa-aurora-fex-guest.spec'):
+            with self.subTest(spec=spec):
+                text = spec.read_text()
+                install = text.split('%install\n', 1)[1].split('%check\n', 1)[0]
+                self.assertIn('cp -P /usr/$d/libexpat.so.1 /usr/$d/libexpat.so.1.* $L/usr/$d/', install)
+                self.assertIn("the layer's expat lacks", text.split('%check\n', 1)[1])
+                self.assertRegex(text, r'(?m)^BuildRequires: .*expat\(x86-64\) expat\(x86-32\)')
+
     def test_aurora_sep_ships_the_touch_id_reset(self):
         sep = ROOT / 'packages/aurora-sep'
         self.assertRegex((sep / 'aurora-sep.spec').read_text(), r'(?m)^Requires: aurora-xart$')

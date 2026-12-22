@@ -3,7 +3,7 @@
 
 Name: aurora-platform
 Version: 44
-Release: 90%{?dist}
+Release: 93%{?dist}
 Summary: Aurora Apple Silicon hardware stack
 License: MIT
 URL: https://github.com/aurora-silicon/fedora-aurora
@@ -24,9 +24,6 @@ Requires: kernel-aurora aura uboot-aurora aurora-release aurora-logos aurora-fir
 # keeps them off.
 Recommends: (aurora-gamemode if (plasma-workspace or gnome-shell))
 Recommends: (aurora-avd-codecs if libva-v4l2-request-avd)
-%if 0%{?fedora} >= 45
-Recommends: (aurora-mpv-defaults = %{version}-%{release} if (plasma-workspace or gnome-shell))
-%endif
 
 Source100: README
 Source101: aurora-platform-core.conf
@@ -215,10 +212,12 @@ Wi-Fi and Bluetooth use firmware provisioned for the target Mac by Aurora.
 %if 0%{?fedora} >= 45
 %package -n aurora-mpv-defaults
 Summary: mpv hardware decoding defaults for Aurora desktops
-Requires: mpv
+# These settings follow mpv, not the other way round: dnf adds them when the
+# owner installs mpv.
+Supplements: mpv
 
 %description -n aurora-mpv-defaults
-Install mpv with automatic selection of a safe hardware decoder.
+Make mpv select a safe hardware decoder automatically.
 System and user configuration can override the default.
 %endif
 
@@ -491,6 +490,21 @@ fi
 %{_unitdir}/user@.service.d/60-aurora-gdm-monitors-sync.conf
 
 %changelog
+* Tue Dec 22 2026 Ryan Murray <ryan@aurorasilicon.org> - 44-93
+- aurora-mpv-defaults: stop installing mpv on GNOME and Plasma, where it became
+  the default video player. The settings now arrive with mpv when the owner
+  installs it. An update keeps mpv on installed systems.
+
+* Tue Dec 22 2026 Ryan Murray <ryan@aurorasilicon.org> - 44-92
+- aurora-gnome-topbar: load the extension in GNOME Initial Setup (session
+  mode initial-setup) too. It is the first screen of a new install and its
+  top bar ran without the notch split and corner inset.
+
+* Tue Dec 22 2026 DjDeveloperr <hey@djdev.me> - 44-91
+- Stop arming wake-on-anything WoWLAN in aurora-wake-for-network for Wi-Fi
+  drivers without magic-packet support (fixes immediate s2idle wakeups on AC
+  with Apple Centauri N1), and disarm any stale any trigger left armed.
+
 * Tue Dec 22 2026 Ryan Murray <ryan@aurorasilicon.org> - 44-90
 - aurora-gnome-topbar: don't wait forever when a user's monitors.xml is a
   named pipe, which could keep the login screen from starting.

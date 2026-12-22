@@ -11,7 +11,7 @@
 Name: docker-ce
 Epoch: 3
 Version: 29.10.0
-Release: 1%{?dist}.aurora2
+Release: 1%{?dist}.aurora3
 Summary: Docker engine with idempotent permanent firewalld policy setup
 License: Apache-2.0 AND BSD-2-Clause AND BSD-3-Clause AND ISC AND MIT AND MPL-2.0 AND (Apache-2.0 OR GPL-2.0-or-later)
 URL: https://github.com/moby/moby
@@ -98,6 +98,10 @@ fi
 %dir %{_sysconfdir}/docker
 
 %changelog
+* Mon Dec 21 2026 Ryan Murray <81541646+RyanTheTide@users.noreply.github.com> - 3:29.10.0-1.aurora3
+- Rebuild with no functional change, so the repository also carries the source
+  package for this build.
+
 * Mon Dec 07 2026 Aurora Silicon <ryan@aurorasilicon.org> - 3:29.10.0-1.aurora2
 - Load only the socket deny SELinux modules, as upstream does; the
   docker_client.cil example needs udica's templates and failed every install

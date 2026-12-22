@@ -1,6 +1,6 @@
 Name:           geoclue2
 Version:        2.8.2
-Release:        2%{?dist}.aurora1
+Release:        2%{?dist}.aurora2
 Summary:        Geolocation service
 
 License:        GPL-2.0-or-later
@@ -157,6 +157,10 @@ exit 0
 
 
 %changelog
+* Mon Dec 21 2026 Ryan Murray <81541646+RyanTheTide@users.noreply.github.com> - 2.8.2-2.aurora2
+- Rebuild with no functional change, so the repository also carries the source
+  package for this build.
+
 * Fri Nov 13 2026 Ryan Murray <ryan@aurorasilicon.org> - 2.8.2-2.aurora1
 - Create GIO's default VFS and proxy resolver before any thread exists, so
   geoclue can no longer deadlock at start and run into the 45 s start timeout

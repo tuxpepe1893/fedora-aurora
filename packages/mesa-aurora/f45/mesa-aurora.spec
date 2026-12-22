@@ -1,4 +1,4 @@
-%global commit 6ef90e9804236a94800b40cb21bde70a5c65434f
+%global commit ede6b1ff5d1eeb4d61f5219af67cbf8d30f9dca9
 %global mesa_libclc_version 22.1.8.3
 %global debug_package %{nil}
 # Like Fedora's own mesa.spec: upstream Mesa does not support LTO. Under
@@ -9,7 +9,7 @@
 Name: mesa-aurora
 Epoch: 1
 Version: 27.0.0
-Release: 13%{?dist}.aurora
+Release: 17%{?dist}.aurora
 Summary: Aurora OpenGL, Vulkan and VA-API drivers for Apple Silicon and PCIe eGPUs
 License: MIT
 URL: https://github.com/aurora-silicon/mesa
@@ -274,6 +274,19 @@ strings "$vulkan_driver" | grep -F "Mesa " | grep -F "(git-$(echo %{commit} | cu
 %{_libdir}/libRusticlOpenCL.so
 
 %changelog
+* Tue Dec 22 2026 Ryan Murray <ryan@aurorasilicon.org> - 1:27.0.0-17
+- Pin Mesa at ede6b1ff5d1e. 3D games: cut-out textures such as leaves
+  and fences no longer show wrong colours in the gaps.
+
+* Tue Dec 22 2026 Ryan Murray <ryan@aurorasilicon.org> - 1:27.0.0-16
+- Rebuild in step with mesa-aurora-fex-guest (x86 expat fix).
+
+* Mon Dec 21 2026 Aurora Silicon <hey@djdev.me> - 1:27.0.0-15
+- Track aurora-wip at 5670561c7f70: Borealis now reports Apple vendor ID 0x106b instead of 0x10005 (mesa#3276; triggers one-time Vulkan pipeline cache rebuild; MESA_VK_DEVICE_SELECT=10005: stops matching); includes mesa#3396 (32-bit VkDeviceMemory size_t truncation fix), mesa#3378/#3385 (Gen1 RT ray flags & compact SCS), mesa#3358/#3377/#3379/#3383/#3384/#3386-#3392, plus mesa#3240, mesa#3287, mesa#3330, mesa#3339, mesa#3343, mesa#3348, mesa#3356, mesa#3361, mesa#3363, mesa#3368-#3371, mesa#3373-#3375, mesa#3380.
+
+* Mon Dec 21 2026 Ryan Murray <81541646+RyanTheTide@users.noreply.github.com> - 1:27.0.0-14
+- Move in lockstep with aurora-flatpak-gl; same Mesa source.
+
 * Mon Dec 21 2026 Aurora Silicon <hey@djdev.me> - 1:27.0.0-13
 - Track aurora-wip at 6ef90e980423 for FS2CS scratch spills, direct
   barycentrics and G18G texture staging fixes.

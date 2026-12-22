@@ -38,7 +38,7 @@ An empty list, missing live feed or unlisted change stops deployment. Review the
 
 Tags start with `testing-` and are never reused. The workflow authenticates the base RPMs, replaces every output of rebuilt source packages, refuses the set if any package, the boot chain included, has a `Requires` that neither the set nor Fedora's repositories satisfy (`scripts/check-repository-closure`), signs the resulting RPMs and repository index, and uploads the packages, manifest, source RPMs and build provenance. The committed public key and `keys/fingerprint.txt` identify the signing authority. Private signing credentials remain in repository secrets.
 
-Check that the deployed [testing feed](https://aurorasilicon.org/fedora-aurora/44/testing/aarch64/) has the new manifest and a valid repository signature before building images. Compare its manifest bytes to the immutable release asset. Retain previous kernel packages and release assets.
+Check that the deployed [testing feed](https://aurorasilicon.org/fedora-aurora/45/testing/aarch64/manifest.json) has the new manifest and a valid repository signature before building images. Compare its manifest bytes to the immutable release asset. Retain previous kernel packages and release assets.
 
 ## Build and qualify filesystem images
 

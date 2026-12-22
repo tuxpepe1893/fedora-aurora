@@ -1,6 +1,6 @@
 Name:           lsp-plugins
 Version:        1.2.37
-Release:        2%{?dist}.aurora1
+Release:        2%{?dist}.aurora2
 Summary:        Linux Studio Plugins
 
 License:        LGPL-3.0-or-later and Zlib
@@ -245,6 +245,10 @@ LV2_PATH=%{buildroot}%{_libdir}/lv2 ./lsp-latency-check
 %{_libdir}/gstreamer-1.0/libgstlsp-plugins*.so
 
 %changelog
+* Mon Dec 21 2026 Ryan Murray <81541646+RyanTheTide@users.noreply.github.com> - 1.2.37-2.aurora2
+- Rebuild with no functional change, so the repository also carries the source
+  package for this build.
+
 * Tue Nov 17 2026 Ryan Murray <ryan@aurorasilicon.org> - 1.2.37-2.aurora1
 - Rebase on Fedora 1.2.37-2
 - loud_comp: refresh the FFT-size latency fix for 1.2.37

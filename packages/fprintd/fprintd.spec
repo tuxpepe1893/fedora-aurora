@@ -2,7 +2,7 @@ Name:		fprintd
 Version:	1.94.5
 # Keep the Aurora driver/account gate ahead of stock Fedora updates.
 Epoch:          1
-Release:	99%{?dist}.aurora5
+Release:	99%{?dist}.aurora6
 Summary:	D-Bus service for Fingerprint reader access
 
 # man page is GFDL-1.1-or-later
@@ -137,6 +137,10 @@ fi
 %{_datadir}/dbus-1/interfaces/net.reactivated.Fprint.Manager.xml
 
 %changelog
+* Mon Dec 21 2026 Ryan Murray <81541646+RyanTheTide@users.noreply.github.com> - 1:1.94.5-99.aurora6
+- Rebuild with no functional change, so the repository also carries the source
+  package for this build.
+
 * Wed Nov 11 2026 Ryan Murray <ryan@aurorasilicon.org> - 1:1.94.5-99.aurora5
 - Report enroll-data-full for Aurora without automatically deleting prints
   (0005); fprintd-enroll explains the removal step, and %check compiles the

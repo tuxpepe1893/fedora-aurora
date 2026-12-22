@@ -403,6 +403,8 @@ class TrackerTests(unittest.TestCase):
         state = lib.record_channel(state, 'testing', {'tag': 'testing-1'})
         state = lib.record_channel(state, 'stable', {'tag': 'testing-1'})
         self.assertEqual(state['channels']['stable']['tag'], 'testing-1')
+        state = lib.record_channel(state, '45/stable', {'tag': 'testing-f45-1'})
+        self.assertEqual(state['channels']['45/stable']['tag'], 'testing-f45-1')
         self.assertEqual(len(lib.served_on(state, 'testing', 'tag', 'testing-1')), 1)
         with self.assertRaises(ValueError):
             lib.record_channel(state, 'beta', {})

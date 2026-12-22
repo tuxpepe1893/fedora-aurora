@@ -82,8 +82,7 @@ jobs:
           set -euo pipefail
           case $TARGET_RELEASE in
             45) snapshot_re='^testing-f45-[0-9]{8}\.[0-9]+$' ;;
-            44) snapshot_re='^testing-[0-9]{8}\.[0-9]+$' ;;
-            *) echo "Nightly needs one target Fedora release, not '$TARGET_RELEASE'." >> "$GITHUB_STEP_SUMMARY"; exit 0 ;;
+            *) echo "Nightly images are built for Fedora 45 only, not '$TARGET_RELEASE'." >> "$GITHUB_STEP_SUMMARY"; exit 0 ;;
           esac
           releases=$(gh release list --repo "$GITHUB_REPOSITORY" --limit 100 --json tagName,publishedAt,isDraft)
           snapshot=$(jq -r --arg re "$snapshot_re" '

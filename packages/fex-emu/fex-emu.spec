@@ -4,7 +4,7 @@
 # fex-emu.spec (f44, FEX 2604); the sysroot, its macros and the toolchain files
 # are Fedora's. The fork's submodules are pinned as extra sources in
 # sources.json at the gitlinks of %%{commit}.
-%global commit 735512b558700b2b540aee4d0adbd33cbad421be
+%global commit c6eaff90bd3f02610b567db7e9c9790c40300ad3
 %global shortcommit %(c=%{commit}; echo ${c:0:7})
 %global fex_describe FEX-%{version}-aurora-g%{shortcommit}
 %global steamtool %{_datadir}/steam/compatibilitytools.d/fex-aurora
@@ -19,7 +19,7 @@
 
 Name:       fex-emu
 Version:    2610
-Release: 19%{?dist}.aurora
+Release: 20%{?dist}.aurora
 Summary:    Fast usermode x86 and x86-64 emulator for ARM64
 
 # FEX itself is MIT, see below for the bundled libraries
@@ -153,9 +153,9 @@ Obsoletes:      fex-emu-gdb < 2409-4
 Provides:       fex-emu-gdb = %{version}-%{release}
 
 # Do not check guest thunks for requires, since these are x86-64 binaries that link against libs in the FEX RootFS.
-%global __requires_exclude_from ^(%{_datadir}/fex-emu/GuestThunks.*|%{steamtool}/usr/share/fex-emu/GuestThunks.*)$
+%global __requires_exclude_from ^(%{_datadir}/fex-emu/GuestThunks.*|%{_datadir}/fex-emu/GuestCompat/.*|%{steamtool}/usr/share/fex-emu/GuestCompat/.*|%{steamtool}/usr/share/fex-emu/GuestThunks.*)$
 # Do not check guest and host thunks for provides, since these are not general system libraries on the host.
-%global __provides_exclude_from ^(%{_datadir}/fex-emu/GuestThunks.*|%{_libdir}/fex-emu/HostThunks.*|%{steamtool}/usr/share/fex-emu/GuestThunks.*|%{steamtool}/usr/lib/aarch64-linux-gnu/fex-emu/HostThunks.*)$
+%global __provides_exclude_from ^(%{_datadir}/fex-emu/GuestThunks.*|%{_datadir}/fex-emu/GuestCompat/.*|%{steamtool}/usr/share/fex-emu/GuestCompat/.*|%{_libdir}/fex-emu/HostThunks.*|%{steamtool}/usr/share/fex-emu/GuestThunks.*|%{steamtool}/usr/lib/aarch64-linux-gnu/fex-emu/HostThunks.*)$
 
 %description
 FEX runs x86 and x86-64 Linux programs on an AArch64 host. This build comes
@@ -323,6 +323,10 @@ for p in (host / 'libvulkan-host.so', guest / 'libvulkan-guest.so'):
     assert p.is_file() and not p.is_symlink(), p
 PY
 %endif
+# FEX's x86 Xwayland keyboard shims, for the system FEX and the Steam tool.
+for d in %{buildroot}%{_datadir}/fex-emu %{buildroot}%{steamtool}/usr/share/fex-emu; do
+  for a in x86_64 i386; do test -f $d/GuestCompat/$a/libfex_xkb_compat.so; done
+done
 # The installed tools report the fork's identity.
 LD_LIBRARY_PATH=%{buildroot}%{_libdir} %{buildroot}%{_bindir}/FEXGetConfig --version | tee version.txt
 grep -qx '%{fex_describe}' version.txt
@@ -370,6 +374,8 @@ fi
 %{_binfmtdir}/FEX-x86.conf
 %{_binfmtdir}/FEX-x86_64.conf
 %{_datadir}/fex-emu/AppConfig/
+# x86 guest libraries that FEX loads into Xwayland clients (fex#134).
+%{_datadir}/fex-emu/GuestCompat/
 %config(noreplace) %{_datadir}/fex-emu/Config.json
 %{_mandir}/man1/FEX.1*
 %{_libexecdir}/fex-emu/
@@ -412,6 +418,12 @@ fi
 %endif
 
 %changelog
+* Tue Dec 22 2026 Ryan Murray <ryan@aurorasilicon.org> - 2610-20.aurora
+- Update to FEX c6eaff90bd (DiskCache, JIT/IR, Linux emulation and FEXServer fixes,
+  host page alignment for 16K pages).
+- Package FEX's new x86 Xwayland keyboard shims (GuestCompat); RPM does not
+  scan them for dependencies, like the guest thunks.
+
 * Sun Dec 20 2026 DjDeveloperr <hey@djdev.me> - 2610-19.aurora
 - Update to FEX 735512b558 for code buffer turnover, JIT and IR improvements.
 

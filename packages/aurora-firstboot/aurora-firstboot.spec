@@ -2,7 +2,7 @@
 %global selinuxtype targeted
 Name: aurora-firstboot
 Version: 0.1.13
-Release: 25%{?dist}
+Release: 26%{?dist}
 Summary: Aurora per-install root encryption and Linux account setup
 License: MIT
 URL: https://github.com/aurora-silicon/aurora-platform
@@ -90,6 +90,16 @@ make selinux/aurora_firstboot.pp selinux/aurora_secboot.pp
 
 %install
 make install-common install-dracut install-selinux DESTDIR=%{buildroot} PREFIX=%{_prefix}
+# From aurora-platform#163; drop this once the pinned commit contains it.
+install -Dm644 /dev/stdin %{buildroot}%{_unitdir}/plasmalogin.service.d/aurora-notch.conf <<'EOF'
+[Service]
+# KWin does not know about the camera notch: title bars and fullscreen windows
+# would end up behind it and the rounded corners. Give Plasma the picture that
+# starts below the notch (the kernel keeps the rows beside it black). Macs
+# without a notch have no such file. To keep the full panel, create an empty
+# /etc/systemd/system/plasmalogin.service.d/aurora-notch.conf.
+ExecStartPre=-+/bin/sh -c 'for f in /sys/class/drm/card*-eDP-*/notch; do if [ -e "$f" ]; then echo hidden > "$f"; fi; done'
+EOF
 install -Dm644 /dev/stdin %{buildroot}/usr/lib/systemd/system-preset/90-aurora-firstboot.preset <<'EOF'
 enable aurora-firstboot.service
 enable aurora-initrd-keymap.path
@@ -194,6 +204,7 @@ fi
 %{_unitdir}/greetd.service.d/aurora-gpu-ready.conf
 %dir %{_unitdir}/plasmalogin.service.d
 %{_unitdir}/plasmalogin.service.d/aurora-gpu-ready.conf
+%{_unitdir}/plasmalogin.service.d/aurora-notch.conf
 %{_unitdir}/getty@.service.d/aurora-firstboot.conf
 %{_unitdir}/kmsconvt@.service.d/aurora-firstboot.conf
 %{_unitdir}/kmscon.service.d/aurora-firstboot.conf
@@ -239,6 +250,13 @@ fi
 %{_datadir}/selinux/packages/%{selinuxtype}/aurora_secboot.pp
 
 %changelog
+* Tue Dec 22 2026 David Tal <95068538+tuxpepe1893@users.noreply.github.com> - 0.1.13-26
+- Include the Plasma notch adjustment alongside the owner and dracut changes.
+
+* Tue Dec 22 2026 Ryan Murray <ryan@aurorasilicon.org> - 0.1.13-23
+- Start Plasma below the camera notch, so title bars and fullscreen windows are
+  not hidden behind it (aurora-platform#163).
+
 * Mon Dec 21 2026 David Tal <95068538+tuxpepe1893@users.noreply.github.com> - 0.1.13-25
 - Let encrypted root unlock finish before dracut starts its device timeout.
 - Check initrd ordering alongside owner boot-chain verification.

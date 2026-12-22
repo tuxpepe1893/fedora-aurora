@@ -19,7 +19,7 @@ class VirglrendererTest(unittest.TestCase):
         f45 = (ROOT / 'packages/virglrenderer/f45/virglrenderer.spec').read_text()
 
         self.assertIn('Release:        1%{?dist}.aurora1', f44)
-        self.assertIn('Release:        2%{?dist}.aurora1', f45)
+        self.assertIn('Release:        2%{?dist}.aurora2', f45)
         for text in (f44, f45):
             self.assertIn('Version:        1.3.0', text)
             self.assertIn('%global drm_renderers asahi,msm', text)

@@ -1,7 +1,7 @@
 Summary: Graphical Boot Animation and Logger
 Name: plymouth
 Version: 26.134.222
-Release: 6%{?dist}.aurora6
+Release: 6%{?dist}.aurora7
 License: GPL-2.0-or-later
 URL: http://www.freedesktop.org/wiki/Software/Plymouth
 
@@ -476,6 +476,10 @@ fi
 %files system-theme
 
 %changelog
+* Mon Dec 21 2026 Ryan Murray <81541646+RyanTheTide@users.noreply.github.com> - 26.134.222-6.aurora7
+- Rebuild with no functional change, so the repository also carries the source
+  package for this build.
+
 * Wed Nov 11 2026 Ryan Murray <ryan@aurorasilicon.org> - 26.134.222-6.aurora6
 - Flush only the damaged areas to the DRM device instead of the whole buffer
 

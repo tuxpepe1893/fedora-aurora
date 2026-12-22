@@ -6,7 +6,7 @@
 
 Name:           v4l-utils
 Version:        1.32.0
-Release:        4%{?dist}.aurora1
+Release:        4%{?dist}.aurora2
 Summary:        Utilities for video4linux and DVB devices
 # libdvbv5, dvbv5 utils, ir-keytable are GPL-2.0-only
 # e.g. utils/cec-follower/cec-follower.cpp is (GPL-2.0-only OR BSD-3-Clause) 
@@ -291,6 +291,10 @@ desktop-file-validate $RPM_BUILD_ROOT%{_datadir}/applications/qvidcap.desktop
 
 
 %changelog
+* Mon Dec 21 2026 Ryan Murray <81541646+RyanTheTide@users.noreply.github.com> - 1.32.0-4.aurora2
+- Rebuild with no functional change, so the repository also carries the source
+  package for this build.
+
 * Mon Dec 07 2026 Ryan Murray <ryan@aurorasilicon.org> - 1.32.0-4.aurora1
 - Guard libcecutil laflags2s() against unrecognized logical-address flags
   such as CEC_LOG_ADDRS_FL_CONFIG_FAILED so cec-ctl does not abort (#657).

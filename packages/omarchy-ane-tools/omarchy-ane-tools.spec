@@ -3,7 +3,7 @@
 %global debug_package %{nil}
 Name: omarchy-ane-tools
 Version: 0.5.14
-Release: 1%{?dist}
+Release: 2%{?dist}
 Summary: Apple Neural Engine userspace tools for the in-kernel ANE driver
 License: GPL-2.0-only OR MIT
 URL: https://github.com/joshuaswarren/omarchy-ane
@@ -58,6 +58,10 @@ done
 %{_datadir}/omarchy-ane/
 
 %changelog
+* Mon Dec 21 2026 Ryan Murray <81541646+RyanTheTide@users.noreply.github.com> - 0.5.14-2
+- Rebuild with no functional change, so the repository also carries the source
+  package for this build.
+
 * Wed Nov 25 2026 Ryan Murray <ryan@aurorasilicon.org> - 0.5.14-1
 - Update to upstream v0.5.14 (7a896309).
 

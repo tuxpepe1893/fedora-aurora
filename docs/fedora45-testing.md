@@ -1,9 +1,9 @@
 # Fedora 45 testing repository
 
-Fedora 44 keeps `44/testing/aarch64` and `44/stable/aarch64`. Fedora 45 adds
-`45/testing/aarch64` only. `aurora-repos` uses `$releasever`, so the same repository
-definition selects the matching Fedora release. The production signing key is
-unchanged.
+Fedora 45 is served from `45/testing/aarch64`, and from `45/stable/aarch64` once a
+snapshot is promoted. Fedora 44 keeps `44/testing/aarch64`. `aurora-repos` uses
+`$releasever`, so the same repository definition selects the matching Fedora
+release. The production signing key is unchanged.
 
 ## Build inputs
 
@@ -49,8 +49,8 @@ is subject to the same release checks as an aarch64 RPM.
 ## Publication and channel state
 
 `publish.yml` publishes Fedora 45 only, both automatically and by hand.
-`deploy-snapshot.yml` still offers `44`, because the stable channel exists only for
-Fedora 44.
+`deploy-snapshot.yml` defaults to Fedora 45 and still offers `44`, to serve one of its
+existing snapshots again.
 Selecting `45` resolves only Fedora 45 artifacts and snapshots. Its first
 publication requires the complete set, since there is no Fedora 45 base
 snapshot to carry. A Fedora 44 snapshot cannot be used as its base.
@@ -60,17 +60,17 @@ Fedora 44 retains `testing-YYYYMMDD.N` tags. Fedora 45 uses
 the same `testing-signing` environment and committed key for both releases.
 
 The channels branch retains its existing `testing` and `stable` pointers and
-adds `45/testing`. Every deployment authenticates and assembles all populated
-paths, preserving Fedora 45 during a later Fedora 44 deployment and preserving
-both Fedora 44 channels during a Fedora 45 deployment. Fedora 45 stable
-promotion is rejected. Automatic image builds remain Fedora 44 only.
+adds `45/testing` and `45/stable`. Every deployment authenticates and assembles all
+populated paths, preserving Fedora 45 during a later Fedora 44 deployment and
+preserving the Fedora 44 channels during a Fedora 45 deployment. `promote.yml`
+promotes Fedora 45 Testing to `45/stable`.
 
-`images.yml` builds a Fedora 45 image when it is run with `fedora-release: 45`
-(testing channel only). It uses the Fedora 45 container and the Fedora Asahi
-Remix 45 description pinned in `images/upstream-f45.json`, which reads Fedora's
+`images.yml` builds Fedora 45 images only. It uses the Fedora 45 container and the
+Fedora Asahi Remix 45 description pinned in `images/upstream-f45.json`, which reads Fedora's
 signing keys from `/usr/share/pki/rpm-gpg` as Fedora 45 requires. Its artifact
-is `<profile>-candidate`, the same name as a Fedora 44 build, so
-`publish-payload.yml` can deliver it. No image reaches an installer catalog
+is `<profile>-candidate`, which `publish-payload.yml` delivers. That name does not
+say the Fedora release, and a Fedora 44 image would be delivered the same way, so
+`images.yml` refuses Fedora 44. No image reaches an installer catalog
 without that deliberate payload run.
 
 These changes provide the publication path. Merging, publishing, deploying and

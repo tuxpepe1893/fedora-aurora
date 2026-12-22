@@ -11,7 +11,7 @@
 
 Name:           gnome-settings-daemon
 Version:        51.1
-Release:        1%{?dist}.aurora4
+Release:        1%{?dist}.aurora5
 Summary:        The daemon sharing settings from GNOME to GTK+/KDE applications
 
 License:        GPL-2.0-or-later AND LGPL-2.1-or-later
@@ -209,6 +209,10 @@ cp %{SOURCE1} %{SOURCE100} $RPM_BUILD_ROOT%{_datadir}/glib-2.0/schemas
 %endif
 
 %changelog
+* Mon Dec 21 2026 Ryan Murray <81541646+RyanTheTide@users.noreply.github.com> - 51.1-1.aurora5
+- Rebuild with no functional change, so the repository also carries the source
+  package for this build.
+
 * Sat Dec 05 2026 Ryan Murray <ryan@aurorasilicon.org> - 51.1-1.aurora4
 - Enable ambient white point by default and claim the light sensor only when
   an IIO in_colortemp_input channel is present.

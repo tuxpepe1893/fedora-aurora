@@ -23,7 +23,7 @@
 
 Name:           gnome-shell
 Version:        51.2
-Release:        1%{?dist}.aurora1
+Release:        1%{?dist}.aurora2
 Summary:        Window management and application launching for GNOME
 
 License:        GPL-2.0-or-later
@@ -272,6 +272,12 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/org.gnome.Shell.Porta
 %{_datadir}/glib-2.0/schemas/*.xml
 
 %changelog
+* Mon Dec 21 2026 DjDeveloperr <hey@djdev.me> - 51.2-1.aurora2
+- Scale V4L2 screencasts on GPU with glcolorscale before gldownload and
+  combine memfd conversion/scaling via videoconvertscale, pinning
+  pixel-aspect-ratio=1/1 on both upstream and downstream capsfilters
+  (fedora-aurora#935).
+
 * Fri Dec 18 2026 Ryan Murray <ryan@aurorasilicon.org> - 51.2-1.aurora1
 - Update to 51.2.
 

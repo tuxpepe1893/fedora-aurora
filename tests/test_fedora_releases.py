@@ -308,7 +308,7 @@ class ReleaseTests(unittest.TestCase):
         site = module('channel-site')
         state = updatelib.empty_channels('aurora-silicon/fedora-aurora')
         for key, tag in [('testing', 'testing-old.1'), ('stable', 'testing-old.1'), ('45/testing', 'testing-f45-old.1'),
-                         ('edge', 'edge-20261121.1'), ('45/edge', 'edge-f45-20261121.1')]:
+                         ('45/stable', 'testing-f45-old.1'), ('edge', 'edge-20261121.1'), ('45/edge', 'edge-f45-20261121.1')]:
             state = updatelib.record_channel(state, key, {'tag': tag})
         for fedora in (44, 45):
             with self.subTest(fedora=fedora), tempfile.TemporaryDirectory() as temporary:
@@ -336,11 +336,70 @@ class ReleaseTests(unittest.TestCase):
                 for key, (release, channel) in site.SLOTS.items():
                     tag = args.tag if key == site.channel_key('testing', fedora) else state['channels'][key]['tag']
                     self.assertEqual((root / f'site/{release}/{channel}/aarch64/repomd.fixture').read_text(), tag)
-                self.assertFalse((root / 'site/45/stable').exists())
                 result = json.loads((root / 'state').read_text())
-                self.assertEqual(result['channels']['stable'], state['channels']['stable'])
-        with self.assertRaises(ValueError):
-            site.channel_key('stable', 45)
+                for key in ('stable', '45/stable'):
+                    self.assertEqual(result['channels'][key], state['channels'][key])
+
+    def test_stable_promotes_what_the_same_release_served_on_testing(self):
+        site = module('channel-site')
+        state = updatelib.empty_channels('aurora-silicon/fedora-aurora')
+        for key, tag in (('testing', 'testing-new.1'), ('45/testing', 'testing-f45-old.1'),
+                         ('45/testing', 'testing-f45-new.1')):
+            state = updatelib.record_channel(state, key, {'tag': tag, 'deployed_at': '2026-12-01T00:00:00Z'})
+
+        def fetch(repository, tag, channel, destination, work, home, fingerprint, release=44):
+            target = destination / f'{release}/{channel}/aarch64'
+            (target / 'repodata').mkdir(parents=True)
+            (target / 'repodata/repomd.xml').write_text('<repomd/>')
+            (target / 'tag').write_text(tag)
+            return 'verified'
+
+        def promote(root, tag):
+            args = SimpleNamespace(repository=state['repository'], fedora_release=45, channel='stable', tag=tag,
+                                   min_soak_hours=0, site=str(root / 'site'), work=str(root / 'work'),
+                                   state_out=str(root / 'state'), site_url='https://example.invalid',
+                                   allow_downgrade=False)
+            with patch.object(site.lib, 'load_channels', return_value=state), \
+                 patch.object(site, 'keyring', return_value=(root, 'fingerprint')), \
+                 patch.object(site, 'fetch_snapshot', side_effect=fetch), \
+                 patch.object(site, 'live_repository', return_value=None), \
+                 patch.object(site.lib, 'gh_api', return_value={'target_commitish': 'main', 'created_at': 'fixture'}), \
+                 contextlib.redirect_stdout(io.StringIO()):
+                site.assemble(args)
+            return json.loads((root / 'state').read_text())['channels']
+
+        for asked, promoted in (('', 'testing-f45-new.1'), ('testing-f45-old.1', 'testing-f45-old.1')):
+            with self.subTest(asked=asked), tempfile.TemporaryDirectory() as temporary:
+                channels = promote(Path(temporary), asked)
+                self.assertEqual(channels['45/stable']['tag'], promoted)
+                self.assertEqual((Path(temporary) / 'site/45/stable/aarch64/tag').read_text(), promoted)
+                self.assertNotIn('stable', channels)
+                self.assertFalse((Path(temporary) / 'site/44/stable').exists())
+        # Fedora 44's Testing snapshot was never on Fedora 45 Testing.
+        for tag in ('testing-new.1', 'testing-f45-unserved.1'):
+            with self.subTest(tag=tag), tempfile.TemporaryDirectory() as temporary, \
+                    self.assertRaisesRegex(SystemExit, 'never been served on 45/testing'):
+                promote(Path(temporary), tag)
+
+    def test_workflows_install_and_promote_fedora_45(self):
+        # publish-payload.yml takes any successful images.yml run on main and can't tell its Fedora
+        # release, so a Fedora 44 image run reached the installer catalogs (19 December 2026).
+        workflows = ROOT / '.github/workflows'
+        images = (workflows / 'images.yml').read_text()
+        choice = images.split('      fedora-release:\n', 1)[1].split('permissions:', 1)[0]
+        self.assertIn("options: ['45']\n", choice)
+        self.assertIn("default: '45'\n", choice)
+        guard, = [line.strip() for line in images.splitlines() if line.strip().startswith('[[ $FEDORA_RELEASE ==')]
+        for release, accepted in (('45', True), ('44', False), ('', False)):
+            result = subprocess.run(['bash', '-ec', guard], env=dict(os.environ, FEDORA_RELEASE=release),
+                                    capture_output=True, text=True)
+            self.assertEqual(result.returncode == 0, accepted, release)
+        for name in ('deploy-snapshot.yml', 'publish-edge.yml', 'images.yml', 'auto-chain-rollout.yml'):
+            text = (workflows / name).read_text()
+            self.assertNotIn("default: '44'", text, name)
+            self.assertNotIn("|| '44'", text, name)
+        promote = (workflows / 'promote.yml').read_text()
+        self.assertIn("      channel: stable\n      fedora-release: '45'\n", promote)
 
     def test_a_withdrawn_previous_snapshot_does_not_block_its_replacement(self):
         site = module('channel-site')

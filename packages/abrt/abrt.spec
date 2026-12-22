@@ -57,7 +57,7 @@
 Summary: Automatic bug detection and reporting tool
 Name: abrt
 Version: 2.17.9
-Release: 1%{?dist}.aurora1
+Release: 1%{?dist}.aurora2
 License: GPL-2.0-or-later
 URL: https://abrt.readthedocs.org/
 Source: https://github.com/abrt/abrt/archive/refs/tags/2.17.9.tar.gz
@@ -997,6 +997,10 @@ killall abrt-dbus >/dev/null 2>&1 || :
 %config(noreplace) %{_sysconfdir}/profile.d/abrt-console-notification.sh
 
 %changelog
+* Mon Dec 21 2026 Ryan Murray <81541646+RyanTheTide@users.noreply.github.com> - 2.17.9-1.aurora2
+- Rebuild with no functional change, so the repository also carries the source
+  package for this build.
+
 * Mon Aug 03 2026 Michal Srb <michal@redhat.com> - 2.17.9-1
 - Fix journal entry spoofing in journal dump services
 - Resolves: rhbz#2484614

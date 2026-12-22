@@ -54,7 +54,7 @@ class AuroraTopBarTests(unittest.TestCase):
         self.assertEqual(meta['settings-schema'], 'org.gnome.shell.extensions.aurora-topbar')
         self.assertIn('50', meta['shell-version'])
         self.assertIn('51', meta['shell-version'])
-        for mode in ('user', 'gdm', 'unlock-dialog'):
+        for mode in ('user', 'gdm', 'unlock-dialog', 'initial-setup'):
             self.assertIn(mode, meta['session-modes'])
 
         schema_xml = PKG / 'org.gnome.shell.extensions.aurora-topbar.gschema.xml'

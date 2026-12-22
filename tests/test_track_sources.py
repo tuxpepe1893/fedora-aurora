@@ -168,6 +168,12 @@ class FedoraSpecTests(unittest.TestCase):
         self.assertIn('Name: aura\n', text)
         self.assertIn('%{?release_tag:AURA_VERSION_TAG=%{release_tag}}', text)
 
+    def test_aura_is_updated_by_hand_only_while_it_is_patched(self):
+        # Moving the pin drops release_tag, and a patched Stage 2 needs one.
+        entry = module.tl.load_tracking(ROOT)['sources']['aura']
+        patched = re.search(r'^Patch\d+:', self.spec('aura'), re.M)
+        self.assertEqual('manual_update_reason' in entry, patched is not None)
+
     def test_changelog_history_is_never_rewritten(self):
         spec = self.root / 'packages/aura/aura.spec'
         old = self.pins['aura']['commit']

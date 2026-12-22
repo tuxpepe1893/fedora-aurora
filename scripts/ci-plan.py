@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+import time
 
 root = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(root / "scripts"))
@@ -40,11 +41,26 @@ def last_main_build(sha):
     having built anything. A failed run doesn't count either: the next one
     builds its packages again.
     """
-    route = (f"repos/{os.environ.get('GITHUB_REPOSITORY', '')}/actions/workflows/rpms.yml/runs"
-             "?branch=main&event=push&status=success&per_page=50")
+    repository = os.environ.get("GITHUB_REPOSITORY", "")
+
+    def api(path):
+        return json.loads(subprocess.check_output([str(root / "scripts/gh-retry"), "api", path], cwd=root, text=True))
+
     try:
-        runs = json.loads(subprocess.check_output([str(root / "scripts/gh-retry"), "api", route],
-                                                  cwd=root, text=True))["workflow_runs"]
+        runs = api(f"repos/{repository}/actions/workflows/rpms.yml/runs"
+                   "?branch=main&event=push&per_page=100")["workflow_runs"]
+        # Main runs wait for each other, so this one often starts seconds after
+        # the previous one ended, while the list still shows that as running.
+        # Ask for such a run by its number until its result is there.
+        for run in runs:
+            waited = 0
+            while (run.get("status") in ("in_progress", "completed") and not run.get("conclusion")
+                   and str(run.get("id")) != os.environ.get("GITHUB_RUN_ID") and waited < 60):
+                if waited:
+                    time.sleep(5)
+                waited += 5
+                run.update(api(f"repos/{repository}/actions/runs/{run['id']}"))
+        runs = [run for run in runs if run.get("conclusion") == "success"]
     except (subprocess.CalledProcessError, OSError, ValueError, KeyError) as error:
         print(f"ci-plan: can't list the main builds ({error}); building every package", file=sys.stderr)
         return None

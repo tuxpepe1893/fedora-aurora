@@ -1369,7 +1369,7 @@ class WorkflowTests(unittest.TestCase):
     def test_automatic_images_keep_the_selected_fedora_release(self):
         text = (ROOT / '.github/workflows/deploy-snapshot.yml').read_text()
         job = text.split('\n  images:\n', 1)[1]
-        self.assertIn("FEDORA_RELEASE: ${{ inputs.fedora-release || '44' }}", job)
+        self.assertIn("FEDORA_RELEASE: ${{ inputs.fedora-release || '45' }}", job)
         script = textwrap.dedent(job.split('        run: |\n', 1)[1])
         stub = 'gh() { printf "%s\\n" "$*"; }; export -f gh\n'
         for release in ('44', '45'):

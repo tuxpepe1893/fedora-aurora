@@ -25,7 +25,7 @@
 Name:    udisks2
 Summary: Disk Manager
 Version: 2.12.0
-Release: 1%{?dist}.aurora1
+Release: 1%{?dist}.aurora2
 License: GPL-2.0-or-later
 URL:     https://github.com/storaged-project/udisks
 Source0: https://github.com/storaged-project/udisks/releases/download/udisks-%{version}/udisks-%{version}.tar.bz2
@@ -341,6 +341,10 @@ fi
 %endif
 
 %changelog
+* Mon Dec 21 2026 Ryan Murray <81541646+RyanTheTide@users.noreply.github.com> - 2.12.0-1.aurora2
+- Rebuild with no functional change, so the repository also carries the source
+  package for this build.
+
 * Wed Nov 18 2026 Ryan Murray <ryan@aurorasilicon.org> - 2.12.0-1.aurora1
 - Update to 2.12.0 on Fedora 45 (needs libblockdev 3.6)
 - Drop the NVMe drive size backport: 2.12.0 has upstream f032f09cc760

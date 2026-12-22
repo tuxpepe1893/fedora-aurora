@@ -3,7 +3,7 @@
 # Fedora does not package nqptp. Source is the upstream 1.2.9 tag tarball, with one Aurora patch.
 Name:           nqptp
 Version:        1.2.9
-Release:        1%{?dist}.aurora4
+Release:        1%{?dist}.aurora5
 Summary:        Not Quite PTP: PTP timing companion for Shairport Sync's AirPlay 2 mode
 License:        GPL-2.0-only
 URL:            https://github.com/mikebrady/nqptp
@@ -76,6 +76,10 @@ grep -q '^ExecStart=%{_bindir}/nqptp$' %{buildroot}%{_unitdir}/nqptp.service
 %{_unitdir}/nqptp.service
 
 %changelog
+* Mon Dec 21 2026 Ryan Murray <81541646+RyanTheTide@users.noreply.github.com> - 1.2.9-1.aurora5
+- Rebuild with no functional change, so the repository also carries the source
+  package for this build.
+
 * Tue Nov 03 2026 Aurora Silicon <noreply@aurorasilicon.org> - 1.2.9-1.aurora4
 - Build in fedora-aurora for Fedora 44 and 45 (the receivers ran local aurora3 builds)
 - Vendor comes from the shared builder

@@ -62,6 +62,22 @@ class RepositoryTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'Ambiguous'):
             assemble()
 
+    def test_frozen_release_changes_only_the_ordered_build(self):
+        # main has moved on: a newer aura, and tools is no longer a recipe.
+        current = {'aura-1-3.src.rpm', 'kernel-aurora-7.3-84.src.rpm', 'mesa-2-1.src.rpm'}
+        self.rpm(self.base, 'aura.rpm', 'aura', 'aura-1-2.src.rpm')
+        self.rpm(self.base, 'tools.rpm', 'tools', 'tools-1-1.src.rpm')
+        self.rpm(self.base, 'old-core.rpm', 'kernel-aurora-core', 'kernel-aurora-7.3-80.src.rpm')
+        self.rpm(self.candidates, 'new-core.rpm', 'kernel-aurora-core', 'kernel-aurora-7.3-84.src.rpm')
+        with self.assertRaises(assembly.IncompleteSnapshot):
+            assembly.assemble(self.base, self.candidates, self.root / 'strict', current)
+        expected = assembly.frozen_sources(self.base, self.candidates, current)
+        self.assertEqual(expected, {'aura-1-2.src.rpm', 'tools-1-1.src.rpm', 'kernel-aurora-7.3-84.src.rpm'})
+        self.assertEqual(assembly.assemble(self.base, self.candidates, self.root / 'out', expected),
+                         ['aura.rpm', 'new-core.rpm', 'tools.rpm'])
+        with self.assertRaisesRegex(ValueError, 'current recipes'):
+            assembly.frozen_sources(self.base, self.candidates, {'aura-1-3.src.rpm'})
+
     def test_incremental_snapshot_keeps_mesa_and_retires_all_old_kernel_outputs(self):
         self.rpm(self.base, 'mesa.rpm', 'mesa-aurora', 'mesa-aurora-26.3-1.src.rpm')
         self.rpm(self.base, 'kernel-old.rpm', 'kernel-aurora-core', 'kernel-aurora-7.2.10-1.src.rpm')

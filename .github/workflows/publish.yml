@@ -3,9 +3,9 @@ on:
   workflow_dispatch:
     inputs:
       fedora-release:
-        description: Fedora release. Fedora 44 is frozen and can't be published any more
+        description: Fedora release. Fedora 44 is frozen; select it only for a single ordered fix, with build-run and base-release
         type: choice
-        options: ['45']
+        options: ['45', '44']
         default: '45'
       build-run:
         description: Optional native RPM run IDs (recipes must match merged main). Empty resolves the newest build of every package
@@ -52,7 +52,7 @@ concurrency:
   cancel-in-progress: false
 env:
   FEDORA_RELEASE: ${{ inputs.fedora-release || '45' }}
-  FEDORA_IMAGE: registry.fedoraproject.org/fedora:45
+  FEDORA_IMAGE: ${{ inputs.fedora-release == '44' && 'registry.fedoraproject.org/fedora:44@sha256:b96f024cecbe9515eb049107d2856e7ad923f7aac09a3c90e7a0d52a46fa3454' || 'registry.fedoraproject.org/fedora:45' }}
 jobs:
   plan:
     # A failed main push may leave current recipes without a successful
@@ -114,11 +114,14 @@ jobs:
             python3 -c 'import os,sys; sys.path.insert(0,"scripts"); import fedoralib; fedoralib.snapshot(os.environ["BASE_RELEASE"], int(os.environ["FEDORA_RELEASE"]))'
             options+=(--base-release "$BASE_RELEASE")
           fi
-          if [[ -n $BUILD_RUN ]]; then
+          if [[ -n $BUILD_RUN && ( $FEDORA_RELEASE != 44 || -n $BASE_RELEASE ) ]]; then
             read -r -a runs <<< "$BUILD_RUN"
             for run in "${runs[@]}"; do [[ $run =~ ^[0-9]+$ ]]; done
             printf 'action=publish\nrebuild=\nbase_release=%s\n' "$BASE_RELEASE" >> "$GITHUB_OUTPUT"
             jq -n --arg runs "$BUILD_RUN" '{explicit_runs: $runs}' > build-plan.json
+          elif [[ $FEDORA_RELEASE == 44 ]]; then
+            echo 'Fedora 44 is frozen: name the build run and the base release of the one fix to publish.' >&2
+            exit 1
           else
             python3 scripts/resolve-build-runs.py --fedora-release "$FEDORA_RELEASE" --repository "$GITHUB_REPOSITORY" "${options[@]}" \
               --output build-plan.json | tee -a "$GITHUB_STEP_SUMMARY"
@@ -234,6 +237,8 @@ jobs:
           fi
           read -r -a pending <<< "$DEFERRED"
           for name in "${pending[@]}"; do options+=(--defer "$name"); done
+          # Fedora 44 is frozen: its base snapshot is behind main on purpose.
+          [[ $FEDORA_RELEASE != 44 ]] || options+=(--keep-base)
           check=(--old base-rpms --new complete-rpms)
           [[ $ALLOW_DOWNGRADE != true ]] || check+=(--allow-downgrade)
           if docker run --rm --env FEDORA_RELEASE -v "$PWD:/src" -w /src "$FEDORA_IMAGE" bash -euo pipefail -c '
@@ -307,7 +312,7 @@ jobs:
   request-builds:
     needs: [plan, collect]
     if: >-
-      always() && needs.plan.outputs.dry-run != 'true' &&
+      always() && needs.plan.outputs.dry-run != 'true' && inputs.fedora-release != '44' &&
       (needs.plan.outputs.rebuild != '' || needs.collect.outputs.status == 'missing')
     runs-on: ubuntu-24.04
     permissions:

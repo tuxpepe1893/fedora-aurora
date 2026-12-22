@@ -17,4 +17,5 @@ jobs:
     uses: ./.github/workflows/deploy-snapshot.yml
     with:
       channel: stable
+      fedora-release: '45'
       release-tag: ${{ inputs.release-tag }}

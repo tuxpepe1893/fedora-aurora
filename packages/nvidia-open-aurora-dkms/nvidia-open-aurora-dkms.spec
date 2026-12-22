@@ -4,7 +4,7 @@
 
 Name: nvidia-open-aurora-dkms
 Version: 620.85.02
-Release: 2%{?dist}
+Release: 3%{?dist}
 Summary: NVIDIA open GPU kernel modules patched for Apple Silicon (16K, user4k, non-posted BARs)
 License: MIT AND GPL-2.0-only
 URL: https://github.com/NVIDIA/open-gpu-kernel-modules
@@ -56,6 +56,10 @@ fi
 %{_usrsrc}/%{dkms_name}-%{version}/
 
 %changelog
+* Mon Dec 21 2026 Ryan Murray <81541646+RyanTheTide@users.noreply.github.com> - 620.85.02-3
+- Rebuild with no functional change, so the repository also carries the source
+  package for this build.
+
 * Tue Dec 15 2026 DjDeveloperr <hey@djdev.me> - 620.85.02-2
 - Fix 3 s nvidia-drm flip event timeout deadlock on VT switch and suspend
   prepare by replacing drm_modeset_lock_all() with DRM_MODESET_LOCK_ALL_BEGIN/END

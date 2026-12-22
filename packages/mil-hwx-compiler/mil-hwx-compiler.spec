@@ -5,7 +5,7 @@
 %global __requires_exclude ^(libobjc|libgnustep-base)\.so.*$
 Name: mil-hwx-compiler
 Version: 0.3.6
-Release: 1%{?dist}
+Release: 2%{?dist}
 Summary: Open MIL to ANE HWX and ANEC compiler
 License: MIT AND LGPL-2.1-or-later
 URL: https://github.com/joshuaswarren/mil-hwx-compiler
@@ -57,6 +57,10 @@ bash %{SOURCE5} %{buildroot}%{_prefix} ..
 %license %{_datadir}/licenses/mil-hwx-compiler/
 
 %changelog
+* Mon Dec 21 2026 Ryan Murray <81541646+RyanTheTide@users.noreply.github.com> - 0.3.6-2
+- Rebuild with no functional change, so the repository also carries the source
+  package for this build.
+
 * Sun Dec 13 2026 Ryan Murray <ryan@aurorasilicon.org> - 0.3.6-1
 - Update mil-hwx-compiler to upstream release v0.3.6 (736d15505c).
 

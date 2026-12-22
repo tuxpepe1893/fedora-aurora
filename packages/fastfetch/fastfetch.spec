@@ -1,7 +1,7 @@
 %global commit 8c9d9c0449dd515e0088c4a60a38d2dc40c5ccd0
 Name:           fastfetch
 Version:        2.71.0
-Release:        1%{?dist}.aurora
+Release:        1%{?dist}.aurora2
 Summary:        Fast neofetch-like system information tool
 
 License:        MIT
@@ -113,6 +113,10 @@ mechanisms like multithreading and caching to finish as fast as possible.
 
 
 %changelog
+* Mon Dec 21 2026 Ryan Murray <81541646+RyanTheTide@users.noreply.github.com> - 2.71.0-1.aurora2
+- Rebuild with no functional change, so the repository also carries the source
+  package for this build.
+
 * Tue Nov 17 2026 Aurora Silicon <hey@djdev.me> - 2.71.0-1.aurora
 - Update to 2.71.0
 - Drop the A18 Pro backport, included upstream since 2.69.0

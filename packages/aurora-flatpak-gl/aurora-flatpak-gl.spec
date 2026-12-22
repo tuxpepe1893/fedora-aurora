@@ -17,9 +17,9 @@
 #
 # Source10 is mandatory. scripts/build-rpm builds it for both supported
 # runtimes (or consumes AURORA_FLATPAK_GL_REPO_TAR). Never publish settings alone.
-%{!?commit:%global commit 6ef90e9804236a94800b40cb21bde70a5c65434f}
+%{!?commit:%global commit ede6b1ff5d1eeb4d61f5219af67cbf8d30f9dca9}
 %{!?host_version:%global host_version 27.0.0}
-%{!?host_release:%global host_release 13%{?dist}.aurora}
+%{!?host_release:%global host_release 17%{?dist}.aurora}
 %global shortcommit %{sub %{commit} 1 12}
 %global debug_package %{nil}
 %global __requires_exclude_from ^%{_datadir}/aurora-flatpak-gl/
@@ -71,6 +71,8 @@ for s in $stamps; do
     [ "$(cat $s)" = %{commit} ] || { echo "$s is $(cat $s), not %{commit}" >&2; exit 1; }
 done
 python3 %{SOURCE3} "$repo" %{commit} 25.08 26.08
+# The check runs "ostree checkout", which leaves a 315 MB uncompressed cache.
+rm -rf "$repo/uncompressed-objects-cache"
 
 %posttrans
 # Report a failed setup with the retry command, but don't fail the transaction:
@@ -102,6 +104,19 @@ fi
 %{_datadir}/aurora-flatpak-gl/
 
 %changelog
+* Tue Dec 22 2026 Ryan Murray <ryan@aurorasilicon.org> - 27.0.0-17
+- Pin Mesa at ede6b1ff5d1e. 3D games: cut-out textures such as leaves
+  and fences no longer show wrong colours in the gaps.
+
+* Tue Dec 22 2026 Ryan Murray <ryan@aurorasilicon.org> - 27.0.0-16
+- Rebuild in step with mesa-aurora-fex-guest (x86 expat fix).
+
+* Mon Dec 21 2026 Aurora Silicon <hey@djdev.me> - 27.0.0-15
+- Follow host Mesa at 5670561c7f70 (includes mesa#3276 Apple vendor ID 0x106b replacing 0x10005 and mesa#3396 32-bit allocation size_t fix).
+
+* Mon Dec 21 2026 Ryan Murray <81541646+RyanTheTide@users.noreply.github.com> - 27.0.0-14
+- Package the shared Mesa build when it is available; same Mesa source.
+
 * Mon Dec 21 2026 Aurora Silicon <hey@djdev.me> - 27.0.0-13
 - Follow host Mesa at 6ef90e980423.
 

@@ -1,0 +1,31 @@
+From 1d51b8ab793693b641d7607a6151e9a65d769235 Mon Sep 17 00:00:00 2001
+From: Cameron VanNatta <33290963+Noremacam@users.noreply.github.com>
+Date: Sun, 20 Dec 2026 09:55:28 -0500
+Subject: [PATCH] compositor: Match dark SSD outer border pixel to libadwaita
+
+Use a translucent dark outer border (rgba(0,0,0,0.27)) instead of
+rgba(255,255,255,0.14) in dark mode so the outermost border pixel
+matches libadwaita CSD windows instead of glowing brighter against
+colored backgrounds.
+
+Signed-off-by: Cameron VanNatta <33290963+Noremacam@users.noreply.github.com>
+---
+ src/compositor/meta-window-decoration.c | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/src/compositor/meta-window-decoration.c b/src/compositor/meta-window-decoration.c
+index cc8ddff..d532dd2 100644
+--- a/src/compositor/meta-window-decoration.c
++++ b/src/compositor/meta-window-decoration.c
+@@ -166,7 +166,7 @@ static const CoglColor foreground_colors[2][2] = {
+ };
+ static const CoglColor border_colors[2] = {
+   COGL_COLOR_INIT (0x00, 0x00, 0x00, 0x3b),
+-  COGL_COLOR_INIT (0xff, 0xff, 0xff, 0x24),
++  COGL_COLOR_INIT (0x00, 0x00, 0x00, 0x45),
+ };
+ 
+ static gboolean
+-- 
+2.56.1
+

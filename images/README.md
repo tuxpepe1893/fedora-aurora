@@ -1,6 +1,6 @@
 # Aurora Fedora Remix
 
-This directory contains the Fedora image producer for the native Aurora installer. The default release is Fedora 45 (GNOME 51, `fedora-gnome`) with a pinned Fedora Asahi KIWI description, Aurora's hardware packages and Aurora's own release identity; Fedora 44 (`--fedora-release 44`), KDE Plasma (`fedora-kde`) and minimal (`fedora-minimal`) remain supported under the same package and boot contracts. Follow [the release procedure](../RELEASING.md) to qualify and promote a compatible package, image, catalog and application set.
+This directory contains the Fedora image producer for the native Aurora installer. The default release is Fedora 45 (GNOME 51, `fedora-gnome`) with a pinned Fedora Asahi KIWI description, Aurora's hardware packages and Aurora's own release identity; KDE Plasma (`fedora-kde`) and minimal (`fedora-minimal`) follow the same package and boot contracts. Fedora 44 is frozen: `images.yml` no longer builds it, and `--fedora-release 44` only prepares its description locally. Follow [the release procedure](../RELEASING.md) to qualify and promote a compatible package, image, catalog and application set.
 
 `configure.py` prepares the image description. It validates the source revision and repository signing key, replaces the upstream hardware and branding package selections, and keeps the Fedora partition layout. Native image builds retain filesystem bundles and package/initramfs inventories. Signed installer payload publication is a separate workflow with its own resource compatibility and hardware qualification gates.
 
@@ -9,8 +9,8 @@ This directory contains the Fedora image producer for the native Aurora installe
 Requirements: Python 3.9+, Git and GnuPG. The image worker additionally needs a native AArch64 Linux host with KIWI and its Fedora build dependencies.
 
 ```sh
-git clone --branch f44 https://forge.fedoraproject.org/asahi/kiwi-descriptions.git upstream-kiwi
-git -C upstream-kiwi checkout bf502c9e39d99e7be58f60b976d09b1e7ef711c4
+git clone --branch f45 https://forge.fedoraproject.org/asahi/kiwi-descriptions.git upstream-kiwi
+git -C upstream-kiwi checkout cfca689774f52563c6c3ce992b10a09d48e7663d
 python3 images/configure.py \
   --upstream upstream-kiwi \
   --output out/fedora-kde \
@@ -22,7 +22,7 @@ python3 images/configure.py \
 
 The repository URL and public key must belong to the RPM set being tested. The script records their identities and produces the exact KIWI build command in `aurora-image.json`. The repository must provide all listed Aurora RPMs before that command can build an image. `fedora-gnome` and `fedora-minimal` select the other descriptions.
 
-The upstream description and its GPL-3.0-or-later license are copied into the generated directory. `upstream.json` records the exact Fedora 44 source revision and `upstream-f45.json` the Fedora 45 one; `--fedora-release 45` selects the latter, and `scripts/build-image` picks the lock that matches the builder's Fedora release. Fedora Asahi Remix moved its repositories from pagure.io to forge.fedoraproject.org; the pagure copy no longer receives changes. The producer leaves that checkout untouched and refuses to overwrite an existing output directory.
+The upstream description and its GPL-3.0-or-later license are copied into the generated directory. `upstream-f45.json` records the exact Fedora 45 source revision, the default, and `upstream.json` the Fedora 44 one; `scripts/build-image` picks the lock that matches the builder's Fedora release. Fedora Asahi Remix moved its repositories from pagure.io to forge.fedoraproject.org; the pagure copy no longer receives changes. The producer leaves that checkout untouched and refuses to overwrite an existing output directory.
 
 ## Image and package contracts
 
@@ -61,7 +61,7 @@ The first command tests profile selection, repository/key binding, source pinnin
 
 Current producer: `scripts/build-image fedora-minimal` (or `fedora-kde` / `fedora-gnome`) runs the pinned KIWI build on a disposable privileged native AArch64 worker. The manual **Native Fedora Aurora images** workflow supplies this environment and retains a compressed raw image, build log and source/repository receipt. Raw images are candidate artifacts; installer payload assembly and physical qualification remain separate gates.
 
-The signed development feed is live at [the Aurora Fedora repository](https://aurorasilicon.org/fedora-aurora/44/testing/aarch64/). Its public key is committed under `keys/`. The kernel core RPM uses Fedora grubby's `20-grub.install` to copy its matching DTBs from `/usr/lib/modules/$version/dtb` into `/boot/dtb-$version`; `10-devicetree.install` selects that version for U-Boot. No separate DTB-copy hook is needed.
+The signed development feed is live at [the Aurora Fedora repository](https://aurorasilicon.org/fedora-aurora/). Its public key is committed under `keys/`. The kernel core RPM uses Fedora grubby's `20-grub.install` to copy its matching DTBs from `/usr/lib/modules/$version/dtb` into `/boot/dtb-$version`; `10-devicetree.install` selects that version for U-Boot. No separate DTB-copy hook is needed.
 
 ### Firmware for accessories
 

@@ -1,10 +1,10 @@
-From 89318ed91e6e5eb256247caf07f0b2708de9eb9d Mon Sep 17 00:00:00 2001
-From: tuxpepe1893 <95068538+tuxpepe1893@users.noreply.github.com>
-Date: Mon, 21 Dec 2026 10:51:12 +0200
-Subject: [PATCH] secboot: backport the enforcing owner template to the Fedora
- b23 J614s sources
+From b7dfa1bced741f0c190e702b9505e7192f7ebe81 Mon Sep 17 00:00:00 2001
+From: David Tal <95068538+tuxpepe1893@users.noreply.github.com>
+Date: Tue, 22 Dec 2026 09:34:24 +0200
+Subject: [PATCH] secboot: port the optional owner template to Fedora b23.1
+ with the J614s fix
 
-Apply the stage 2 payload and SEP verdict code from the local Aura series through feca8dfd. Retain the canonical Stage 1 and the release hardware support baseline.
+Signed-off-by: David Tal <95068538+tuxpepe1893@users.noreply.github.com>
 ---
  src/payload.c                     |  32 +++++--
  src/secboot.c                     | 145 ++++++++++++++++++++++++------
@@ -646,6 +646,3 @@ index e45ac057..0641358f 100644
      elif a.cmd == "fill-keys":
          img = open(a.inp, "rb").read()
          magic = b"AURORA-S1-KEY01\0"
--- 
-2.56.1
-

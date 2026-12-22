@@ -19,7 +19,7 @@ Epoch:          1
 # aurora12: fp_device_get_password_required() for front-ends.
 # aurora13: a close requested during suspend runs once the device resumes.
 # aurora14: ENOSPC is reported as DATA_FULL, paired with fprintd's no-GC guard.
-Release:        1%{?dist}.aurora15
+Release:        1%{?dist}.aurora16
 Summary:        Toolkit for fingerprint scanner
 
 # Automatically converted from old format: LGPLv2+ - review is highly recommended.
@@ -218,6 +218,10 @@ python3 %{SOURCE1004} libfprint/drivers/aurora/aurora.c
 %{_datadir}/installed-tests/libfprint-2/
 
 %changelog
+* Mon Dec 21 2026 Ryan Murray <81541646+RyanTheTide@users.noreply.github.com> - 1:1.94.100-1.aurora16
+- Rebuild with no functional change, so the repository also carries the source
+  package for this build.
+
 * Thu Dec 17 2026 Ryan Murray <ryan@aurorasilicon.org> - 1:1.94.100-1.aurora15
 - New release for the serial test run (b0cf981): the spec changed at
   aurora14 after that build was published, and the publisher refuses a
