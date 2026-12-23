@@ -9,6 +9,9 @@
 # 1 once the pinned source has no monitor (aura#77); %%prep checks it. Such an aura
 # moves the kernel into the CTXR window, so it requires a kernel built with
 # CONFIG_ARM64_CTXR_EXECMEM, which kernel-aurora-core provides as aurora-ctxr-execmem.
+# Opt-in build of the owner Stage 2 template with GL2 page-table monitor
+# (SPRR W+X). Disabled by default so standard aura builds stay unchanged.
+%bcond_with gl2_ptmon
 %global monitor_free 1
 Name: aura
 Version: 1.0.0~b23.2
@@ -103,7 +106,7 @@ make %{?_smp_mflags} BUILDSTD=1 RELEASE=1 CHAINLOADING=1 ESP_STAGE2=1 USE_CLANG=
 # the updater fills that slot using the explicitly configured public key.
 pushd ../aura-owner
 python3 -c 'import sys; sys.stdout.buffer.write(bytes(32))' > ../empty.pub
-make %{?_smp_mflags} BUILDSTD=1 RELEASE=1 CHAINLOADING=1 ESP_STAGE2=1 USE_CLANG=1 BUILTIN_LOGO=aurora SECBOOT=enforce SECBOOT_FLAVOUR=secure SECBOOT_PUBKEY=../empty.pub AURA_VERSION_TAG=%{owner_release_tag}
+make %{?_smp_mflags} BUILDSTD=1 RELEASE=1 CHAINLOADING=1 ESP_STAGE2=1 USE_CLANG=1 BUILTIN_LOGO=aurora SECBOOT=enforce SECBOOT_FLAVOUR=secure SECBOOT_PUBKEY=../empty.pub AURA_VERSION_TAG=%{owner_release_tag} %{?with_gl2_ptmon:GL2_PTMON=1}
 popd
 
 %check

@@ -29,10 +29,10 @@ index 87540af..1441aee 100644
    libxmlb = dependency(
 diff --git a/plugins/apple-silicon/README.md b/plugins/apple-silicon/README.md
 new file mode 100644
-index 0000000..3077116
+index 0000000..1111111
 --- /dev/null
 +++ b/plugins/apple-silicon/README.md
-@@ -0,0 +1,30 @@
+@@ -0,0 +1,38 @@
 +# Apple Silicon
 +
 +This Linux plugin reads the [Aura v1 boot record](https://github.com/aurora-silicon/aura/blob/main/docs/secure-boot.md)
@@ -51,24 +51,32 @@ index 0000000..3077116
 +All records must have a complete, nonzero digest and agree with the summary.
 +Missing or conflicting evidence leaves a claimed success unreported.
 +
++The GL2 page-table monitor check (`org.fwupd.hsi.Apple.Gl2Ptmon`) reads both
++`/sys/firmware/devicetree/base/firmware/gl2-ptmon` (`compatible` and
++`aurora,mode`) and `/sys/kernel/apple_gl2_ptmon/{mode,armed_cpus,total_cpus,mon_errs}`.
++It reports enabled only when the device tree and kernel runtime agree on `full`
++mode, all CPUs are armed, and `mon_errs` is zero. `regs` bring-up mode provides
++no security isolation and is reported as not enabled; missing runtime telemetry
++is reported as unknown with `MISSING_DATA`.
++
 +The SEP check reports a bound driver. The root check identifies a direct LUKS
 +mapping, and skips unfamiliar block stacks. Neither proves that user data is
 +protected by the Secure Enclave. The plugin does not update firmware.
 +
 +## External Interface Access
 +
-+Read-only access to the Linux device tree, platform driver bindings, root mount
-+source and block device metadata.
++Read-only access to the Linux device tree, `/sys/kernel/apple_gl2_ptmon`,
++platform driver bindings, root mount source and block device metadata.
 +
 +## Version Considerations
 +
 +This plugin is built in to fwupd on Linux.
 diff --git a/plugins/apple-silicon/fu-apple-silicon-plugin.c b/plugins/apple-silicon/fu-apple-silicon-plugin.c
 new file mode 100644
-index 0000000..e3df52b
+index 0000000..1111111
 --- /dev/null
 +++ b/plugins/apple-silicon/fu-apple-silicon-plugin.c
-@@ -0,0 +1,403 @@
+@@ -0,0 +1,551 @@
 +/*
 + * Copyright 2026 Ryan Murray <ryan@aurorasilicon.org>
 + *
@@ -77,6 +85,7 @@ index 0000000..e3df52b
 +
 +#include "config.h"
 +
++#include <errno.h>
 +#include <gio/gunixmounts.h>
 +#include <sys/stat.h>
 +#include <sys/sysmacros.h>
@@ -425,6 +434,139 @@ index 0000000..e3df52b
 +	return FALSE;
 +}
 +
++static gchar *
++fu_apple_silicon_plugin_read_sysfs_string(const gchar *dir, const gchar *name)
++{
++	g_autofree gchar *fn = g_build_filename(dir, name, NULL);
++	g_autofree gchar *buf = NULL;
++	gsize len = 0;
++	if (!g_file_get_contents(fn, &buf, &len, NULL) || len == 0 ||
++	    memchr(buf, '\0', len) != NULL)
++		return NULL;
++	g_strchomp(buf);
++	if (buf[0] == '\0')
++		return NULL;
++	return g_steal_pointer(&buf);
++}
++
++static gboolean
++fu_apple_silicon_plugin_read_sysfs_u64(const gchar *dir, const gchar *name, guint64 *out)
++{
++	g_autofree gchar *value = fu_apple_silicon_plugin_read_sysfs_string(dir, name);
++	gchar *end = NULL;
++	guint64 parsed;
++
++	if (value == NULL)
++		return FALSE;
++	for (const gchar *p = value; *p != '\0'; p++) {
++		if (!g_ascii_isdigit(*p))
++			return FALSE;
++	}
++	errno = 0;
++	parsed = g_ascii_strtoull(value, &end, 10);
++	if (errno != 0 || end == value || *end != '\0')
++		return FALSE;
++	*out = parsed;
++	return TRUE;
++}
++
++static void
++fu_apple_silicon_plugin_add_gl2_ptmon(FuPlugin *plugin,
++				      FuSecurityAttrs *attrs,
++				      const gchar *dt_dir,
++				      const gchar *sysfs_dir)
++{
++	gboolean dt_exists = dt_dir != NULL && g_file_test(dt_dir, G_FILE_TEST_IS_DIR);
++	gboolean sysfs_exists = sysfs_dir != NULL && g_file_test(sysfs_dir, G_FILE_TEST_IS_DIR);
++	gboolean dt_compat;
++	g_autofree gchar *dt_mode = NULL;
++	g_autofree gchar *sysfs_mode = NULL;
++	guint64 armed = 0;
++	guint64 total = 0;
++	guint64 mon_errs = 0;
++	gboolean have_armed;
++	gboolean have_total;
++	gboolean have_errs;
++	FwupdSecurityAttrResult result;
++	const gchar *description;
++	gboolean missing_data = FALSE;
++
++	if (!dt_exists && !sysfs_exists)
++		return;
++
++	dt_compat = dt_exists && fu_apple_silicon_plugin_is_compatible(dt_dir, "aurora,gl2-ptmon-v2");
++	dt_mode = dt_exists ? fu_apple_silicon_plugin_read_string(dt_dir, "aurora,mode") : NULL;
++	sysfs_mode = sysfs_exists ? fu_apple_silicon_plugin_read_sysfs_string(sysfs_dir, "mode")
++				  : NULL;
++	have_armed =
++	    sysfs_exists && fu_apple_silicon_plugin_read_sysfs_u64(sysfs_dir, "armed_cpus", &armed);
++	have_total =
++	    sysfs_exists && fu_apple_silicon_plugin_read_sysfs_u64(sysfs_dir, "total_cpus", &total);
++	have_errs = sysfs_exists &&
++		    fu_apple_silicon_plugin_read_sysfs_u64(sysfs_dir, "mon_errs", &mon_errs);
++
++	if (dt_exists && !dt_compat) {
++		result = FWUPD_SECURITY_ATTR_RESULT_NOT_VALID;
++		description = "Device tree firmware/gl2-ptmon does not report compatible "
++			      "aurora,gl2-ptmon-v2.";
++	} else if (dt_mode != NULL && sysfs_mode != NULL && !g_str_equal(dt_mode, sysfs_mode)) {
++		result = FWUPD_SECURITY_ATTR_RESULT_NOT_VALID;
++		description = "Device tree and kernel runtime disagree on the GL2 page-table "
++			      "monitor mode.";
++	} else if (g_strcmp0(dt_mode, "regs") == 0 || g_strcmp0(sysfs_mode, "regs") == 0) {
++		result = FWUPD_SECURITY_ATTR_RESULT_NOT_ENABLED;
++		description = "GL2 monitor is in register bring-up mode (regs), which provides no "
++			      "security isolation or page-table W+X enforcement.";
++	} else if (g_strcmp0(dt_mode, "off") == 0 || g_strcmp0(sysfs_mode, "off") == 0) {
++		result = FWUPD_SECURITY_ATTR_RESULT_NOT_ENABLED;
++		description = "GL2 page-table monitor is disabled.";
++	} else if (dt_mode != NULL && !g_str_equal(dt_mode, "full")) {
++		result = FWUPD_SECURITY_ATTR_RESULT_NOT_VALID;
++		description = "Device tree reports an unrecognized GL2 page-table monitor mode.";
++	} else if (sysfs_mode != NULL && !g_str_equal(sysfs_mode, "full")) {
++		result = FWUPD_SECURITY_ATTR_RESULT_NOT_VALID;
++		description = "Kernel runtime reports an unrecognized GL2 page-table monitor mode.";
++	} else if (dt_mode == NULL || sysfs_mode == NULL || !have_armed || !have_total ||
++		   !have_errs) {
++		result = FWUPD_SECURITY_ATTR_RESULT_UNKNOWN;
++		missing_data = TRUE;
++		description = dt_mode != NULL
++				  ? "Device tree advertises full GL2 monitor mode, but kernel "
++				    "runtime sysfs telemetry is incomplete or missing."
++				  : "GL2 page-table monitor evidence is incomplete; cannot verify "
++				    "runtime enforcement.";
++	} else if (total == 0 || armed > total) {
++		result = FWUPD_SECURITY_ATTR_RESULT_NOT_VALID;
++		description = "Kernel runtime reported invalid GL2 page-table monitor CPU counts.";
++	} else if (mon_errs > 0) {
++		result = FWUPD_SECURITY_ATTR_RESULT_NOT_VALID;
++		description = "Kernel runtime reported GL2 page-table monitor errors.";
++	} else if (armed < total) {
++		result = FWUPD_SECURITY_ATTR_RESULT_NOT_ENABLED;
++		description = "GL2 page-table monitor is not armed on all CPUs.";
++	} else {
++		result = FWUPD_SECURITY_ATTR_RESULT_ENABLED;
++		description = "GL2 page-table monitor is active in full mode on all CPUs with "
++			      "zero monitor errors.";
++	}
++
++	{
++		g_autoptr(FwupdSecurityAttr) attr =
++		    fu_plugin_security_attr_new(plugin, "org.fwupd.hsi.Apple.Gl2Ptmon");
++		fwupd_security_attr_set_name(attr, "GL2 page-table monitor (SPRR W+X)");
++		fwupd_security_attr_set_title(attr, "GL2 page-table monitor (SPRR W+X)");
++		fwupd_security_attr_set_description(attr, description);
++		fwupd_security_attr_add_flag(attr, FWUPD_SECURITY_ATTR_FLAG_RUNTIME_ISSUE);
++		fwupd_security_attr_set_result_success(attr, FWUPD_SECURITY_ATTR_RESULT_ENABLED);
++		fwupd_security_attr_set_result(attr, result);
++		if (result == FWUPD_SECURITY_ATTR_RESULT_ENABLED)
++			fwupd_security_attr_add_flag(attr, FWUPD_SECURITY_ATTR_FLAG_SUCCESS);
++		if (missing_data)
++			fwupd_security_attr_add_flag(attr, FWUPD_SECURITY_ATTR_FLAG_MISSING_DATA);
++		fu_security_attrs_append(attrs, attr);
++	}
++}
++
 +static void
 +fu_apple_silicon_plugin_add_security_attrs(FuPlugin *plugin, FuSecurityAttrs *attrs)
 +{
@@ -438,10 +580,22 @@ index 0000000..e3df52b
 +							  "chosen",
 +							  "aurora,boot-security",
 +							  NULL);
++	g_autofree gchar *gl2_dt = fu_context_build_filename(ctx,
++							     NULL,
++							     FU_PATH_KIND_SYSFSDIR_FW,
++							     "devicetree",
++							     "base",
++							     "firmware",
++							     "gl2-ptmon",
++							     NULL);
++	g_autofree gchar *gl2_sysfs =
++	    sysfs != NULL ? g_build_filename(sysfs, "kernel", "apple_gl2_ptmon", NULL) : NULL;
 +	gboolean sep = sysfs != NULL && fu_apple_silicon_plugin_has_sep(sysfs);
 +	gboolean record =
 +	    dir != NULL && fu_apple_silicon_plugin_is_compatible(dir, "aurora,boot-security-v1");
-+	if (!record && !sep)
++	gboolean gl2_present = (gl2_dt != NULL && g_file_test(gl2_dt, G_FILE_TEST_IS_DIR)) ||
++			       (gl2_sysfs != NULL && g_file_test(gl2_sysfs, G_FILE_TEST_IS_DIR));
++	if (!record && !sep && !gl2_present)
 +		return;
 +	if (sep)
 +		fu_apple_silicon_plugin_add_attr(
@@ -457,7 +611,9 @@ index 0000000..e3df52b
 +		fu_apple_silicon_plugin_add_policy(plugin, attrs, dir);
 +		fu_apple_silicon_plugin_add_boot(plugin, attrs, dir);
 +	}
-+	if (sysfs != NULL)
++	if (gl2_present)
++		fu_apple_silicon_plugin_add_gl2_ptmon(plugin, attrs, gl2_dt, gl2_sysfs);
++	if ((record || sep) && sysfs != NULL)
 +		fu_apple_silicon_plugin_add_root(plugin, attrs, sysfs);
 +}
 +
@@ -495,10 +651,10 @@ index 0000000..d947681
 +		     FuPlugin)
 diff --git a/plugins/apple-silicon/fu-self-test.c b/plugins/apple-silicon/fu-self-test.c
 new file mode 100644
-index 0000000..9d1312f
+index 0000000..1111111
 --- /dev/null
 +++ b/plugins/apple-silicon/fu-self-test.c
-@@ -0,0 +1,389 @@
+@@ -0,0 +1,509 @@
 +/*
 + * Copyright 2026 Ryan Murray <ryan@aurorasilicon.org>
 + *
@@ -878,6 +1034,125 @@ index 0000000..9d1312f
 +	}
 +}
 +
++static void
++fu_apple_silicon_write_sysfs(const gchar *dir, const gchar *name, const gchar *value)
++{
++	g_autofree gchar *fn = g_build_filename(dir, name, NULL);
++	g_assert_true(g_file_set_contents(fn, value, strlen(value), NULL));
++}
++
++static void
++fu_apple_silicon_gl2_ptmon_func(void)
++{
++	const gchar *id = "org.fwupd.hsi.Apple.Gl2Ptmon";
++	const struct {
++		gboolean dt_present;
++		const gchar *dt_compat;
++		const gchar *dt_mode;
++		gboolean sysfs_present;
++		const gchar *sysfs_mode;
++		const gchar *armed;
++		const gchar *total;
++		const gchar *errs;
++		FwupdSecurityAttrResult expected;
++		gboolean expect_success;
++		gboolean expect_missing;
++	} cases[] = {
++	    /* neither DT nor sysfs present -> omitted */
++	    {FALSE, NULL, NULL, FALSE, NULL, NULL, NULL, NULL, FWUPD_SECURITY_ATTR_RESULT_UNKNOWN, FALSE, FALSE},
++	    /* full mode, all CPUs armed, zero errors -> ENABLED + SUCCESS */
++	    {TRUE, "aurora,gl2-ptmon-v2", "full", TRUE, "full\n", "10\n", "10\n", "0\n", FWUPD_SECURITY_ATTR_RESULT_ENABLED, TRUE, FALSE},
++	    /* regs bring-up mode -> NOT_ENABLED */
++	    {TRUE, "aurora,gl2-ptmon-v2", "regs", TRUE, "regs\n", "10\n", "10\n", "0\n", FWUPD_SECURITY_ATTR_RESULT_NOT_ENABLED, FALSE, FALSE},
++	    /* off mode -> NOT_ENABLED */
++	    {TRUE, "aurora,gl2-ptmon-v2", "off", TRUE, "off\n", "0\n", "10\n", "0\n", FWUPD_SECURITY_ATTR_RESULT_NOT_ENABLED, FALSE, FALSE},
++	    /* DT says full, sysfs missing -> UNKNOWN + MISSING_DATA */
++	    {TRUE, "aurora,gl2-ptmon-v2", "full", FALSE, NULL, NULL, NULL, NULL, FWUPD_SECURITY_ATTR_RESULT_UNKNOWN, FALSE, TRUE},
++	    /* DT missing, sysfs says full -> UNKNOWN + MISSING_DATA */
++	    {FALSE, NULL, NULL, TRUE, "full\n", "10\n", "10\n", "0\n", FWUPD_SECURITY_ATTR_RESULT_UNKNOWN, FALSE, TRUE},
++	    /* DT/sysfs mismatch -> NOT_VALID */
++	    {TRUE, "aurora,gl2-ptmon-v2", "full", TRUE, "regs\n", "10\n", "10\n", "0\n", FWUPD_SECURITY_ATTR_RESULT_NOT_VALID, FALSE, FALSE},
++	    /* wrong compatible -> NOT_VALID */
++	    {TRUE, "aurora,gl2-ptmon-v1", "full", TRUE, "full\n", "10\n", "10\n", "0\n", FWUPD_SECURITY_ATTR_RESULT_NOT_VALID, FALSE, FALSE},
++	    /* partial CPU arming -> NOT_ENABLED */
++	    {TRUE, "aurora,gl2-ptmon-v2", "full", TRUE, "full\n", "8\n", "10\n", "0\n", FWUPD_SECURITY_ATTR_RESULT_NOT_ENABLED, FALSE, FALSE},
++	    /* monitor errors > 0 -> NOT_VALID */
++	    {TRUE, "aurora,gl2-ptmon-v2", "full", TRUE, "full\n", "10\n", "10\n", "1\n", FWUPD_SECURITY_ATTR_RESULT_NOT_VALID, FALSE, FALSE},
++	    /* invalid counts: total=0 or armed>total -> NOT_VALID */
++	    {TRUE, "aurora,gl2-ptmon-v2", "full", TRUE, "full\n", "0\n", "0\n", "0\n", FWUPD_SECURITY_ATTR_RESULT_NOT_VALID, FALSE, FALSE},
++	    {TRUE, "aurora,gl2-ptmon-v2", "full", TRUE, "full\n", "12\n", "10\n", "0\n", FWUPD_SECURITY_ATTR_RESULT_NOT_VALID, FALSE, FALSE},
++	    /* malformed numeric sysfs -> UNKNOWN + MISSING_DATA */
++	    {TRUE, "aurora,gl2-ptmon-v2", "full", TRUE, "full\n", "10\n", "10\n", "bad\n", FWUPD_SECURITY_ATTR_RESULT_UNKNOWN, FALSE, TRUE},
++	    /* unknown sysfs mode -> NOT_VALID */
++	    {FALSE, NULL, NULL, TRUE, "unknown\n", "0\n", "10\n", "0\n", FWUPD_SECURITY_ATTR_RESULT_NOT_VALID, FALSE, FALSE},
++	};
++
++	for (guint i = 0; i < G_N_ELEMENTS(cases); i++) {
++		g_autoptr(FuContext) ctx = fu_context_new_full(FU_CONTEXT_FLAG_NO_QUIRKS);
++		g_autoptr(FuPlugin) plugin =
++		    fu_plugin_new_from_gtype(fu_apple_silicon_plugin_get_type(), ctx);
++		g_autoptr(GError) error = NULL;
++		g_autoptr(FuTemporaryDirectory) tmp =
++		    fu_temporary_directory_new("apple-gl2-ptmon", &error);
++		g_autoptr(FuSecurityAttrs) attrs = fu_security_attrs_new();
++		g_autoptr(FwupdSecurityAttr) attr = NULL;
++		g_assert_no_error(error);
++		fu_path_store_set_tmpdir(fu_context_get_path_store(ctx),
++					 FU_PATH_KIND_SYSFSDIR_FW,
++					 tmp);
++		fu_path_store_set_tmpdir(fu_context_get_path_store(ctx),
++					 FU_PATH_KIND_SYSFSDIR,
++					 tmp);
++		if (cases[i].dt_present) {
++			g_autofree gchar *dt = fu_temporary_directory_build(tmp,
++									    "devicetree",
++									    "base",
++									    "firmware",
++									    "gl2-ptmon",
++									    NULL);
++			g_assert_cmpint(g_mkdir_with_parents(dt, 0700), ==, 0);
++			if (cases[i].dt_compat != NULL)
++				fu_apple_silicon_write_string(dt, "compatible", cases[i].dt_compat);
++			if (cases[i].dt_mode != NULL)
++				fu_apple_silicon_write_string(dt, "aurora,mode", cases[i].dt_mode);
++		}
++		if (cases[i].sysfs_present) {
++			g_autofree gchar *sys = fu_temporary_directory_build(tmp,
++									     "kernel",
++									     "apple_gl2_ptmon",
++									     NULL);
++			g_assert_cmpint(g_mkdir_with_parents(sys, 0700), ==, 0);
++			if (cases[i].sysfs_mode != NULL)
++				fu_apple_silicon_write_sysfs(sys, "mode", cases[i].sysfs_mode);
++			if (cases[i].armed != NULL)
++				fu_apple_silicon_write_sysfs(sys, "armed_cpus", cases[i].armed);
++			if (cases[i].total != NULL)
++				fu_apple_silicon_write_sysfs(sys, "total_cpus", cases[i].total);
++			if (cases[i].errs != NULL)
++				fu_apple_silicon_write_sysfs(sys, "mon_errs", cases[i].errs);
++		}
++		fu_plugin_runner_add_security_attrs(plugin, attrs);
++		attr = fu_security_attrs_get_by_appstream_id(attrs, id, NULL);
++		if (!cases[i].dt_present && !cases[i].sysfs_present) {
++			g_assert_null(attr);
++			continue;
++		}
++		g_assert_nonnull(attr);
++		g_assert_cmpstr(fwupd_security_attr_get_title(attr),
++				==,
++				"GL2 page-table monitor (SPRR W+X)");
++		g_assert_cmpint(fwupd_security_attr_get_result(attr), ==, cases[i].expected);
++		g_assert_cmpint(
++		    fwupd_security_attr_has_flag(attr, FWUPD_SECURITY_ATTR_FLAG_SUCCESS),
++		    ==,
++		    cases[i].expect_success);
++		g_assert_cmpint(
++		    fwupd_security_attr_has_flag(attr, FWUPD_SECURITY_ATTR_FLAG_MISSING_DATA),
++		    ==,
++		    cases[i].expect_missing);
++	}
++}
++
 +int
 +main(int argc, char **argv)
 +{
@@ -886,6 +1161,7 @@ index 0000000..9d1312f
 +	g_test_add_func("/apple-silicon/policy", fu_apple_silicon_policy_func);
 +	g_test_add_func("/apple-silicon/boot", fu_apple_silicon_boot_func);
 +	g_test_add_func("/apple-silicon/handoff", fu_apple_silicon_handoff_func);
++	g_test_add_func("/apple-silicon/gl2-ptmon", fu_apple_silicon_gl2_ptmon_func);
 +	return g_test_run();
 +}
 diff --git a/plugins/apple-silicon/meson.build b/plugins/apple-silicon/meson.build

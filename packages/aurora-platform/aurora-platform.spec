@@ -3,7 +3,7 @@
 
 Name: aurora-platform
 Version: 44
-Release: 99%{?dist}
+Release: 100%{?dist}
 Summary: Aurora Apple Silicon hardware stack
 License: MIT
 URL: https://github.com/aurora-silicon/fedora-aurora
@@ -90,6 +90,19 @@ Source166: 90-aurora-egpu-initrd.conf
 Source167: 04-iscsi
 Source168: aurora-install-keys
 Source169: aurora-install-keys.service
+Source170: aurora-verified-root
+Source171: aurora-verified-root-commit.service
+Source172: aurora-verified-root-README.md
+Source173: verified-root-module-setup.sh
+Source174: aurora-verified-root-select
+Source175: aurora-verified-root-verity
+Source176: aurora-verified-root-state
+Source177: aurora-verified-root-select.service
+Source178: aurora-verified-root-verify.service
+Source179: aurora-precheck.conf
+Source180: aurora-sysroot.conf
+Source181: aurora-unlock.conf
+Source182: aurora-mounted.conf
 
 %description
 Aurora Apple Silicon hardware stack.
@@ -241,6 +254,19 @@ GDM login screen, and the lock screen. On notchless displays, cropped
 (notch-hidden) mode, or external primary monitors it leaves GNOME's centred
 clock and top-bar height unchanged.
 
+%package -n aurora-verified-root
+Summary: Verified read-only dm-verity A/B root with authenticated LUKS2 state
+License: MIT
+Requires: python3 dracut cryptsetup device-mapper systemd util-linux gawk
+Requires: aurora-secboot
+
+%description -n aurora-verified-root
+Opt-in verified read-only dm-verity A/B root paired with an authenticated
+writable LUKS2 state volume (/var and /var/home) and owner-signed Unified
+Kernel Images managed by aurora-secboot. Installs the aurora-verified-root CLI,
+the 95aurora-verified-root Fedora dracut module, and the boot-confirmation
+service for one-shot A/B trials.
+
 %prep
 %setup -q -c -T
 cp -p %{SOURCE109} .
@@ -333,6 +359,22 @@ install -Dm644 %{SOURCE122} %{buildroot}%{_unitdir}/kdump.service.d/50-aurora-kd
 install -Dm755 %{SOURCE123} %{buildroot}%{_libexecdir}/aurora/aurora-kdump-setup
 install -Dm755 %{SOURCE124} %{buildroot}%{_prefix}/lib/dracut/modules.d/99aurora-kdump-clock/module-setup.sh
 install -Dm755 %{SOURCE125} %{buildroot}%{_prefix}/lib/dracut/modules.d/99aurora-kdump-clock/aurora-kdump-clock.sh
+# aurora-verified-root (opt-in verified read-only dm-verity A/B root)
+install -Dm755 %{SOURCE170} %{buildroot}%{_bindir}/aurora-verified-root
+install -Dm644 %{SOURCE171} %{buildroot}%{_unitdir}/aurora-verified-root-commit.service
+install -Dm644 %{SOURCE172} %{buildroot}%{_docdir}/aurora-verified-root/README.md
+install -Dm755 %{SOURCE173} %{buildroot}%{_prefix}/lib/dracut/modules.d/95aurora-verified-root/module-setup.sh
+install -Dm755 %{SOURCE174} %{buildroot}%{_prefix}/lib/dracut/modules.d/95aurora-verified-root/aurora-verified-root-select
+install -Dm755 %{SOURCE175} %{buildroot}%{_prefix}/lib/dracut/modules.d/95aurora-verified-root/aurora-verified-root-verity
+install -Dm755 %{SOURCE176} %{buildroot}%{_prefix}/lib/dracut/modules.d/95aurora-verified-root/aurora-verified-root-state
+install -Dm644 %{SOURCE177} %{buildroot}%{_prefix}/lib/dracut/modules.d/95aurora-verified-root/aurora-verified-root-select.service
+install -Dm644 %{SOURCE178} %{buildroot}%{_prefix}/lib/dracut/modules.d/95aurora-verified-root/aurora-verified-root-verify.service
+install -Dm644 %{SOURCE179} %{buildroot}%{_prefix}/lib/dracut/modules.d/95aurora-verified-root/aurora-precheck.conf
+install -Dm644 %{SOURCE180} %{buildroot}%{_prefix}/lib/dracut/modules.d/95aurora-verified-root/aurora-sysroot.conf
+install -Dm644 %{SOURCE181} %{buildroot}%{_prefix}/lib/dracut/modules.d/95aurora-verified-root/aurora-unlock.conf
+install -Dm644 %{SOURCE182} %{buildroot}%{_prefix}/lib/dracut/modules.d/95aurora-verified-root/aurora-mounted.conf
+install -d -m 0755 %{buildroot}%{_sysconfdir}/aurora/verified-root
+install -d -m 0700 %{buildroot}%{_sharedstatedir}/aurora/verified-root
 
 %posttrans core
 # Give an existing /dev/accel node the rule's group and mode now, not at the
@@ -405,6 +447,15 @@ fi
 if [ -x %{_bindir}/dconf ]; then
   %{_bindir}/dconf update >/dev/null 2>&1 || :
 fi
+
+%post -n aurora-verified-root
+%systemd_post aurora-verified-root-commit.service
+
+%preun -n aurora-verified-root
+%systemd_preun aurora-verified-root-commit.service
+
+%postun -n aurora-verified-root
+%systemd_postun_with_restart aurora-verified-root-commit.service
 
 %files
 %{_docdir}/aurora-platform/
@@ -500,7 +551,29 @@ fi
 %{_unitdir}/gdm.service.d/60-aurora-gdm-monitors-sync.conf
 %{_unitdir}/user@.service.d/60-aurora-gdm-monitors-sync.conf
 
+%files -n aurora-verified-root
+%{_bindir}/aurora-verified-root
+%{_unitdir}/aurora-verified-root-commit.service
+%dir %{_docdir}/aurora-verified-root
+%{_docdir}/aurora-verified-root/README.md
+%dir %{_prefix}/lib/dracut/modules.d/95aurora-verified-root
+%{_prefix}/lib/dracut/modules.d/95aurora-verified-root/module-setup.sh
+%{_prefix}/lib/dracut/modules.d/95aurora-verified-root/aurora-verified-root-select
+%{_prefix}/lib/dracut/modules.d/95aurora-verified-root/aurora-verified-root-verity
+%{_prefix}/lib/dracut/modules.d/95aurora-verified-root/aurora-verified-root-state
+%{_prefix}/lib/dracut/modules.d/95aurora-verified-root/aurora-verified-root-select.service
+%{_prefix}/lib/dracut/modules.d/95aurora-verified-root/aurora-verified-root-verify.service
+%{_prefix}/lib/dracut/modules.d/95aurora-verified-root/aurora-precheck.conf
+%{_prefix}/lib/dracut/modules.d/95aurora-verified-root/aurora-sysroot.conf
+%{_prefix}/lib/dracut/modules.d/95aurora-verified-root/aurora-unlock.conf
+%{_prefix}/lib/dracut/modules.d/95aurora-verified-root/aurora-mounted.conf
+%dir %{_sysconfdir}/aurora/verified-root
+%dir %attr(0700,root,root) %{_sharedstatedir}/aurora/verified-root
+
 %changelog
+* Wed Dec 23 2026 David Tal <95068538+tuxpepe1893@users.noreply.github.com> - 44-100
+- Add opt-in aurora-verified-root subpackage from aurora-platform
+  eval/j715-full-security (1e8bc44).
 * Wed Dec 23 2026 Ryan Murray <ryan@aurorasilicon.org> - 44-99
 - aurora-wifi-regdom: don't set the Wi-Fi country while Wi-Fi is connected or
   joining. On the MacBook Neo that ended the connection, for example after
