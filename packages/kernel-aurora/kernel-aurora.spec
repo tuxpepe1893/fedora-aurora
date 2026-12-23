@@ -19,7 +19,7 @@
 %global ctxr_execmem 1
 Name: kernel-aurora
 Version: 7.3.0
-Release: 90%{?dist}.aurora%{?with_sprr_eval:.sprr}
+Release: 91%{?dist}.aurora%{?with_sprr_eval:.sprr}
 Summary: Aurora kernel for Apple Silicon Macs
 License: GPL-2.0-only
 URL: https://github.com/aurora-silicon/linux
@@ -251,6 +251,11 @@ fi
 %{_docdir}/aurora-userpages/
 
 %changelog
+* Wed Dec 23 2026 David Tal <95068538+tuxpepe1893@users.noreply.github.com> - 7.3.0-91.aurora
+- Disable CONFIG_UNMAP_KERNEL_AT_EL0 and CONFIG_MITIGATE_SPECTRE_BRANCH_HISTORY
+  in sprr-eval.config so entry.S and proton-pack.c do not emit forbidden direct
+  msr vbar_el1 writes (GL2 ptmon rule 56) into post-ADOPT kernel .text.
+
 * Wed Dec 23 2026 David Tal <95068538+tuxpepe1893@users.noreply.github.com> - 7.3.0-90.aurora
 - Disable CONFIG_TCG_TPM2_HMAC in sprr-eval.config for Apple GL2 fTPM
   compatibility and bump release so sprr_eval installs cleanly alongside 89.
