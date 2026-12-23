@@ -19,7 +19,7 @@
 %global ctxr_execmem 1
 Name: kernel-aurora
 Version: 7.3.0
-Release: 89%{?dist}.aurora%{?with_sprr_eval:.sprr}
+Release: 90%{?dist}.aurora%{?with_sprr_eval:.sprr}
 Summary: Aurora kernel for Apple Silicon Macs
 License: GPL-2.0-only
 URL: https://github.com/aurora-silicon/linux
@@ -251,6 +251,10 @@ fi
 %{_docdir}/aurora-userpages/
 
 %changelog
+* Wed Dec 23 2026 David Tal <95068538+tuxpepe1893@users.noreply.github.com> - 7.3.0-90.aurora
+- Disable CONFIG_TCG_TPM2_HMAC in sprr-eval.config for Apple GL2 fTPM
+  compatibility and bump release so sprr_eval installs cleanly alongside 89.
+
 * Wed Dec 23 2026 Aurora Silicon <hey@djdev.me> - 7.3.0-89.aurora
 - Pin linux at 97e6863748ac. With KDE on a MacBook Air with M4, the
   display could fail at the login screen and the Mac restart; this should
