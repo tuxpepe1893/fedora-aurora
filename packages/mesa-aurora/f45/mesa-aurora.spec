@@ -1,4 +1,4 @@
-%global commit ede6b1ff5d1eeb4d61f5219af67cbf8d30f9dca9
+%global commit 2ab6c2b1292d69f125be17f0acb40b463ee45077
 %global mesa_libclc_version 22.1.8.3
 %global debug_package %{nil}
 # Like Fedora's own mesa.spec: upstream Mesa does not support LTO. Under
@@ -9,7 +9,7 @@
 Name: mesa-aurora
 Epoch: 1
 Version: 27.0.0
-Release: 17%{?dist}.aurora
+Release: 18%{?dist}.aurora
 Summary: Aurora OpenGL, Vulkan and VA-API drivers for Apple Silicon and PCIe eGPUs
 License: MIT
 URL: https://github.com/aurora-silicon/mesa
@@ -274,6 +274,11 @@ strings "$vulkan_driver" | grep -F "Mesa " | grep -F "(git-$(echo %{commit} | cu
 %{_libdir}/libRusticlOpenCL.so
 
 %changelog
+* Wed Dec 23 2026 Ryan Murray <ryan@aurorasilicon.org> - 1:27.0.0-18
+- Pin Mesa at 2ab6c2b1292d. KDE Plasma uses about 400 MB less memory, and
+  desktops set to draw through zink no longer lose memory with every new
+  screen buffer.
+
 * Tue Dec 22 2026 Ryan Murray <ryan@aurorasilicon.org> - 1:27.0.0-17
 - Pin Mesa at ede6b1ff5d1e. 3D games: cut-out textures such as leaves
   and fences no longer show wrong colours in the gaps.

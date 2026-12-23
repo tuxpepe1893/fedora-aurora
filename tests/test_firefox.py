@@ -221,7 +221,13 @@ class FirefoxRecipeTests(unittest.TestCase):
     def test_tracker_follows_both_fedora_branches(self):
         workflow = (ROOT / '.github/workflows/track-firefox.yml').read_text()
         self.assertIn('scripts/import-fedora-firefox.py', workflow)
-        self.assertIn('-f packages=firefox', workflow)
+        # Merging waits for both releases' packages, and rpms.yml builds only
+        # Fedora 45 unless asked, so every dispatch must name both.
+        self.assertIn('for want in rpm-firefox rpm-f45-firefox', workflow)
+        dispatches = [line for line in workflow.splitlines() if 'gh workflow run rpms.yml' in line]
+        self.assertEqual(len(dispatches), 3)
+        for line in dispatches:
+            self.assertTrue(line.endswith("-f packages=firefox -f releases='44 45'"), line)
         self.assertIn('git merge -q --no-ff', workflow)
         self.assertEqual(importer.RELEASES, {44: 'f44', 45: 'f45'})
 

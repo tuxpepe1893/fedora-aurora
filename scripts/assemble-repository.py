@@ -7,6 +7,7 @@ import re
 from pathlib import Path
 import shutil
 import subprocess
+import tarfile
 import tempfile
 import sys
 
@@ -14,6 +15,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import fedoralib
 
 ROOT = Path(__file__).resolve().parents[1]
+# The prebuilt Flatpak extension inside the aurora-flatpak-gl source RPM.
+FLATPAK_REPO = re.compile(r'aurora-flatpak-gl-repo-[0-9a-f]{12}\.tar')
 
 
 def digest(path):
@@ -214,12 +217,66 @@ def source_rpm(directory, source):
     return None
 
 
+def without_download_origin(value):
+    """A flatpak-builder manifest without where its checksummed sources came from.
+
+    The same archive may be downloaded by flatpak-builder (url) or handed to it
+    as a file (path). Its sha256 stays in, so another archive still counts.
+    """
+    if isinstance(value, list):
+        return [without_download_origin(item) for item in value]
+    if not isinstance(value, dict):
+        return value
+    origin = {'url', 'path', 'dest-filename'} if value.get('sha256') and value.get('type') == 'archive' else set()
+    return {key: without_download_origin(item) for key, item in value.items() if key not in origin}
+
+
+def flatpak_repo_identity(archive):
+    """What a Flatpak repository tar holds, or None if ostree can't read it.
+
+    Building the same extension twice gives two repositories: flatpak-builder
+    writes the build date into files/manifest.json, and with it every checksum
+    above that file changes. So list each runtime's files with their modes and
+    checksums, and leave out that one date and where the build got its
+    checksummed source archives from.
+    """
+    with tempfile.TemporaryDirectory(prefix='aurora-flatpak-') as temporary:
+        try:
+            with tarfile.open(archive) as tar:
+                tar.extractall(temporary, filter='data')
+            repository, = (path.parent for path in Path(temporary).rglob('config') if (path.parent / 'objects').is_dir())
+
+            def ostree(*args):
+                return subprocess.check_output(['ostree', f'--repo={repository}', *args], stderr=subprocess.DEVNULL)
+
+            rows = []
+            for ref in sorted(ref for ref in ostree('refs').decode().split() if ref.startswith('runtime/')):
+                rows.append(ref)
+                for line in ostree('ls', '-R', '-C', ref).decode().splitlines():
+                    kind, path = line[0], line[line.index(' /') + 1:]
+                    if kind == '-' and path == '/files/manifest.json':
+                        manifest = json.loads(ostree('cat', ref, path))
+                        manifest.pop('source-date-epoch', None)
+                        line = 'manifest ' + json.dumps(without_download_origin(manifest), sort_keys=True)
+                    elif kind == 'd':
+                        # mode, owner, group, size, checksum of the contents, checksum of the metadata, path
+                        fields = line.split(None, 6)
+                        line = ' '.join(fields[:4] + fields[5:])
+                    rows.append(line)
+            if not any(row.startswith('manifest ') for row in rows):
+                return None
+        except (OSError, ValueError, KeyError, IndexError, tarfile.TarError, subprocess.CalledProcessError):
+            return None
+    return hashlib.sha256('\n'.join(rows).encode()).hexdigest()
+
+
 def source_identity(path):
     """What a source RPM builds on this Fedora release, or None if unreadable.
 
     The spec as rpmspec expands it here (so a change inside another release's
     %if block does not count), plus the name and digest of every other file
-    the source RPM carries (sources and patches).
+    the source RPM carries (sources and patches). The prebuilt Flatpak
+    extension counts by its contents, see flatpak_repo_identity().
     """
     try:
         rows = subprocess.check_output(['rpm', '-qp', '--qf', '[%{FILENAMES}\t%{FILEDIGESTS}\n]', str(path)],
@@ -245,7 +302,23 @@ def source_identity(path):
         return None
     if not parsed.strip():
         return None
-    others = sorted(row for row in rows if row.split('\t', 1)[0] != specs[0])
+    others = []
+    for row in rows:
+        name, _, checksum = row.partition('\t')
+        if name == specs[0]:
+            continue
+        if FLATPAK_REPO.fullmatch(name):
+            with tempfile.TemporaryDirectory(prefix='aurora-srpm-') as temporary:
+                with open(Path(temporary) / name, 'wb') as stream:
+                    archive = subprocess.Popen(['rpm2cpio', str(path)], stdout=subprocess.PIPE)
+                    subprocess.run(['cpio', '-i', '--quiet', '--to-stdout', name, './' + name], stdin=archive.stdout,
+                                   stdout=stream, check=False)
+                    archive.stdout.close()
+                    archive.wait()
+                contents = flatpak_repo_identity(Path(temporary) / name)
+            row = f'{name}\t{contents or checksum}'
+        others.append(row)
+    others.sort()
     return hashlib.sha256(('\n'.join(others) + '\n\x1e' + parsed).encode('utf-8')).hexdigest()
 
 

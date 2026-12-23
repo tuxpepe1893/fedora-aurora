@@ -36,9 +36,9 @@
 Name:           gstreamer1-plugins-good
 Version:        1.28.10
 %if 0%{?fedora} >= 45
-Release:        2%{?dist}.aurora3
+Release:        2%{?dist}.aurora4
 %else
-Release:        1%{?dist}.aurora3
+Release:        1%{?dist}.aurora4
 %endif
 Summary:        GStreamer plugins with good code and licensing
 
@@ -81,6 +81,9 @@ Patch906:       0006-v4l2-decode-ProRes-alpha-planes.patch
 Patch907:       0007-v4l2-preserve-mplane-output-plane-offsets.patch
 # Aurora: use the final ProRes coded size before configuring the capture pool.
 Patch908:       0008-v4l2proresenc-refresh-capture-size-after-output.patch
+# Aurora: v4l2proresdec packs planar 4:4:4 output from a row copy, because
+# sample loads from the uncached capture buffer take about 0.5 s per 1080p frame
+Patch909:       0009-v4l2-copy-ProRes-rows-out-of-the-capture-buffer-befo.patch
 
 BuildRequires:  meson >= 0.48.0
 BuildRequires:  gcc
@@ -408,8 +411,14 @@ find $RPM_BUILD_ROOT -name '*.la' -exec rm -fv {} ';'
 
 
 %changelog
-* Tue Dec 22 2026 David Tal <95068538+tuxpepe1893@users.noreply.github.com> - 1.28.10-2.aurora3
+* Wed Dec 23 2026 David Tal <95068538+tuxpepe1893@users.noreply.github.com> - 1.28.10-2.aurora4
 - Refresh the ProRes capture buffer size after selecting the raw input format
+  on top of the upstream ProRes row-copy fix.
+
+* Tue Dec 22 2026 Niko <39303519+JoeKL@users.noreply.github.com> - 1.28.10-2.aurora3
+- v4l2proresdec: copy each row out of the uncached capture buffer before
+  packing planar 4:4:4 output, so 4444 with alpha no longer takes about
+  0.5 s per 1080p frame
 
 * Tue Dec 22 2026 Ryan Murray <ryan@aurorasilicon.org> - 1.28.10-2.aurora2
 - v4l2object: preserve multi-planar OUTPUT plane memory boundaries so

@@ -1,0 +1,75 @@
+From: Niko <39303519+JoeKL@users.noreply.github.com>
+Subject: [PATCH] v4l2: copy ProRes rows out of the capture buffer before packing
+
+gst_v4l2_prores_pack_frame() loads every sample straight from the V4L2
+capture buffer. apple-prores maps that buffer uncached (vb2_dma_contig on
+a device that is not DMA-coherent), so each 16-bit load goes to memory.
+Copy each row to a normal buffer first and pack from there.
+
+Signed-off-by: Niko <39303519+JoeKL@users.noreply.github.com>
+---
+diff --git a/sys/v4l2/gstv4l2proresalpha.c b/sys/v4l2/gstv4l2proresalpha.c
+index 4b9f2c5..6c82dc7 100644
+--- a/sys/v4l2/gstv4l2proresalpha.c
++++ b/sys/v4l2/gstv4l2proresalpha.c
+@@ -311,6 +311,8 @@ gst_v4l2_prores_pack_frame (const GstVideoInfo * hw_info, guint32 v4l2_fourcc,
+   GstMapInfo smap, dmap;
+   GstVideoMeta *vmeta = gst_buffer_get_video_meta (src_buf);
+   GstBuffer *outbuf = NULL;
++  gsize y_row, uv_row;
++  guint8 *row;
+   gsize off0 = (vmeta && vmeta->n_planes >= 2) ? vmeta->offset[0] : hw_info->offset[0];
+   gsize off1 = (vmeta && vmeta->n_planes >= 2) ? vmeta->offset[1] : hw_info->offset[1];
+   gint str0 = (vmeta && vmeta->n_planes >= 2) ? vmeta->stride[0] : hw_info->stride[0];
+@@ -337,14 +339,12 @@ gst_v4l2_prores_pack_frame (const GstVideoInfo * hw_info, guint32 v4l2_fourcc,
+       !gst_buffer_map (src_buf, &smap, GST_MAP_READ))
+     return NULL;
+ 
+-  {
+-    gsize y_row = (gsize) width * (is_16bit ? 2 : 1);
+-    gsize uv_row = (gsize) (is_444 ? width : ((width + 1) >> 1)) * 2 * (is_16bit ? 2 : 1);
+-    if (off0 + (gsize) (height - 1) * str0 + y_row > smap.size ||
+-        off1 + (gsize) (height - 1) * str1 + uv_row > smap.size) {
+-      gst_buffer_unmap (src_buf, &smap);
+-      return NULL;
+-    }
++  y_row = (gsize) width * (is_16bit ? 2 : 1);
++  uv_row = (gsize) (is_444 ? width : ((width + 1) >> 1)) * 2 * (is_16bit ? 2 : 1);
++  if (off0 + (gsize) (height - 1) * str0 + y_row > smap.size ||
++      off1 + (gsize) (height - 1) * str1 + uv_row > smap.size) {
++    gst_buffer_unmap (src_buf, &smap);
++    return NULL;
+   }
+ 
+   outbuf = gst_buffer_new_allocate (NULL, dst_info->size, NULL);
+@@ -354,13 +354,20 @@ gst_v4l2_prores_pack_frame (const GstVideoInfo * hw_info, guint32 v4l2_fourcc,
+     return NULL;
+   }
+ 
++  /* The capture buffer can be mapped uncached, where every load goes to memory.
++   * Copy each row out in one go instead of loading it sample by sample. */
++  row = g_malloc (y_row + uv_row);
++
+   for (guint y = 0; y < height; y++) {
+-    const guint8 *sy_b = smap.data + off0 + (gsize) y * str0;
+-    const guint8 *suv_b = smap.data + off1 + (gsize) y * str1;
++    const guint8 *sy_b = row;
++    const guint8 *suv_b = row + y_row;
+     guint16 *dy = (guint16 *) (dmap.data + dst_info->offset[0] + (gsize) y * dst_info->stride[0]);
+     guint16 *du = (guint16 *) (dmap.data + dst_info->offset[1] + (gsize) y * dst_info->stride[1]);
+     guint16 *dv = (guint16 *) (dmap.data + dst_info->offset[2] + (gsize) y * dst_info->stride[2]);
+ 
++    memcpy (row, smap.data + off0 + (gsize) y * str0, y_row);
++    memcpy (row + y_row, smap.data + off1 + (gsize) y * str1, uv_row);
++
+     for (guint x = 0; x < width; x++) {
+       guint cx = (is_444 ? x : (x >> 1)) * 2;
+       guint16 y16, u16, v16;
+@@ -388,6 +395,7 @@ gst_v4l2_prores_pack_frame (const GstVideoInfo * hw_info, guint32 v4l2_fourcc,
+     }
+   }
+ 
++  g_free (row);
+   gst_buffer_unmap (outbuf, &dmap);
+   gst_buffer_unmap (src_buf, &smap);
+   gst_buffer_copy_into (outbuf, src_buf,

@@ -1,4 +1,4 @@
-%global commit 461837dc60917e21843ca9e27cdceb3bd1bb6315
+%global commit 97e6863748acd7516f61c81fd59a2125e1e99534
 # APFS (aurora-silicon/apfs kmod/) is built with this kernel and installed
 # with its modules, so modules_install signs it with this build's key and
 # 'modprobe apfs' works on a stock install. Pinned in sources.json.
@@ -18,7 +18,7 @@
 %global ctxr_execmem 1
 Name: kernel-aurora
 Version: 7.3.0
-Release: 86%{?dist}.aurora
+Release: 89%{?dist}.aurora
 Summary: Aurora kernel for Apple Silicon Macs
 License: GPL-2.0-only
 URL: https://github.com/aurora-silicon/linux
@@ -249,6 +249,34 @@ fi
 %{_docdir}/aurora-userpages/
 
 %changelog
+* Wed Dec 23 2026 Aurora Silicon <hey@djdev.me> - 7.3.0-89.aurora
+- Pin linux at 97e6863748ac. With KDE on a MacBook Air with M4, the
+  display could fail at the login screen and the Mac restart; this should
+  no longer happen. The keyboard light no longer gets brighter than under
+  macOS, and the 14-inch MacBook Pro with M4 no longer drives its screen
+  above 600 nits. Nothing else changes.
+
+* Wed Dec 23 2026 Aurora Silicon <hey@djdev.me> - 7.3.0-88.aurora
+- Pin linux at ad6dc4f47178. The MacBook Neo keeps its Wi-Fi when the
+  wireless country changes during a connection, for example when Australia
+  is chosen as the time zone. On the M2 Mac mini the driver no longer
+  sends the request after which the display firmware sometimes crashed at
+  start and left the HDMI monitor dark.
+  On the M4 Pro and M4 Max a USB 3 dock can no longer get into a loop of
+  resets when link power saving is on. Nothing else changes.
+
+* Wed Dec 23 2026 Aurora Silicon <hey@djdev.me> - 7.3.0-87.aurora
+- Pin linux at ecade607cd56. 80 fixes that Linux released for 7.3 up to
+  7.3.10, against data loss, crashes and security problems in file
+  systems, networking, Bluetooth and memory management. A Mac with a USB
+  disk in use now sleeps lightly instead of cutting the disk off. MacBook
+  Neo: Wi-Fi joins networks more reliably. M4 Macs and external monitors:
+  dark colours no longer turn black while the pointer is visible. M4 Pro
+  Macs no longer restart in deep sleep when the security chip driver is
+  missing. A crash in the graphics driver is fixed. The hardware video
+  decoder refuses broken H.264 and AV1 streams. Normal users can no longer
+  load BPF programs.
+
 * Tue Dec 22 2026 Aurora Silicon <hey@djdev.me> - 7.3.0-86.aurora
 - Pin linux at 461837dc6091. 14- and 16-inch MacBook Pro with M4 Pro: the
   Mac goes into deep sleep with the lid closed or when told to sleep. A

@@ -17,9 +17,9 @@
 #
 # Source10 is mandatory. scripts/build-rpm builds it for both supported
 # runtimes (or consumes AURORA_FLATPAK_GL_REPO_TAR). Never publish settings alone.
-%{!?commit:%global commit ede6b1ff5d1eeb4d61f5219af67cbf8d30f9dca9}
+%{!?commit:%global commit 2ab6c2b1292d69f125be17f0acb40b463ee45077}
 %{!?host_version:%global host_version 27.0.0}
-%{!?host_release:%global host_release 17%{?dist}.aurora}
+%{!?host_release:%global host_release 18%{?dist}.aurora}
 %global shortcommit %{sub %{commit} 1 12}
 %global debug_package %{nil}
 %global __requires_exclude_from ^%{_datadir}/aurora-flatpak-gl/
@@ -104,6 +104,11 @@ fi
 %{_datadir}/aurora-flatpak-gl/
 
 %changelog
+* Wed Dec 23 2026 Ryan Murray <ryan@aurorasilicon.org> - 27.0.0-18
+- Pin Mesa at 2ab6c2b1292d. KDE Plasma uses about 400 MB less memory, and
+  desktops set to draw through zink no longer lose memory with every new
+  screen buffer.
+
 * Tue Dec 22 2026 Ryan Murray <ryan@aurorasilicon.org> - 27.0.0-17
 - Pin Mesa at ede6b1ff5d1e. 3D games: cut-out textures such as leaves
   and fences no longer show wrong colours in the gaps.

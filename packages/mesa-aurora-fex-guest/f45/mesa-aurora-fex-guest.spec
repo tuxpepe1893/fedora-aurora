@@ -11,9 +11,9 @@
 #            --define 'host_release 0.12.aurora.borealis.<12-hex>%%{?dist}' ...
 # Both lines provide mesa-dri-drivers and mesa-vulkan-drivers at their own
 # version-release, which is what this package requires.
-%{!?commit:%global commit ede6b1ff5d1eeb4d61f5219af67cbf8d30f9dca9}
+%{!?commit:%global commit 2ab6c2b1292d69f125be17f0acb40b463ee45077}
 %{!?host_version:%global host_version 27.0.0}
-%{!?host_release:%global host_release 17%{?dist}.aurora}
+%{!?host_release:%global host_release 18%{?dist}.aurora}
 %{!?host_epoch:%global host_epoch 1}
 %global debug_package %{nil}
 # Fedora's x86_64 build flags carry -m64 and would turn the i686 build into a
@@ -240,6 +240,11 @@ fi
 %{_presetdir}/80-aurora-fex-mesa.preset
 
 %changelog
+* Wed Dec 23 2026 Ryan Murray <ryan@aurorasilicon.org> - 1:27.0.0-18
+- Pin Mesa at 2ab6c2b1292d. KDE Plasma uses about 400 MB less memory, and
+  desktops set to draw through zink no longer lose memory with every new
+  screen buffer.
+
 * Tue Dec 22 2026 Ryan Murray <ryan@aurorasilicon.org> - 1:27.0.0-17
 - Pin Mesa at ede6b1ff5d1e. 3D games: cut-out textures such as leaves
   and fences no longer show wrong colours in the gaps.

@@ -1,8 +1,8 @@
-%global commit efb2b498a27276dbfa2acbba962b257168090e15
+%global commit 213ce7f2f7413a62473f63b199e1eb85019057fb
 
 Name: aurora-control
-Version: 1.0
-Release: 2%{?dist}
+Version: 1.1
+Release: 1%{?dist}
 Summary: Change Aurora settings of this Mac, such as the notch area
 License: MIT
 URL: https://github.com/aurora-silicon/aurora-platform
@@ -15,7 +15,9 @@ Requires: python3 polkit systemd
 "aurora-control notch on" uses the whole built-in screen, including the area
 beside the notch; "aurora-control notch off" keeps the desktop below it. The
 change is immediate and is kept after a restart. The person at the Mac needs
-no password; over ssh an administrator password is needed.
+no password; over ssh an administrator password is needed. "aurora-control
+privacy" does the same for the on-screen camera and microphone indicator;
+turning that off always needs an administrator and a restart.
 
 %prep
 %autosetup -p1 -n aurora-platform-%{commit}
@@ -41,6 +43,10 @@ make install-control DESTDIR=%{buildroot} PREFIX=%{_prefix}
 %{_datadir}/doc/aurora-control/
 
 %changelog
+* Wed Dec 23 2026 Ryan Murray <ryan@aurorasilicon.org> - 1.1-1
+- Turn the on-screen camera and microphone indicator on or off and choose its
+  style with "aurora-control privacy".
+
 * Tue Dec 22 2026 Ryan Murray <ryan@aurorasilicon.org> - 1.0-2
 - Do not write the notch setting again at login when it is right already.
 

@@ -4,7 +4,7 @@
 # fex-emu.spec (f44, FEX 2604); the sysroot, its macros and the toolchain files
 # are Fedora's. The fork's submodules are pinned as extra sources in
 # sources.json at the gitlinks of %%{commit}.
-%global commit c6eaff90bd3f02610b567db7e9c9790c40300ad3
+%global commit cf17d0d9a7d3d715ccda54f07b635a4899067d0d
 %global shortcommit %(c=%{commit}; echo ${c:0:7})
 %global fex_describe FEX-%{version}-aurora-g%{shortcommit}
 %global steamtool %{_datadir}/steam/compatibilitytools.d/fex-aurora
@@ -19,7 +19,7 @@
 
 Name:       fex-emu
 Version:    2610
-Release: 20%{?dist}.aurora
+Release: 22%{?dist}.aurora
 Summary:    Fast usermode x86 and x86-64 emulator for ARM64
 
 # FEX itself is MIT, see below for the bundled libraries
@@ -418,6 +418,19 @@ fi
 %endif
 
 %changelog
+* Wed Dec 23 2026 DjDeveloperr <hey@djdev.me> - 2610-22.aurora
+- Update to FEX cf17d0d9a7: FEX starts in 4 KiB pages by itself on 16K kernels,
+  programs that clone processes or end threads after a fork no longer crash or
+  hang, and programs with a current libuv (Node.js 20) no longer abort.
+- README.aurora: FEX no longer needs `userpages 4k` in front of it.
+
+* Tue Dec 22 2026 Isaac Duarte <isaac.duarte@live.com> - 2610-21.aurora
+- Update to FEX 9406b79bad (2-way L1 + NoFP L3 lookup, scalar FP/x87 and
+  instruction-decoding speedups, fork/fault/signal fixes, and x86-64 retpoline
+  lowering).
+- Refresh Patch0 (0001-FEXInterpreter-name-the-distribution-RootFS-package.patch)
+  context for CMakeLists.txt Catch2 discovery changes.
+
 * Tue Dec 22 2026 Ryan Murray <ryan@aurorasilicon.org> - 2610-20.aurora
 - Update to FEX c6eaff90bd (DiskCache, JIT/IR, Linux emulation and FEXServer fixes,
   host page alignment for 16K pages).

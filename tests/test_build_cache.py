@@ -1,4 +1,4 @@
-"""Verify compiler cache (kernel + Mesa) and nproc parallelism wiring."""
+"""Verify compiler cache and nproc parallelism wiring."""
 import os
 from pathlib import Path
 import re
@@ -125,19 +125,19 @@ class KernelBuildCacheTests(unittest.TestCase):
         self.assertIn('--define "_smp_build_ncpus $jobs"', text)
         self.assertIn('--define "_smp_mflags -j$jobs"', text)
 
-    def test_rpms_workflow_wires_ccache_for_kernel_and_mesa(self):
+    def test_rpms_workflow_wires_ccache(self):
         text = WORKFLOW.read_text()
         self.assertIn(f'actions/cache/restore@{CACHE_SHA}', text)
         self.assertIn(f'actions/cache/save@{CACHE_SHA}', text)
-        key = "rpm-ccache-v1-${{ matrix.package }}-f${{ matrix.release }}-${{ runner.arch }}-${{ hashFiles(format('packages/{0}/**', matrix.package)) }}"
-        self.assertEqual(text.count(f'key: {key}'), 2)
+        key = 'rpm-ccache-v1-${{ matrix.package }}-f${{ matrix.release }}-${{ runner.arch }}-${{ github.run_id }}-${{ github.run_attempt }}'
+        self.assertEqual(text.count(f'key: {key}'), 1)
+        self.assertIn('key: ${{ steps.ccache.outputs.cache-primary-key }}\n', text)
         self.assertIn('rpm-ccache-v1-${{ matrix.package }}-f${{ matrix.release }}-${{ runner.arch }}-\n', text)
-        self.assertIn("if: matrix.package == 'kernel-aurora' || matrix.package == 'mesa-aurora'", text)
-        self.assertIn("steps.ccache.outputs.cache-hit != 'true'", text)
+        self.assertIn("steps.build.outputs.ccache-outdated == 'true'", text)
         self.assertIn("github.ref == 'refs/heads/main' && github.event_name != 'pull_request'", text)
         self.assertIn('kernel-aurora) ccache_size=4G ;;', text)
         self.assertIn('mesa-aurora) ccache_size=2G ;;', text)
-        self.assertIn('if [[ -n ${CCACHE_DIR:-} ]]; then dnf install -y ccache; fi', text)
+        self.assertIn('if [[ -n ${CCACHE_DIR:-} ]]; then\n                dnf install -y ccache\n', text)
         self.assertIn('Runner parallelism: nproc=$(nproc) AURORA_BUILD_JOBS=$(nproc)', text)
         self.assertIn('Container parallelism: nproc=$(nproc) AURORA_BUILD_JOBS=$AURORA_BUILD_JOBS', text)
         for env_flag in (
@@ -148,9 +148,37 @@ class KernelBuildCacheTests(unittest.TestCase):
             '-e CCACHE_COMPILERCHECK=content',
             '-e CCACHE_NOHASHDIR=true',
             '-e CCACHE_BASEDIR=/src/out/build/${{ matrix.package }}/BUILD',
-            '-e "CCACHE_SLOPPINESS=time_macros,include_file_mtime,include_file_ctime,random_seed"',
+            '-e "CCACHE_SLOPPINESS=time_macros,file_macro,locale,pch_defines,include_file_ctime,include_file_mtime,random_seed"',
         ):
             self.assertIn(env_flag, text)
+
+    def test_only_main_saves_a_cache(self):
+        steps = re.split(r'\n +- (?=&|name:|uses:|id:)', WORKFLOW.read_text())
+        self.assertFalse([step for step in steps if f'actions/cache@{CACHE_SHA}' in step])
+        saves = [step for step in steps if f'actions/cache/save@{CACHE_SHA}' in step]
+        self.assertEqual(len(saves), 2)
+        for step in saves:
+            self.assertIn("github.ref == 'refs/heads/main' && github.event_name != 'pull_request'\n", step)
+
+    def test_a_cache_is_outdated_when_over_5_percent_of_the_compiles_were_new(self):
+        text = WORKFLOW.read_text()
+        snippet = 'if ccache --print-stats' + text.split('if ccache --print-stats', 1)[1].split('\n                fi\n', 1)[0] + '\nfi\n'
+        snippet = snippet.replace("'\"'\"'", "'")
+        for direct, preprocessed, miss, outdated in ((0, 0, 0, False), (90, 5, 5, False), (90, 4, 6, True), (0, 0, 9, True)):
+            with self.subTest(direct=direct, preprocessed=preprocessed, miss=miss), tempfile.TemporaryDirectory() as tmpdir:
+                root = Path(tmpdir)
+                (root / 'out').mkdir()
+                (root / 'ccache').write_text(
+                    '#!/bin/sh\ncase $1 in\n'
+                    f"--print-stats) printf 'cache_miss\\t{miss}\\ndirect_cache_hit\\t{direct}\\n"
+                    f"direct_cache_miss\\t99\\npreprocessed_cache_hit\\t{preprocessed}\\n' ;;\n"
+                    '*) echo "$@" >> evicted ;;\nesac\n')
+                (root / 'ccache').chmod(0o755)
+                subprocess.run(['bash', '-euo', 'pipefail', '-c', snippet], cwd=root, check=True,
+                               env={'PATH': f'{root}:{os.environ["PATH"]}'})
+                self.assertEqual((root / 'out/ccache-outdated').exists(), outdated)
+                if outdated:
+                    self.assertRegex((root / 'evicted').read_text(), r'^--evict-older-than \d+s$')
 
     def test_workflow_yaml_and_script_syntax(self):
         subprocess.run(['bash', '-n', str(BUILD_RPM)], check=True)

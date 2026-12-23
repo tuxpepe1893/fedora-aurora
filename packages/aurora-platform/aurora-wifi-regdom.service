@@ -6,9 +6,13 @@
 Description=Set Wi-Fi regulatory domain from system timezone when unset
 ConditionFirmware=device-tree-compatible(apple,arm-platform)
 After=local-fs.target
+# A new country can end a Wi-Fi connection, so apply it before the first join.
+Before=NetworkManager.service
 
 [Service]
 Type=oneshot
+# NetworkManager and the login screen wait for this at boot.
+TimeoutStartSec=15s
 ExecStart=/usr/libexec/aurora/aurora-wifi-regdom
 # aurora-wifi-regdom.timer runs this every minute. Keep the manager's own
 # info lines about each run (Starting, Finished, Deactivated: about 4300 a

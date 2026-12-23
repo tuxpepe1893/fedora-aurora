@@ -54,7 +54,7 @@ concurrency:
   cancel-in-progress: false
 env:
   FEDORA_RELEASE: ${{ inputs.fedora-release || '45' }}
-  FEDORA_IMAGE: ${{ inputs.fedora-release == '44' && 'registry.fedoraproject.org/fedora:44@sha256:b96f024cecbe9515eb049107d2856e7ad923f7aac09a3c90e7a0d52a46fa3454' || 'registry.fedoraproject.org/fedora:45' }}
+  FEDORA_IMAGE: ${{ inputs.fedora-release == '44' && 'registry.fedoraproject.org/fedora:44@sha256:b96f024cecbe9515eb049107d2856e7ad923f7aac09a3c90e7a0d52a46fa3454' || 'registry.fedoraproject.org/fedora:45@sha256:6cda55b92dd85975f68361e6be124ba5e2ff87264ddfebd778ef0bf07931db2b' }}
 jobs:
   plan:
     # A failed main push may leave current recipes without a successful
@@ -192,6 +192,10 @@ jobs:
           chmod 755 "$RUNNER_TEMP/gh-retry-bin/gh"
           echo "GH_RETRY_GH=$real" >> "$GITHUB_ENV"
           echo "$RUNNER_TEMP/gh-retry-bin" >> "$GITHUB_PATH"
+      - name: Fetch the pinned Fedora image, from Fedora's mirror when its registry does not answer
+        run: |
+          image=$(scripts/pull-fedora-image "$FEDORA_IMAGE")
+          echo "FEDORA_IMAGE=$image" >> "$GITHUB_ENV"
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: build-plan
@@ -248,7 +252,7 @@ jobs:
           check=(--old base-rpms --new complete-rpms)
           [[ $ALLOW_DOWNGRADE != true ]] || check+=(--allow-downgrade)
           if docker run --rm --env FEDORA_RELEASE -v "$PWD:/src" -w /src "$FEDORA_IMAGE" bash -euo pipefail -c '
-              dnf install -y --setopt=fastestmirror=1 --setopt=timeout=15 --setopt=minrate=100000 rpm-build python3 zstd >/dev/null
+              dnf install -y --setopt=fastestmirror=1 --setopt=timeout=15 --setopt=minrate=100000 rpm-build python3 zstd cpio ostree >/dev/null
               python3 scripts/assemble-repository.py --fedora-release "$FEDORA_RELEASE" "$@" --candidates input-build/rpms --output complete-rpms \
                 --srpms-output complete-srpms --missing-output missing-packages.txt
             ' assemble "${options[@]}"; then
@@ -382,6 +386,10 @@ jobs:
           chmod 755 "$RUNNER_TEMP/gh-retry-bin/gh"
           echo "GH_RETRY_GH=$real" >> "$GITHUB_ENV"
           echo "$RUNNER_TEMP/gh-retry-bin" >> "$GITHUB_PATH"
+      - name: Fetch the pinned Fedora image, from Fedora's mirror when its registry does not answer
+        run: |
+          image=$(scripts/pull-fedora-image "$FEDORA_IMAGE")
+          echo "FEDORA_IMAGE=$image" >> "$GITHUB_ENV"
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: unsigned-candidate
@@ -436,6 +444,10 @@ jobs:
           chmod 755 "$RUNNER_TEMP/gh-retry-bin/gh"
           echo "GH_RETRY_GH=$real" >> "$GITHUB_ENV"
           echo "$RUNNER_TEMP/gh-retry-bin" >> "$GITHUB_PATH"
+      - name: Fetch the pinned Fedora image, from Fedora's mirror when its registry does not answer
+        run: |
+          image=$(scripts/pull-fedora-image "$FEDORA_IMAGE")
+          echo "FEDORA_IMAGE=$image" >> "$GITHUB_ENV"
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: unsigned-candidate
@@ -498,6 +510,10 @@ jobs:
           chmod 755 "$RUNNER_TEMP/gh-retry-bin/gh"
           echo "GH_RETRY_GH=$real" >> "$GITHUB_ENV"
           echo "$RUNNER_TEMP/gh-retry-bin" >> "$GITHUB_PATH"
+      - name: Fetch the pinned Fedora image, from Fedora's mirror when its registry does not answer
+        run: |
+          image=$(scripts/pull-fedora-image "$FEDORA_IMAGE")
+          echo "FEDORA_IMAGE=$image" >> "$GITHUB_ENV"
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: signed-snapshot

@@ -131,7 +131,7 @@ jobs:
               --jq '[.workflow_runs[]] | sort_by(.created_at) | last | (.status + ":" + (.conclusion // ""))')
             say "$branch ${head:0:12}: rpms ${rpm:-none}, checks ${checks:-none}"
             if [[ -z $rpm || $rpm == ':'* ]]; then
-              act gh workflow run rpms.yml --repo "$REPOSITORY" --ref "$branch" -f packages=firefox
+              act gh workflow run rpms.yml --repo "$REPOSITORY" --ref "$branch" -f packages=firefox -f releases='44 45'
               [[ -n $checks && $checks != ':'* ]] || act gh workflow run checks.yml --repo "$REPOSITORY" --ref "$branch"
               continue
             fi
@@ -202,7 +202,7 @@ jobs:
             git diff --cached --quiet || git commit -q -m "firefox: refresh the Fedora Firefox $version import" \
               -m "Fedora dist-git f44 $f44, f45 $f45, imported again by the current scripts/import-fedora-firefox.py."
             act git push origin "HEAD:refs/heads/$branch"
-            act gh workflow run rpms.yml --repo "$REPOSITORY" --ref "$branch" -f packages=firefox
+            act gh workflow run rpms.yml --repo "$REPOSITORY" --ref "$branch" -f packages=firefox -f releases='44 45'
             act gh workflow run checks.yml --repo "$REPOSITORY" --ref "$branch"
             say "refreshed $branch"
             exit 0
@@ -215,7 +215,7 @@ jobs:
           git commit -q -m "firefox: rebuild Fedora's Firefox $version" \
             -m "Fedora dist-git f44 $f44, f45 $f45, with the RDD V4L2 Request patch."
           act git push origin "HEAD:refs/heads/$branch"
-          act gh workflow run rpms.yml --repo "$REPOSITORY" --ref "$branch" -f packages=firefox
+          act gh workflow run rpms.yml --repo "$REPOSITORY" --ref "$branch" -f packages=firefox -f releases='44 45'
           act gh workflow run checks.yml --repo "$REPOSITORY" --ref "$branch"
           # Older proposals are superseded by this one.
           for old in $(git for-each-ref --format='%(refname:strip=4)' 'refs/remotes/origin/auto/firefox-*'); do

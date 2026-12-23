@@ -1,7 +1,7 @@
-%global commit f2be3f4cffc2069a9416e00cb4ce574a5e0ec3f6
+%global commit b1584eef19460f94f270f11e1302ca99cadba7e8
 Name: alsa-ucm-conf-aurora
 Version: 10
-Release: 15%{?dist}
+Release: 16%{?dist}
 Summary: Aurora ALSA use-case profiles
 License: BSD-3-Clause
 URL: https://github.com/aurora-silicon/alsa-ucm-conf-asahi
@@ -36,6 +36,11 @@ cp -a ucm2 %{buildroot}%{_datadir}/alsa/
 %{_datadir}/alsa/ucm2/*
 
 %changelog
+* Wed Dec 23 2026 Ryan Murray <ryan@aurorasilicon.org> - 10-16
+- Load the sound profile while speakerguardd protects a stream: headphones
+  plugged in or picked during playback work, and WirePlumber no longer crashes
+  (alsa-ucm-conf-asahi#54).
+
 * Tue Dec 15 2026 Ryan Murray <ryan@aurorasilicon.org> - 10-15
 - Refresh alsa-ucm-conf-aurora pin to aurora-silicon/alsa-ucm-conf-asahi f2be3f4cff (dynamic jack/DCP PCM discovery and J813/K116/J873/J775 profiles).
 

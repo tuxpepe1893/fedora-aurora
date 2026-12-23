@@ -47,6 +47,18 @@ def make_fake_iw(directory: Path, global_cc: str, log_path: Path, *, phy_cc: str
     return str(iw)
 
 
+def make_fake_nmcli(directory: Path, state: str | None) -> str:
+    """Fake `nmcli device show`; state None means NetworkManager isn't running."""
+    nmcli = directory / 'nmcli'
+    if state is None:
+        body = 'exit 8\n'
+    else:
+        body = f'printf "ethernet\\n100 (connected)\\n\\nwifi\\n{state}\\n"\n'
+    nmcli.write_text('#!/bin/sh\n' + body, encoding='utf-8')
+    nmcli.chmod(nmcli.stat().st_mode | stat.S_IXUSR)
+    return str(nmcli)
+
+
 def make_zoneinfo(directory: Path) -> Path:
     zi = directory / 'usr' / 'share' / 'zoneinfo'
     (zi / 'Australia').mkdir(parents=True)
@@ -96,9 +108,34 @@ class WifiRegdomTests(unittest.TestCase):
         (self.sys_wifi / 'phy0').mkdir(parents=True)
         self.override = self.etc / 'aurora' / 'wifi-regdom'
         self.log = self.root / 'iw.log'
+        # As in sysfs: both the interface and its phy are symlinks.
+        self.wlan = self.root / 'devices' / 'wlan0'
+        self.wlan.mkdir(parents=True)
+        os.symlink(self.sys_wifi / 'phy0', self.wlan / 'phy80211')
+        self.mod.SYS_NET = self.root / 'sys_net'
+        self.mod.SYS_NET.mkdir()
+        os.symlink(self.wlan, self.mod.SYS_NET / 'wlan0')
+        self.set_wifi('down', '30 (disconnected)')
 
     def tearDown(self):
         self.tmp.cleanup()
+
+    def set_wifi(self, operstate: str, nm_state: str | None):
+        (self.wlan / 'operstate').write_text(operstate + '\n')
+        self.mod.NMCLI_BIN = make_fake_nmcli(self.root, nm_state)
+
+    def iw_calls(self, global_cc='00'):
+        lt = self.set_localtime('../usr/share/zoneinfo/Australia/Sydney')
+        iw = make_fake_iw(self.root, global_cc, self.log)
+        self.log.unlink(missing_ok=True)
+        self.assertEqual(self.mod.run(
+            sys_ieee80211=self.sys_wifi,
+            localtime=lt,
+            zoneinfo=self.zi,
+            override=self.override,
+            iw_bin=iw,
+        ), 0)
+        return self.log.read_text().splitlines()
 
     def set_localtime(self, rel_target: str):
         lt = self.etc / 'localtime'
@@ -203,6 +240,42 @@ class WifiRegdomTests(unittest.TestCase):
         self.assertEqual(rc, 0)
         self.assertFalse(self.log.exists())
 
+    def test_connected_wifi_keeps_country(self):
+        # Without NetworkManager the kernel's operstate alone must do.
+        for operstate, nm_state in (('up', '100 (connected)'), ('up', None), ('dormant', None)):
+            with self.subTest(operstate=operstate, nm_state=nm_state):
+                self.set_wifi(operstate, nm_state)
+                self.assertEqual(self.iw_calls(), ['reg get'])
+
+    def test_joining_wifi_keeps_country(self):
+        for nm_state in ('40 (connecting (prepare))', '50 (connecting (configuring))',
+                         '60 (connecting (need authentication))', '110 (deactivating)'):
+            with self.subTest(nm_state=nm_state):
+                self.set_wifi('down', nm_state)
+                self.assertEqual(self.iw_calls(), ['reg get'])
+
+    def test_unknown_networkmanager_state_keeps_country(self):
+        self.set_wifi('down', None)
+        Path(self.mod.NMCLI_BIN).write_text('#!/bin/sh\nexit 1\n')
+        self.assertEqual(self.iw_calls(), ['reg get'])
+
+    def test_disconnected_wifi_gets_country(self):
+        # None: the run at boot, before NetworkManager.
+        for nm_state in ('20 (unavailable)', '30 (disconnected)', '120 (connection failed)', None):
+            with self.subTest(nm_state=nm_state):
+                self.set_wifi('down', nm_state)
+                self.assertEqual(self.iw_calls(), ['reg get', 'reg set AU'])
+        self.mod.NMCLI_BIN = str(self.root / 'no-nmcli')
+        self.assertEqual(self.iw_calls(), ['reg get', 'reg set AU'])
+
+    def test_explicit_override_waits_for_disconnect(self):
+        self.override.parent.mkdir(parents=True)
+        self.override.write_text('GB\n', encoding='utf-8')
+        self.set_wifi('up', '100 (connected)')
+        self.assertEqual(self.iw_calls('AU'), ['reg get'])
+        self.set_wifi('down', '30 (disconnected)')
+        self.assertEqual(self.iw_calls('AU'), ['reg get', 'reg set GB'])
+
     def test_no_wifi_phy_is_noop(self):
         empty_sys = self.root / 'no_wifi'
         empty_sys.mkdir()
@@ -241,6 +314,8 @@ class WifiRegdomTests(unittest.TestCase):
             'ConditionFirmware=device-tree-compatible(apple,arm-platform)',
             service,
         )
+        self.assertIn('Before=NetworkManager.service', service)
+        self.assertIn('TimeoutStartSec=15s', service)
         # Once a minute: the manager's per-run info lines stay out of the
         # journal, the helper's diagnostics (warnings) stay in.
         self.assertIn('LogLevelMax=notice', service)

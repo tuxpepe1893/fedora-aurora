@@ -8,7 +8,7 @@
 # Keep the checked library bytes: no strip or other rewriting.
 %global __os_install_post %{nil}
 %global upstream_version 11-9
-%global fex_commit c6eaff90bd3f02610b567db7e9c9790c40300ad3
+%global fex_commit cf17d0d9a7d3d715ccda54f07b635a4899067d0d
 %global vkd3d_commit bfdb811c6d7ccd8c6151f19532654b063a6631f2
 %global steam_native_commit 048670c2edc9e220a12d503079c1d89843ef4973
 %global ge_ntdll_commit 44e93652cd067c9ba32f9c7c5479eaf88146ebf5
@@ -26,7 +26,7 @@
 %global proton_dir %{_datadir}/aurora-proton/%{revision}
 Name: aurora-proton
 Version: 11.9
-Release: 13%{?dist}
+Release: 15%{?dist}
 Summary: Native ARM64 Proton Wine modules, FEX Wine pair, DXVK and Borealis vkd3d-proton with verified first-launch GE preparation
 # Shipped: Wine's ntdll.so, ntdll.dll, winepulse.so, win32u.so and patches (LGPL-2.1-or-later), Aurora FEX
 # Wine DLLs and Unix libraries (MIT/Apache-2.0/BSL-1.0/BSD-3-Clause/GPL-2.0-only),
@@ -54,7 +54,7 @@ Source13: build-fex-wine.sh
 Source14: arm64x.py
 # GE-Proton11-9 dispatcher, fast wake and ARM64X verifier absent from Source201.
 Source15: aurora-steam-native-44e93652cd067c9ba32f9c7c5479eaf88146ebf5.tar.gz
-Source100: fex-emu-c6eaff90bd3f02610b567db7e9c9790c40300ad3.tar.gz
+Source100: fex-emu-cf17d0d9a7d3d715ccda54f07b635a4899067d0d.tar.gz
 Source101: cpp-optparse-9f94388a339fcbb0bc95c17768eb786c85988f6e.tar.gz
 Source102: drm-headers-3e49836995c1dcb3df709440ad2f270b569c6a5f.tar.gz
 Source103: jemalloc-8436195ad5e1bc347d9b39743af3d29abee59f06.tar.gz
@@ -325,6 +325,12 @@ test -x proton
 %{_docdir}/%{name}/
 
 %changelog
+* Wed Dec 23 2026 DjDeveloperr <hey@djdev.me> - 11.9-15
+- Rebuild the FEX Wine pair with FEX cf17d0d9a7.
+
+* Tue Dec 22 2026 Isaac Duarte <isaac.duarte@live.com> - 11.9-14
+- Rebuild the FEX Wine pair with FEX 9406b79bad.
+
 * Tue Dec 22 2026 Ryan Murray <ryan@aurorasilicon.org> - 11.9-13
 - Rebuild the FEX Wine pair with FEX c6eaff90bd.
 

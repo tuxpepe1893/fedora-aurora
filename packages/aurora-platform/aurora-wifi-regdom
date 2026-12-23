@@ -16,6 +16,11 @@ Precedence:
 Timezone-based selection fills in the world domain (00). Once a country is
 set, it stays in effect until cfg80211 returns to 00 or the administrator
 selects a country explicitly.
+
+Some drivers (MT7932 in the MacBook Neo) end the connection, or cancel a join,
+to apply a new country. While Wi-Fi is connected or joining, neither source sets
+one: a later timer run does once Wi-Fi is disconnected, or else the next start,
+where the service runs before NetworkManager.
 """
 
 from __future__ import annotations
@@ -31,6 +36,8 @@ LOCALTIME = Path('/etc/localtime')
 ZONEINFO = Path('/usr/share/zoneinfo')
 OVERRIDE = Path('/etc/aurora/wifi-regdom')
 IW_BIN = 'iw'
+SYS_NET = Path('/sys/class/net')
+NMCLI_BIN = 'nmcli'
 
 COUNTRY_RE = re.compile(r'^[A-Z]{2}$')
 GLOBAL_COUNTRY_RE = re.compile(r'^country\s+([0-9A-Z]{2}):')
@@ -43,6 +50,38 @@ def has_wifi_phy(sys_ieee80211: Path = SYS_IEEE80211) -> bool:
         return any(entry.name.startswith('phy') for entry in sys_ieee80211.iterdir())
     except OSError:
         return False
+
+
+def wifi_in_use() -> bool:
+    """Return True while a Wi-Fi interface is connected or joining a network."""
+    # The kernel's view covers a connection made by any program.
+    for phy in SYS_NET.glob('*/phy80211'):
+        try:
+            if (phy.parent / 'operstate').read_text().strip() in ('up', 'dormant'):
+                return True
+        except OSError:
+            continue
+
+    # A join has no carrier yet, and iw can't see it. NetworkManager's device
+    # state does: 40 (prepare) to 100 (activated), 110 while deactivating.
+    try:
+        result = subprocess.run(
+            [NMCLI_BIN, '-g', 'GENERAL.TYPE,GENERAL.STATE', 'device', 'show'],
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False,
+        )
+    except FileNotFoundError:
+        return False
+    except (OSError, subprocess.SubprocessError):
+        return True
+    if result.returncode == 8:  # NetworkManager isn't running
+        return False
+    if result.returncode != 0:
+        return True
+    states = re.findall(r'^wifi\n(\d+)', result.stdout, re.MULTILINE)
+    return any(40 <= int(state) <= 110 for state in states)
 
 
 def _extract_tz_name(target: str, base_dir: Path, zoneinfo: Path) -> str | None:
@@ -222,6 +261,9 @@ def run(
         return 0
 
     if not explicit and current != '00':
+        return 0
+
+    if wifi_in_use():
         return 0
 
     try:

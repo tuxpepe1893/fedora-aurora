@@ -25,12 +25,12 @@ class ReuseTests(unittest.TestCase):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name) / 'repo'
-        recipe = self.root / 'packages/kwin/kwin.spec'
+        recipe = self.root / 'packages/libinput/libinput.spec'
         recipe.parent.mkdir(parents=True)
-        recipe.write_text('Name: kwin\n')
+        recipe.write_text('Name: libinput\n')
         self.git('init', '-q', '-b', 'main')
         self.base = self.commit('base')
-        recipe.write_text('Name: kwin\nRelease: 2\n')
+        recipe.write_text('Name: libinput\nRelease: 2\n')
         self.head = self.commit('change')
         tree = self.git('rev-parse', 'HEAD^{tree}')
         # GitHub's test merge and the merge on main: two commits, one tree.
@@ -38,10 +38,10 @@ class ReuseTests(unittest.TestCase):
         self.merge = self.git('commit-tree', tree, '-p', self.base, '-p', self.head, '-m', 'merge')
         self.git('reset', '-q', '--hard', self.merge)
         self.out = Path(temporary.name) / 'out'
-        self.files = {'rpms/kwin-1-2.fc45.aarch64.rpm': b'binary', 'srpms/kwin-1-2.fc45.src.rpm': b'source'}
+        self.files = {'rpms/libinput-1-2.fc45.aarch64.rpm': b'binary', 'srpms/libinput-1-2.fc45.src.rpm': b'source'}
         self.receipt = {
-            'schema': 1, 'package': 'kwin', 'succeeded': True, 'architecture': 'aarch64', 'fedora': 45,
-            'recipe_inputs': reuse.fedoralib.recipe_inputs(self.root, 'kwin', 45),
+            'schema': 1, 'package': 'libinput', 'succeeded': True, 'architecture': 'aarch64', 'fedora': 45,
+            'recipe_inputs': reuse.fedoralib.recipe_inputs(self.root, 'libinput', 45),
             'artifacts': [{'filename': name.split('/')[1], 'sha256': hashlib.sha256(data).hexdigest(),
                            'bytes': len(data)} for name, data in self.files.items()]}
         repository = {'full_name': REPO}
@@ -90,18 +90,18 @@ class ReuseTests(unittest.TestCase):
             return json.dumps({'workflow_runs': [self.run_data]})
         self.assertIn(f'/runs/{RUN}/artifacts?per_page=100&page=1', route)
         return json.dumps({'artifacts': [
-            {'id': 9, 'name': 'rpm-f45-kwin', 'expired': False, 'digest': self.digest},
-            {'id': 8, 'name': 'rpm-f45-kwin', 'expired': False, 'digest': 'sha256:older'}]})
+            {'id': 9, 'name': 'rpm-f45-libinput', 'expired': False, 'digest': self.digest},
+            {'id': 8, 'name': 'rpm-f45-libinput', 'expired': False, 'digest': 'sha256:older'}]})
 
     def attestation(self, path, repository, target):
         self.calls.append(('attestation', 'download', path.name))
         return target / 'bundle.jsonl'
 
-    def attempt(self, package='kwin'):
+    def attempt(self, package='libinput'):
         stream = io.BytesIO()
         with zipfile.ZipFile(stream, 'w') as archive:
             archive.writestr('build.log', 'log')
-            archive.writestr('out/manifests/kwin.json', json.dumps(self.receipt))
+            archive.writestr('out/manifests/libinput.json', json.dumps(self.receipt))
             for name, data in self.files.items():
                 archive.writestr('out/' + name, data)
         self.archive = stream.getvalue()
@@ -131,19 +131,19 @@ class ReuseTests(unittest.TestCase):
     def test_a_commit_without_a_pull_request_build_is_refused(self):
         for source in ('', '{}'):
             with mock.patch.object(reuse, 'ROOT', self.root), self.assertRaises((reuse.NotReusable, KeyError)):
-                reuse.reuse(REPO, self.merge, source, 'kwin', 45, self.out)
+                reuse.reuse(REPO, self.merge, source, 'libinput', 45, self.out)
         self.assertFalse(self.out.exists())
 
     def test_the_same_tree_is_reused_and_recorded(self):
         self.attempt()
         for name, data in self.files.items():
             self.assertEqual((self.out / name).read_bytes(), data)
-        receipt = json.loads((self.out / 'manifests/kwin.json').read_text())
+        receipt = json.loads((self.out / 'manifests/libinput.json').read_text())
         self.assertEqual(receipt['reused_build'], {'run': RUN, 'source_sha': self.test_merge, 'pull_request': 7})
         self.assertEqual({key: value for key, value in receipt.items() if key != 'reused_build'}, self.receipt)
 
     def test_main_that_moved_since_the_pull_request_was_built_is_refused(self):
-        # Another recipe changed, not this one: kwin could build against it.
+        # Another recipe changed, not this one: libinput could build against it.
         (self.root / 'other').write_text('moved')
         self.merge = self.pull['merge_commit_sha'] = self.commit('main moved')
         self.refused('main changed')
@@ -186,7 +186,7 @@ class ReuseTests(unittest.TestCase):
         self.refused('no attestation')
 
     def test_changed_or_additional_rpms_are_refused(self):
-        for name, data in (('rpms/kwin-1-2.fc45.aarch64.rpm', b'changed'), ('rpms/extra.rpm', b'extra')):
+        for name, data in (('rpms/libinput-1-2.fc45.aarch64.rpm', b'changed'), ('rpms/extra.rpm', b'extra')):
             with self.subTest(name=name):
                 good, self.files, self.digest = self.files, {**self.files, name: data}, None
                 self.refused('not those of the receipt')
@@ -218,7 +218,10 @@ class WorkflowTests(unittest.TestCase):
 
     def test_every_package_with_a_compiler_cache_is_excluded(self):
         condition, = [line for line in self.step('id: ccache\n').splitlines() if line.strip().startswith('if:')]
-        self.assertEqual(set(re.findall(r"matrix\.package == '([^']+)'", condition)), reuse.COMPILER_CACHE)
+        cached = json.loads(re.search(r"fromJSON\('(\[[^']+\])'\), matrix\.package", condition).group(1))
+        self.assertEqual(set(cached), reuse.COMPILER_CACHE)
+        sizes = re.search(r'ccache_size=\n +case .*?esac', self.step('RPMs natively\n'), re.S).group()
+        self.assertEqual(set(re.findall(r'[a-z][a-z-]+(?=[|)].*ccache_size=)', sizes)), reuse.COMPILER_CACHE)
 
     def test_a_failed_attestation_fails_main_but_not_a_pull_request(self):
         self.assertIn("continue-on-error: ${{ github.event_name == 'pull_request' }}\n",

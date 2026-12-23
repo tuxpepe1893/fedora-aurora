@@ -101,7 +101,8 @@ into this repository.
 
 The recipe is marked `# aurora-builder: heavy`. Pushes and pull requests never
 build it (about three hours on the arm64 runner); a manual `rpms.yml` run with
-`packages=firefox` builds it for Fedora 44 and 45 in the `rpm-heavy` job.
+`packages=firefox` and `releases=44 45` builds it for both releases in the
+`rpm-heavy` job.
 Merging that branch with a merge commit lets publication take that build.
 
 ## Updates

@@ -1,9 +1,9 @@
 %global debug_package %{nil}
-%global commit 0941b16483614897eaa40525ea19d15421e9be48
-# Stage 2 is b23.1 plus Patch0. aura commit 839d69868f6d (branch pkg/1.0.0b23.1-j614s-isp,
-# b23.1 + a cherry-pick of b63959a9) is that exact tree, so use its describe label.
+%global commit c4de841f0bb7688824ddddbe892be85ed1edf91e
+# Stage 2 is b23.2 plus Patch0. aura commit 831207e2 (branch pkg/1.0.0b23.2-j614s-isp,
+# b23.2 + a cherry-pick of b63959a9) is that exact tree, so use its describe label.
 # Installed update-aura versions can order it; they cannot order a +suffix.
-%global release_tag v1.0.0b23.1-1-g839d6986
+%global release_tag v1.0.0b23.2-1-g831207e2
 # Isolate the Stage 1 build and its tools even when the release pins match.
 %global stage1_commit 11f47bfdc777da4dbbc44524ffe83883099c4c5e
 # 1 once the pinned source has no monitor (aura#77); %%prep checks it. Such an aura
@@ -11,7 +11,7 @@
 # CONFIG_ARM64_CTXR_EXECMEM, which kernel-aurora-core provides as aurora-ctxr-execmem.
 %global monitor_free 1
 Name: aura
-Version: 1.0.0~b23.1
+Version: 1.0.0~b23.2
 Release: 2%{?dist}
 Summary: Aurora bootloader for Apple Silicon
 License: MIT AND GPL-2.0-only
@@ -22,7 +22,7 @@ Source2: aura-1.0.0b23-stage1.zip
 Patch0: 0001-kboot-j614s-isp-handoff.patch
 # Apply only to the separately built, unprovisioned owner template.
 Patch1: 0002-owner-template.patch
-%global owner_release_tag v1.0.0b23.1-2-gb7dfa1bc
+%global owner_release_tag v1.0.0b23.2-2-gb7dfa1bc
 %global stage1_raw_sha256 c127a22605d6e6d1173fbab5f17e7006d8ec7c826216a6377c8ec5753204b5fe
 %global stage1_macho_sha256 ee6b7a511ab14384f2b03c2991da1f6f3c57c4d46b5c857f2237e2e49d679cf3
 %global stage1_boot_macho_sha256 ba4e99ca191dae351fb81d3ac30743b3e04edc9e4bc032575d2ed1de9a03b7d2
@@ -58,7 +58,7 @@ key and require verification of both the image and its embedded payloads.
 Installing this package does not select the template or alter Stage 1.
 
 %prep
-%autosetup -N -p1 -n aura-0941b16483614897eaa40525ea19d15421e9be48
+%autosetup -N -p1 -n aura-c4de841f0bb7688824ddddbe892be85ed1edf91e
 %patch -P 0 -p1
 # Never apply the owner backport to the default Stage 2 or either Stage 1.
 cp -a . ../aura-owner
@@ -168,6 +168,17 @@ install -Dm644 ../stage1-src/tools/recovery/enroll-stage1.sh %{buildroot}%{_data
 /usr/lib/aurora-boot/aura-owner-template.bin
 
 %changelog
+* Wed Dec 23 2026 David Tal <95068538+tuxpepe1893@users.noreply.github.com> - 1.0.0~b23.2-2
+- Build the optional enforcing template on the Fedora b23.2 source with its J614s fix.
+
+* Wed Dec 23 2026 Ryan Murray <ryan@aurorasilicon.org> - 1.0.0~b23.2-1
+- Build Stage 2 from v1.0.0b23.2 (c4de841f): v1.0.0b23.1 plus two changes
+  that keep Linux out of the GPU firmware memory on Macs with M3 Max or
+  Ultra while their GPU is not in use. Patch0 (J614s ISP handoff) still
+  applies; label Stage 2 1.0.0b23.2-1-g831207e2, the aura commit of b23.2
+  plus that patch. Stage 1, its tools and the published Stage 1 binaries
+  stay at v1.0.0b23 (11f47bfd).
+
 * Tue Dec 22 2026 David Tal <95068538+tuxpepe1893@users.noreply.github.com> - 1.0.0~b23.1-2
 - Build the optional enforcing template on the Fedora b23.1 source with its J614s fix.
 

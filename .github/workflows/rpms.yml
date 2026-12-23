@@ -180,10 +180,13 @@ jobs:
                          [pin, *pin.get('extra_sources', {}).values()]):
               print('key=' + hashlib.sha256(json.dumps(pin, sort_keys=True).encode()).hexdigest())
           PY
+      # Only main saves these: a copy per pull request crowds the compiler caches out
+      # of the 10 GB that GitHub keeps for a repository.
       - &source-cache
         name: Reuse verified source archives
+        id: source-cache
         if: steps.sources.outputs.key != ''
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: cache/sources
           key: rpm-sources-v1-${{ matrix.package }}-${{ steps.sources.outputs.key }}
@@ -194,16 +197,27 @@ jobs:
           RELEASE: ${{ matrix.release }}
           PACKAGE: ${{ matrix.package }}
         run: python3 scripts/fetch-sources.py --fedora-release "$RELEASE" "$PACKAGE"
-      # Compiler cache for the two long C/C++ builds. The key changes only when
-      # the recipe (and so the source pin) changes; PRs and main restore the
-      # newest entry for the package and release, and only main saves.
+      - &source-save
+        name: Save the verified source archives
+        if: >-
+          steps.sources.outputs.key != '' && steps.source-cache.outputs.cache-hit != 'true' &&
+          github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: cache/sources
+          key: ${{ steps.source-cache.outputs.cache-primary-key }}
+      # Compiler cache for the long C/C++ builds. PRs and main restore the newest
+      # entry for the package and release. Only main saves one, when over 5 % of the
+      # compiles were new: an update of Fedora's libraries makes a cache useless as
+      # well, without any change to the recipe.
+      # reuse-pr-build.py has the same list: main always builds these itself.
       - name: Restore compiler cache
         id: ccache
-        if: matrix.package == 'kernel-aurora' || matrix.package == 'mesa-aurora'
+        if: contains(fromJSON('["kernel-aurora","kwin","mesa-aurora","plasma-desktop"]'), matrix.package)
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: cache/ccache
-          key: rpm-ccache-v1-${{ matrix.package }}-f${{ matrix.release }}-${{ runner.arch }}-${{ hashFiles(format('packages/{0}/**', matrix.package)) }}
+          key: rpm-ccache-v1-${{ matrix.package }}-f${{ matrix.release }}-${{ runner.arch }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
             rpm-ccache-v1-${{ matrix.package }}-f${{ matrix.release }}-${{ runner.arch }}-
       - name: Prepare graphics build capacity
@@ -233,6 +247,7 @@ jobs:
           read -r mesa libva <<< "$pins"
           python3 scripts/fetch-flatpak-gl.py "$mesa" out/flatpak-gl-shared.tar --libva "$libva"
       - name: Build Fedora ${{ matrix.release }} RPMs natively
+        id: build
         if: steps.reuse.outputs.reused != 'true'
         env:
           RPM_PRODUCER: ${{ matrix.producer }}
@@ -247,6 +262,7 @@ jobs:
           case '${{ matrix.package }}' in
             kernel-aurora) ccache_size=4G ;;
             mesa-aurora) ccache_size=2G ;;
+            kwin|plasma-desktop) ccache_size=1G ;;
           esac
           if [[ -n $ccache_size ]]; then
             mkdir -p cache/ccache
@@ -258,7 +274,7 @@ jobs:
               -e CCACHE_COMPILERCHECK=content
               -e CCACHE_NOHASHDIR=true
               -e CCACHE_BASEDIR=/src/out/build/${{ matrix.package }}/BUILD
-              -e "CCACHE_SLOPPINESS=time_macros,include_file_mtime,include_file_ctime,random_seed"
+              -e "CCACHE_SLOPPINESS=time_macros,file_macro,locale,pch_defines,include_file_ctime,include_file_mtime,random_seed"
             )
           fi
           echo "Runner parallelism: nproc=$(nproc) AURORA_BUILD_JOBS=$(nproc)"
@@ -267,7 +283,16 @@ jobs:
               # dnf stays on a mirror that sends 1 kB/s; some jobs lost 5 to 28 minutes.
               printf "minrate=200k\ntimeout=15\nmax_parallel_downloads=10\n" >> /etc/dnf/dnf.conf
               dnf install -y rpm-build dnf5-plugins python3 git tar gzip coreutils findutils
-              if [[ -n ${CCACHE_DIR:-} ]]; then dnf install -y ccache; fi
+              if [[ -n ${CCACHE_DIR:-} ]]; then
+                dnf install -y ccache
+                ccache --zero-stats
+                # The kernel and Mesa recipes choose the compilers ccache wraps. For
+                # the others, Fedora has a directory of links to put first in PATH.
+                case $1 in
+                  kernel-aurora|mesa-aurora) ;;
+                  *) export PATH="$(rpm --eval "%{_libdir}")/ccache:$PATH" ;;
+                esac
+              fi
               if [[ $1 == aurora-flatpak-gl && -f out/flatpak-gl-shared.tar ]]; then
                 export AURORA_FLATPAK_GL_REPO_TAR=/src/out/flatpak-gl-shared.tar
               elif [[ $1 == aurora-flatpak-gl ]]; then
@@ -290,6 +315,15 @@ jobs:
               fi
               bash scripts/build-rpm "$1"
               if [[ -n "${CCACHE_DIR:-}" && -d "$CCACHE_DIR" ]]; then
+                ccache --show-stats
+                if ccache --print-stats | awk '"'"'
+                    $1 == "cache_miss" { miss = $2 }
+                    $1 == "direct_cache_hit" || $1 == "preprocessed_cache_hit" { hit += $2 }
+                    END { exit !(miss * 20 > hit + miss) }'"'"' &&
+                  # Hits refresh an object, so this keeps what this build used.
+                  ccache --evict-older-than "$((SECONDS + 60))s"; then
+                  touch out/ccache-outdated
+                fi
                 chmod -R a+rX "$CCACHE_DIR"
               fi
               if [[ -n $2 ]]; then
@@ -301,6 +335,7 @@ jobs:
                 python3 scripts/gstreamer_rpm_pair.py out "$AURORA_FEDORA_RELEASE" "${packages[@]}"
               fi
             ' build '${{ matrix.package }}' "$RPM_PRODUCER" "$RPM_ADDITIONAL_CONSUMER" 2>&1 | tee build.log
+          if [[ -f out/ccache-outdated ]]; then echo 'ccache-outdated=true' >> "$GITHUB_OUTPUT"; fi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always() && steps.reuse.outputs.reused != 'true' && matrix.release == '45' && matrix.package == 'mutter'
         with:
@@ -356,13 +391,12 @@ jobs:
           retention-days: 30
       - name: Save compiler cache
         if: >-
-          success() && (matrix.package == 'kernel-aurora' || matrix.package == 'mesa-aurora') &&
-          steps.ccache.outputs.cache-hit != 'true' &&
+          success() && steps.build.outputs.ccache-outdated == 'true' &&
           github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: cache/ccache
-          key: rpm-ccache-v1-${{ matrix.package }}-f${{ matrix.release }}-${{ runner.arch }}-${{ hashFiles(format('packages/{0}/**', matrix.package)) }}
+          key: ${{ steps.ccache.outputs.cache-primary-key }}
       # A failed attempt keeps its log under a name publication never reads.
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: failure()
@@ -510,6 +544,7 @@ jobs:
       - *source-pins
       - *source-cache
       - *source-fetch
+      - *source-save
       - name: Build Fedora ${{ matrix.release }} RPMs on x86_64
         run: |
           set -euo pipefail

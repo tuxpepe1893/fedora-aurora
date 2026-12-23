@@ -20,7 +20,7 @@
 
 Name:          mutter
 Version:       51.2
-Release:       6%{?dist}.aurora
+Release:       7%{?dist}.aurora
 Summary:       Window and compositing manager based on Clutter
 
 # Automatically converted from old format: GPLv2+ - review is highly recommended.
@@ -371,6 +371,10 @@ xvfb-run -a meson test -C %{_vpath_builddir} --no-rebuild --print-errorlogs --nu
 %{_libexecdir}/mutter-devkit
 
 %changelog
+* Tue Dec 22 2026 Ryan Murray <ryan@aurorasilicon.org> - 51.2-7.aurora
+- Don't redraw without a pause while an external VRR display is off and an
+  animation runs.
+
 * Sun Dec 20 2026 Cameron VanNatta <33290963+Noremacam@users.noreply.github.com> - 51.2-6.aurora
 - Match dark SSD outer border pixel to libadwaita (rgba(0,0,0,0.27)
   instead of rgba(255,255,255,0.14)).

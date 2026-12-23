@@ -139,7 +139,7 @@ as the binary RPMs. It holds this recipe and every file it uses
 `wine-sve-guard.patch`, `wine-pulse-cap-8ch.patch`, the vendored `e813ca57` reversal, `write-manifest.py`,
 `prepare-proton.py`) and the exact upstream inputs: Valve Wine 981e2f0b,
 GE-Proton11-9's source tag archive, Wine-Staging 6cc805ea, Vulkan-Docs v1.4.357
-`vk.xml`/`video.xml`, Aurora FEX c6eaff90 plus its ten pinned submodules,
+`vk.xml`/`video.xml`, Aurora FEX cf17d0d9 plus its ten pinned submodules,
 `vkd3d-proton` bfdb811c with its pinned `SPIRV-Headers`, `Vulkan-Headers`,
 `dxil-spirv` and `dxbc-spirv`, DXVK 71ec7b5be6 with its headers, libdisplay-info and dxbc-spirv,
 and `aurora-steam-native` 048670c2ed and 44e93652cd.
