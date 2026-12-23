@@ -15,10 +15,11 @@
 # (aurora-silicon/linux#985), which keeps every kernel code page inside the CTXR
 # window an aura without the monitor moves the kernel into. kernel-aurora-core
 # then provides aurora-ctxr-execmem, which that aura requires. %%build checks it.
+%bcond_with sprr_eval
 %global ctxr_execmem 1
 Name: kernel-aurora
 Version: 7.3.0
-Release: 89%{?dist}.aurora
+Release: 89%{?dist}.aurora%{?with_sprr_eval:.sprr}
 Summary: Aurora kernel for Apple Silicon Macs
 License: GPL-2.0-only
 URL: https://github.com/aurora-silicon/linux
@@ -28,6 +29,7 @@ Source4: fedora.config
 Source5: validate-config.py
 Source6: dtb-abi
 Source7: apfs-%{apfs_commit}.tar.gz
+Source8: sprr-eval.config
 ExclusiveArch: aarch64
 BuildRequires: make gcc gcc-c++ clang llvm lld rust rust-src rustfmt cargo bindgen-cli ccache
 BuildRequires: bc bison flex dtc kmod openssl openssl-devel elfutils-libelf-devel dwarves cpio perl python3 patch
@@ -113,7 +115,7 @@ user4k=off on the kernel command line turns them off.
 %autosetup -p1 -n linux-%{commit}
 tar -xzf %{SOURCE7}
 cp %{SOURCE1} .config
-scripts/kconfig/merge_config.sh -m .config arch/arm64/configs/asahi.config %{SOURCE4}
+scripts/kconfig/merge_config.sh -m .config arch/arm64/configs/asahi.config %{SOURCE4} %{?with_sprr_eval:%{SOURCE8}}
 scripts/config --set-str LOCALVERSION '' --disable LOCALVERSION_AUTO --set-str SYSTEM_TRUSTED_KEYS '' --set-str SYSTEM_REVOCATION_KEYS ''
 # Keep the real source tree at commit-invariant linux-aurora so Kbuild's
 # realpath-based paths stay stable across kernel commit bumps for ccache,
@@ -146,7 +148,7 @@ if [ -n "${CCACHE_DIR:-}" ] && command -v ccache >/dev/null 2>&1; then
   ccache --zero-stats
 fi
 make LLVM=1 "$@" LOCALVERSION=-%{release}.aarch64 BINDGEN="$BINDGEN" olddefconfig
-python3 %{SOURCE5} arch/arm64/configs/asahi.config %{SOURCE4} .config
+python3 %{SOURCE5} arch/arm64/configs/asahi.config %{SOURCE4} %{?with_sprr_eval:%{SOURCE8}} .config
 ctxr=0
 if grep -qx 'CONFIG_ARM64_CTXR_EXECMEM=y' .config; then ctxr=1; fi
 if [ "$ctxr" != %{ctxr_execmem} ]; then

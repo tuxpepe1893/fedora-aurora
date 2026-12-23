@@ -26,6 +26,10 @@ Patch0: 0001-kboot-j614s-isp-handoff.patch
 # Apply only to the separately built, unprovisioned owner template.
 Patch1: 0002-owner-template.patch
 %global owner_release_tag v1.0.0b23.2-2-gb7dfa1bc
+%if %{with gl2_ptmon}
+%define owner_release_tag v1.0.0b23.2-3-g6f671d2c
+%{?owner_tarball:Source3: %{owner_tarball}}
+%endif
 %global stage1_raw_sha256 c127a22605d6e6d1173fbab5f17e7006d8ec7c826216a6377c8ec5753204b5fe
 %global stage1_macho_sha256 ee6b7a511ab14384f2b03c2991da1f6f3c57c4d46b5c857f2237e2e49d679cf3
 %global stage1_boot_macho_sha256 ba4e99ca191dae351fb81d3ac30743b3e04edc9e4bc032575d2ed1de9a03b7d2
@@ -64,10 +68,21 @@ Installing this package does not select the template or alter Stage 1.
 %autosetup -N -p1 -n aura-c4de841f0bb7688824ddddbe892be85ed1edf91e
 %patch -P 0 -p1
 # Never apply the owner backport to the default Stage 2 or either Stage 1.
+%if %{with gl2_ptmon} && %{defined owner_tarball}
+rm -rf ../aura-owner
+mkdir -p ../aura-owner
+tar -xzf %{SOURCE3} --strip-components=1 -C ../aura-owner
+pushd ../aura-owner
+if [ ! -f src/gl2_ptmon_select.h ]; then
+%patch -P 1 -p1
+fi
+popd
+%else
 cp -a . ../aura-owner
 pushd ../aura-owner
 %patch -P 1 -p1
 popd
+%endif
 mkdir -p ../stage1-src
 tar -xzf %{SOURCE1} --strip-components=1 -C ../stage1-src
 rm -rf ../stage1-release

@@ -2,7 +2,7 @@
 %global selinuxtype targeted
 Name: aurora-firstboot
 Version: 0.1.13
-Release: 29%{?dist}
+Release: 30%{?dist}
 Summary: Aurora per-install root encryption and Linux account setup
 License: MIT
 URL: https://github.com/aurora-silicon/aurora-platform
@@ -14,6 +14,8 @@ Patch1: 0001-initrd-root-before-dracut-initqueue.patch
 Patch2: 0003-owner-signer.patch
 # Keep the original committed trial receipt when only the signed kernel changes.
 Patch3: 0004-verify-kernel-only-update.patch
+# Report GL2 page-table monitor (SPRR W+X) and fTPM status in aurora-secboot.
+Patch4: 0005-secboot-gl2-ptmon-ftpm-status.patch
 BuildArch: noarch
 BuildRequires: python3
 BuildRequires: make systemd-rpm-macros
@@ -255,6 +257,9 @@ fi
 %{_datadir}/selinux/packages/%{selinuxtype}/aurora_secboot.pp
 
 %changelog
+* Wed Dec 23 2026 David Tal <95068538+tuxpepe1893@users.noreply.github.com> - 0.1.13-30
+- Report GL2 page-table monitor (SPRR W+X) and fTPM status in aurora-secboot.
+
 * Tue Dec 22 2026 David Tal <95068538+tuxpepe1893@users.noreply.github.com> - 0.1.13-29
 - Respect the saved KDE notch setting and retain owner boot verification.
 
