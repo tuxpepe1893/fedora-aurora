@@ -3,6 +3,11 @@
 # with its modules, so modules_install signs it with this build's key and
 # 'modprobe apfs' works on a stock install. Pinned in sources.json.
 %global apfs_commit ceffd9e0f3ac4c07498fd773531749d392705839
+%bcond_with sprr_eval
+%if %{with sprr_eval}
+%global commit 628c4fbd193c15b42a35e1368e7d50c516fb0b03
+%global apfs_commit 869600616d014b875442df488d4f043343eaca31
+%endif
 %global krel %{version}-%{release}.aarch64
 %global debug_package %{nil}
 # modules_install signs every module (CONFIG_MODULE_SIG_ALL) after
@@ -15,11 +20,15 @@
 # (aurora-silicon/linux#985), which keeps every kernel code page inside the CTXR
 # window an aura without the monitor moves the kernel into. kernel-aurora-core
 # then provides aurora-ctxr-execmem, which that aura requires. %%build checks it.
-%bcond_with sprr_eval
 %global ctxr_execmem 1
 Name: kernel-aurora
+%if %{with sprr_eval}
+Version: 7.4.0
+Release: 92%{?dist}.aurora.sprr
+%else
 Version: 7.3.0
-Release: 94%{?dist}.aurora%{?with_sprr_eval:.sprr}
+Release: 94%{?dist}.aurora
+%endif
 Summary: Aurora kernel for Apple Silicon Macs
 License: GPL-2.0-only
 URL: https://github.com/aurora-silicon/linux
@@ -251,6 +260,14 @@ fi
 %{_docdir}/aurora-userpages/
 
 %changelog
+* Thu Dec 24 2026 David Tal <95068538+tuxpepe1893@users.noreply.github.com> - 7.4.0-92.aurora.sprr
+- Pin sprr_eval build at 628c4fbd193c (upstream main + linux#7683 ABI v1.19
+  merged with custom !UNMAP_KERNEL_AT_EL0 / !MITIGATE_SPECTRE_BRANCH_HISTORY,
+  post-EBS ROVARS snapshot, and read-only apple_gl2_ptmon sysfs).
+- Keep CONFIG_ARM64_APPLE_GL2_PTMON_DEBUG disabled.
+- Bump sprr_eval apfs_commit to 869600616d01 for Linux 7.4 const struct
+  mnt_idmap compatibility.
+
 * Thu Dec 24 2026 Aurora Silicon <hey@djdev.me> - 7.3.0-94.aurora
 - Pin linux at ecd83d78d58a. The fans start earlier under load on many
   Macs that got very hot, among them the 14-inch MacBook Pro and the Mac
