@@ -5,7 +5,7 @@
 %global apfs_commit ceffd9e0f3ac4c07498fd773531749d392705839
 %bcond_with sprr_eval
 %if %{with sprr_eval}
-%global commit 628c4fbd193c15b42a35e1368e7d50c516fb0b03
+%global commit aedce0512b68645ae94c226682581109e8cd789d
 %global apfs_commit 869600616d014b875442df488d4f043343eaca31
 %endif
 %global krel %{version}-%{release}.aarch64
@@ -24,7 +24,7 @@
 Name: kernel-aurora
 %if %{with sprr_eval}
 Version: 7.4.0
-Release: 92%{?dist}.aurora.sprr
+Release: 93%{?dist}.aurora.sprr
 %else
 Version: 7.3.0
 Release: 94%{?dist}.aurora
@@ -260,6 +260,13 @@ fi
 %{_docdir}/aurora-userpages/
 
 %changelog
+* Thu Dec 24 2026 David Tal <95068538+tuxpepe1893@users.noreply.github.com> - 7.4.0-93.aurora.sprr
+- Pin sprr_eval at aedce0512b68 (7ff7c23ba9e0e excludes DRM_AURORA when
+  ARM64_APPLE_GL2_PTMON is enabled; 4a0d59b733225 skips DART_REGISTER_MMIO for
+  inventory-unmediated DARTs so mon_errs stays 0; aedce0512b68 fixes DART
+  -EAGAIN retry flushing and resume ordering).
+- Set # CONFIG_DRM_AURORA is not set and CONFIG_DRM_PANIC=y in sprr-eval.config.
+
 * Thu Dec 24 2026 David Tal <95068538+tuxpepe1893@users.noreply.github.com> - 7.4.0-92.aurora.sprr
 - Pin sprr_eval build at 628c4fbd193c (upstream main + linux#7683 ABI v1.19
   merged with custom !UNMAP_KERNEL_AT_EL0 / !MITIGATE_SPECTRE_BRANCH_HISTORY,
