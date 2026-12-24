@@ -5,7 +5,7 @@
 %global __requires_exclude ^(libobjc|libgnustep-base)\.so.*$
 Name: mil-hwx-compiler
 Version: 0.3.6
-Release: 2%{?dist}
+Release: 3%{?dist}
 Summary: Open MIL to ANE HWX and ANEC compiler
 License: MIT AND LGPL-2.1-or-later
 URL: https://github.com/joshuaswarren/mil-hwx-compiler
@@ -22,7 +22,7 @@ Patch0: gnustep-base-block-ivar.patch
 ExclusiveArch: aarch64
 BuildRequires: clang lld cmake ninja-build make pkgconf-pkg-config
 BuildRequires: libffi-devel libxml2-devel libicu-devel openssl-devel zlib-devel robin-map-devel
-BuildRequires: gcc-c++ python3 patchelf patch which git
+BuildRequires: gcc-c++ binutils python3 patchelf patch which git
 # Libraries are private, not ABI-compatible with the system GNUstep runtime.
 Provides: bundled(libobjc2)
 Provides: bundled(gnustep-base)
@@ -57,6 +57,14 @@ bash %{SOURCE5} %{buildroot}%{_prefix} ..
 %license %{_datadir}/licenses/mil-hwx-compiler/
 
 %changelog
+* Wed Dec 23 2026 DjDeveloperr <hey@djdev.me> - 0.3.6-3
+- Disable AArch64 branch protection (-mbranch-protection=none) for mil-hwxc
+  and its bundled libobjc2/gnustep-base runtime; Clang's GNUstep 2.0
+  .objcv2_load_function constructors and libobjc2's arm64 objc_msgSend
+  assembly lack BTI landing pads and SIGILL on ARMv9 Macs with hardware BTI.
+- Verify with readelf -n in install-runtime.sh that no installed binary or
+  private shared library advertises AArch64 BTI or GCS.
+
 * Mon Dec 21 2026 Ryan Murray <81541646+RyanTheTide@users.noreply.github.com> - 0.3.6-2
 - Rebuild with no functional change, so the repository also carries the source
   package for this build.

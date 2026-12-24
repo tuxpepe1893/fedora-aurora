@@ -8,9 +8,9 @@
 # Keep the checked library bytes: no strip or other rewriting.
 %global __os_install_post %{nil}
 %global upstream_version 11-9
-%global fex_commit cf17d0d9a7d3d715ccda54f07b635a4899067d0d
+%global fex_commit aa9bc3c5009a4b69dda18cac7a321c9ff74aba97
 %global vkd3d_commit bfdb811c6d7ccd8c6151f19532654b063a6631f2
-%global steam_native_commit 048670c2edc9e220a12d503079c1d89843ef4973
+%global steam_native_commit 2d597774ebbc07173ffeb28d6cefa33bab3654f1
 %global ge_ntdll_commit 44e93652cd067c9ba32f9c7c5479eaf88146ebf5
 %global ge_ntdll_patches wine-arm64-slim-syscall-dispatcher.patch ge-proton11-9/wine-arm64-futex-queue-fast-wake.patch
 %global ntdll_patches wine-arm64-yield-spin-backoff.patch wine-arm64-alert-futex.patch wine-arm64-alert-adaptive-spin.patch wine-arm64-slim-syscall-dispatcher.patch wine-ntdll-virtual-query-seqlock.patch wine-uninterrupted-section-abort.patch wine-arm64-el0-qpc.patch ge-proton11-9/wine-arm64-futex-queue-fast-wake.patch wine-ntdll-unwind-seqlock-cache.patch
@@ -26,7 +26,7 @@
 %global proton_dir %{_datadir}/aurora-proton/%{revision}
 Name: aurora-proton
 Version: 11.9
-Release: 15%{?dist}
+Release: 19%{?dist}
 Summary: Native ARM64 Proton Wine modules, FEX Wine pair, DXVK and Borealis vkd3d-proton with verified first-launch GE preparation
 # Shipped: Wine's ntdll.so, ntdll.dll, winepulse.so, win32u.so and patches (LGPL-2.1-or-later), Aurora FEX
 # Wine DLLs and Unix libraries (MIT/Apache-2.0/BSL-1.0/BSD-3-Clause/GPL-2.0-only),
@@ -54,7 +54,7 @@ Source13: build-fex-wine.sh
 Source14: arm64x.py
 # GE-Proton11-9 dispatcher, fast wake and ARM64X verifier absent from Source201.
 Source15: aurora-steam-native-44e93652cd067c9ba32f9c7c5479eaf88146ebf5.tar.gz
-Source100: fex-emu-cf17d0d9a7d3d715ccda54f07b635a4899067d0d.tar.gz
+Source100: fex-emu-aa9bc3c5009a4b69dda18cac7a321c9ff74aba97.tar.gz
 Source101: cpp-optparse-9f94388a339fcbb0bc95c17768eb786c85988f6e.tar.gz
 Source102: drm-headers-3e49836995c1dcb3df709440ad2f270b569c6a5f.tar.gz
 Source103: jemalloc-8436195ad5e1bc347d9b39743af3d29abee59f06.tar.gz
@@ -69,7 +69,7 @@ Source110: xxHash-e626a72bc2321cd320e953a0ccf1584cad60f363.tar.gz
 # patches carried in aurora-steam-native (proton/vkd3d-*.patch). Vulkan-Headers
 # ee2ec5fd (Source106) is shared with FEX above.
 Source200: vkd3d-proton-bfdb811c6d7ccd8c6151f19532654b063a6631f2.tar.gz
-Source201: aurora-steam-native-048670c2edc9e220a12d503079c1d89843ef4973.tar.gz
+Source201: aurora-steam-native-2d597774ebbc07173ffeb28d6cefa33bab3654f1.tar.gz
 Source202: SPIRV-Headers-f88a2d766840fc825af1fc065977953ba1fa4a91.tar.gz
 Source203: dxil-spirv-a781dce9b5f2dd076f419d7f98dcc2dcf5f011d5.tar.gz
 Source204: SPIRV-Headers-c63848ecf2200425511319fd8bf2c17b751e501e.tar.gz
@@ -266,7 +266,7 @@ VKD3D_COMMIT="%{vkd3d_commit}" \
 STEAM_NATIVE_COMMIT="%{steam_native_commit}" \
 VKD3D_PATCHES="%{vkd3d_patches}" \
 GE_VKD3D_PATCHES="%{ge_vkd3d_patches}" \
-VKD3D_INPUTS="vkd3d-proton-bfdb811c6d7ccd8c6151f19532654b063a6631f2.tar.gz aurora-steam-native-048670c2edc9e220a12d503079c1d89843ef4973.tar.gz SPIRV-Headers-f88a2d766840fc825af1fc065977953ba1fa4a91.tar.gz dxil-spirv-a781dce9b5f2dd076f419d7f98dcc2dcf5f011d5.tar.gz SPIRV-Headers-c63848ecf2200425511319fd8bf2c17b751e501e.tar.gz dxbc-spirv-d82d9eaa6cab5c7277a6839f328e1b4d2f146894.tar.gz SPIRV-Headers-c8ad050fcb29e42a2f57d9f59e97488f465c436d.tar.gz" \
+VKD3D_INPUTS="vkd3d-proton-bfdb811c6d7ccd8c6151f19532654b063a6631f2.tar.gz aurora-steam-native-2d597774ebbc07173ffeb28d6cefa33bab3654f1.tar.gz SPIRV-Headers-f88a2d766840fc825af1fc065977953ba1fa4a91.tar.gz dxil-spirv-a781dce9b5f2dd076f419d7f98dcc2dcf5f011d5.tar.gz SPIRV-Headers-c63848ecf2200425511319fd8bf2c17b751e501e.tar.gz dxbc-spirv-d82d9eaa6cab5c7277a6839f328e1b4d2f146894.tar.gz SPIRV-Headers-c8ad050fcb29e42a2f57d9f59e97488f465c436d.tar.gz" \
 python3 %{SOURCE11} %{buildroot}%{proton_dir} %{SOURCE0} %{_sourcedir} arm64x.json "%{fex_commit}" "%{llvm_mingw_archive}" \
   cpp-optparse-9f94388a339fcbb0bc95c17768eb786c85988f6e.tar.gz \
   drm-headers-3e49836995c1dcb3df709440ad2f270b569c6a5f.tar.gz \
@@ -325,6 +325,19 @@ test -x proton
 %{_docdir}/%{name}/
 
 %changelog
+* Thu Dec 24 2026 DjDeveloperr <hey@djdev.me> - 11.9-19
+- Keep the sleeps after busy ARM64 NtYieldExecution calls short, for shorter
+  frame spikes in games, with Steam Native 2d597774eb.
+
+* Thu Dec 24 2026 Aurora Silicon <hey@djdev.me> - 11.9-18
+- Rebuild the FEX Wine pair with FEX aa9bc3c500, matching fex-emu 2610-25.aurora.
+
+* Wed Dec 23 2026 DjDeveloperr <hey@djdev.me> - 11.9-17
+- Rebuild the FEX Wine pair with FEX 3ad7fcdbd2, matching fex-emu 2610-24.aurora.
+
+* Thu Dec 24 2026 Ryan Murray <ryan@aurorasilicon.org> - 11.9-16
+- Rebuild the FEX Wine pair with FEX c6eaff90bd, the same as fex-emu 2610-23.
+
 * Wed Dec 23 2026 DjDeveloperr <hey@djdev.me> - 11.9-15
 - Rebuild the FEX Wine pair with FEX cf17d0d9a7.
 

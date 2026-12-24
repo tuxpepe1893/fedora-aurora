@@ -1,0 +1,270 @@
+From dc3ae0e3e8495be6e5a87b520e07e05ea9fdc07e Mon Sep 17 00:00:00 2001
+From: Ryan Murray <ryan@aurorasilicon.org>
+Date: Wed, 23 Dec 2026 23:17:37 +1100
+Subject: [PATCH] video: keep text out from behind the camera notch
+
+On a MacBook with a notch, the kernel offers a DRM master the full panel,
+including the rows beside the notch, so the first lines of the console ran
+beside and behind it. The kernel's own console does not use those rows.
+
+The kernel also takes the same timing without them, on every panel whose
+connector has the notch attribute. Derive that mode from the connector's
+cutout_geometry and use it. The panel keeps its timing and the rows stay
+black. The notch setting of desktops is not touched, so switching between a
+desktop and a console keeps both as they are.
+
+With some display firmware the kernel cannot switch and has one mode only.
+The attribute is missing there, and the mode is left alone.
+
+Signed-off-by: Ryan Murray <ryan@aurorasilicon.org>
+---
+ src/video/drm_notch.c  | 32 +++++++++++++++++++++
+ src/video/drm_notch.h  | 15 ++++++++++
+ src/video/drm_shared.c | 29 +++++++++++++++++++
+ src/video/meson.build  |  2 +-
+ tests/meson.build      | 16 +++++++++++
+ tests/test_drm_notch.c | 65 ++++++++++++++++++++++++++++++++++++++++++
+ 6 files changed, 158 insertions(+), 1 deletion(-)
+ create mode 100644 src/video/drm_notch.c
+ create mode 100644 src/video/drm_notch.h
+ create mode 100644 tests/test_drm_notch.c
+
+diff --git a/src/video/drm_notch.c b/src/video/drm_notch.c
+new file mode 100644
+index 0000000..f8abce8
+--- /dev/null
++++ b/src/video/drm_notch.c
+@@ -0,0 +1,32 @@
++/*
++ * SPDX-FileCopyrightText: 2026 Aurora Silicon
++ *
++ * SPDX-License-Identifier: MIT
++ */
++
++#include <stdio.h>
++#include "drm_notch.h"
++
++/*
++ * A built-in Apple panel can have a camera notch in its top rows. The kernel
++ * offers a DRM master the full panel there, and also takes the same timing
++ * without the notch rows: the rows fold into the vertical sync and stay black.
++ * Text must not run behind the notch, so turn a full-panel mode into that one.
++ *
++ * geometry is the connector's cutout_geometry: panel width and height, x, y,
++ * width, height, top and bottom radius of the cutout, and the notch rows.
++ */
++void drm_mode_skip_notch(drmModeModeInfoPtr mode, const char *geometry)
++{
++	unsigned int width, height, rows;
++
++	if (sscanf(geometry, "%u %u %*u %*u %*u %*u %*u %*u %u", &width, &height, &rows) != 3)
++		return;
++	if (!rows || rows >= height || mode->hdisplay != width || mode->vdisplay != height)
++		return;
++
++	mode->vdisplay -= rows;
++	mode->vsync_start -= rows;
++	/* The kernel computes the refresh rate from the timing, which is the same. */
++	snprintf(mode->name, sizeof(mode->name), "%ux%u", mode->hdisplay, mode->vdisplay);
++}
+diff --git a/src/video/drm_notch.h b/src/video/drm_notch.h
+new file mode 100644
+index 0000000..a33e091
+--- /dev/null
++++ b/src/video/drm_notch.h
+@@ -0,0 +1,15 @@
++/*
++ * SPDX-FileCopyrightText: 2026 Aurora Silicon
++ *
++ * SPDX-License-Identifier: MIT
++ */
++
++#ifndef DRM_NOTCH_H
++#define DRM_NOTCH_H
++
++#include <xf86drm.h>
++#include <xf86drmMode.h>
++
++void drm_mode_skip_notch(drmModeModeInfoPtr mode, const char *geometry);
++
++#endif /* DRM_NOTCH_H */
+diff --git a/src/video/drm_shared.c b/src/video/drm_shared.c
+index 1f4b0ca..15357f4 100644
+--- a/src/video/drm_shared.c
++++ b/src/video/drm_shared.c
+@@ -32,12 +32,14 @@
+ #include <libdrm/drm_fourcc.h>
+ #include <poll.h>
+ #include <stdbool.h>
++#include <stdio.h>
+ #include <stdlib.h>
+ #include <string.h>
+ #include <sys/mman.h>
+ #include <unistd.h>
+ #include <xf86drm.h>
+ #include <xf86drmMode.h>
++#include "drm_notch.h"
+ #include "drm_shared_internal.h"
+ #include "shl/dlist.h"
+ #include "shl/log.h"
+@@ -1382,6 +1384,29 @@ static bool is_mode_null(drmModeModeInfoPtr mode)
+ 	return mode->hdisplay == 0;
+ }
+ 
++static void read_cutout_geometry(struct drm_video *vdrm, const char *connector, char *buf,
++				 size_t len)
++{
++	const char *card = strrchr(vdrm->name ? vdrm->name : "", '/');
++	char path[128];
++	FILE *file;
++
++	buf[0] = 0;
++	if (!card)
++		return;
++	/* Without this attribute the kernel has only one of the two modes. */
++	snprintf(path, sizeof(path), "/sys/class/drm/%s-%s/notch", card + 1, connector);
++	if (access(path, F_OK))
++		return;
++	snprintf(path, sizeof(path), "/sys/class/drm/%s-%s/cutout_geometry", card + 1, connector);
++	file = fopen(path, "re");
++	if (!file)
++		return;
++	if (!fgets(buf, len, file))
++		buf[0] = 0;
++	fclose(file);
++}
++
+ static void init_modes(struct display *disp, drmModeConnector *conn)
+ {
+ 	struct video *video = disp->video;
+@@ -1391,8 +1416,11 @@ static void init_modes(struct display *disp, drmModeConnector *conn)
+ 	drmModeModeInfoPtr mode;
+ 	unsigned int width, height, rate;
+ 	bool specified_mode;
++	char cutout[128];
+ 	int i;
+ 
++	read_cutout_geometry(vdrm, disp->name, cutout, sizeof(cutout));
++
+ 	current_crtc = get_current_crtc(vdrm->fd, conn->encoder_id);
+ 
+ 	specified_mode =
+@@ -1400,6 +1428,7 @@ static void init_modes(struct display *disp, drmModeConnector *conn)
+ 
+ 	for (i = 0; i < conn->count_modes; ++i) {
+ 		mode = &conn->modes[i];
++		drm_mode_skip_notch(mode, cutout);
+ 
+ 		/* Use the mode marked as preferred, or the first if none is marked */
+ 		if (is_mode_null(&ddrm->default_mode) || mode->type & DRM_MODE_TYPE_PREFERRED)
+diff --git a/src/video/meson.build b/src/video/meson.build
+index d867b5c..c06056c 100644
+--- a/src/video/meson.build
++++ b/src/video/meson.build
+@@ -16,7 +16,7 @@ if enable_video_fbdev
+ endif
+ 
+ if enable_video_drm2d or enable_video_drm3d
+-    video_srcs += 'drm_shared.c'
++    video_srcs += ['drm_notch.c', 'drm_shared.c']
+     video_dep += libdrm_deps
+ endif
+ 
+diff --git a/tests/meson.build b/tests/meson.build
+index 5f537ea..8760039 100644
+--- a/tests/meson.build
++++ b/tests/meson.build
+@@ -101,3 +101,19 @@ test_conf = executable(
+ )
+ test('test_conf', test_conf)
+ 
++
++if enable_video_drm2d or enable_video_drm3d
++    test_drm_notch = executable(
++        'test_drm_notch',
++        'test_drm_notch.c',
++        '../src/video/drm_notch.c',
++        include_directories: include_directories('../src/video'),
++        dependencies: [shl_deps, check_deps, libdrm_deps],
++    )
++    test(
++        'test_drm_notch',
++        test_drm_notch,
++        protocol: 'tap',
++        env: {'CK_TAP_LOG_FILE_NAME': '-', 'CK_VERBOSITY': 'silent'},
++    )
++endif
+diff --git a/tests/test_drm_notch.c b/tests/test_drm_notch.c
+new file mode 100644
+index 0000000..5bc55bc
+--- /dev/null
++++ b/tests/test_drm_notch.c
+@@ -0,0 +1,65 @@
++/*
++ * SPDX-FileCopyrightText: 2026 Aurora Silicon
++ *
++ * SPDX-License-Identifier: MIT
++ */
++
++#include <stdlib.h>
++#include "drm_notch.h"
++#include "test_common.h"
++
++/* The panel of a MacBook Air (13-inch, M2): 64 of its 1664 rows are beside the notch. */
++#define AIR "2560 1664 1096 0 368 64 12 24 64\n"
++
++static drmModeModeInfo mode(int hdisplay, int vdisplay)
++{
++	return (drmModeModeInfo){
++		.clock = 285000,
++		.hdisplay = hdisplay,
++		.htotal = hdisplay + 160,
++		.vdisplay = vdisplay,
++		.vsync_start = vdisplay + 8,
++		.vsync_end = vdisplay + 40,
++		.vtotal = vdisplay + 82,
++	};
++}
++
++START_TEST(test_full_panel)
++{
++	drmModeModeInfo m = mode(2560, 1664);
++
++	drm_mode_skip_notch(&m, AIR);
++	ck_assert_int_eq(m.vdisplay, 1600);
++	ck_assert_int_eq(m.vsync_start, 1608);
++	/* The timing itself stays: the kernel refuses anything else. */
++	ck_assert_int_eq(m.vsync_end, 1704);
++	ck_assert_int_eq(m.vtotal, 1746);
++	ck_assert_int_eq(m.clock, 285000);
++	ck_assert_str_eq(m.name, "2560x1600");
++}
++END_TEST
++
++START_TEST(test_left_alone)
++{
++	const char *geometry[] = {
++		AIR, "", "2560 1664\n", "2560 1664 1096 0 368 64 12 24 0\n",
++		"2560 1664 1096 0 368 64 12 24 1664\n", "3024 1964 1322 0 380 74 12 24 74\n",
++	};
++
++	for (unsigned int i = 0; i < sizeof(geometry) / sizeof(geometry[0]); i++) {
++		/* With the notch hidden the kernel offers the short mode already. */
++		drmModeModeInfo m = mode(2560, i ? 1664 : 1600);
++		drmModeModeInfo before = m;
++
++		drm_mode_skip_notch(&m, geometry[i]);
++		ck_assert(!memcmp(&m, &before, sizeof(m)));
++	}
++}
++END_TEST
++
++TEST_DEFINE_CASE(notch)
++TEST(test_full_panel)
++TEST(test_left_alone)
++TEST_END_CASE
++
++TEST_DEFINE(TEST_SUITE(drm_notch, TEST_CASE(notch), TEST_END))
+-- 
+2.98.0
+

@@ -1,12 +1,15 @@
 """kernel-install-repair finishes the kernels an older updater left without a
 boot entry, newest last, and leaves everything else alone."""
 
+import fcntl
 import gzip
 import os
 import shutil
 from pathlib import Path
 import subprocess
 import tempfile
+import threading
+import time
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -68,6 +71,7 @@ esac
         env = {**os.environ, 'PATH': f'{self.bin}:{os.environ["PATH"]}',
                'AURORA_BLS_ENTRIES': str(self.entries), 'AURORA_MODULES_DIR': str(self.modules),
                'AURORA_RPM_WAIT_STEP': '0', 'AURORA_REPAIR_MARKER': str(marker),
+               'AURORA_RPM_LOCK': str(self.root / '.rpm.lock'),
                'AURORA_MACHINE_ID': str(self.machine_id), **env}
         done = subprocess.run(['sh', str(SCRIPT), *args], env=env, capture_output=True, text=True, timeout=30)
         self.assertEqual(done.returncode, returncode, done.stderr)
@@ -141,6 +145,49 @@ esac
         self.kernel('7.3.0-28.fc45.aurora.aarch64', tid=OWN_TID)
         self.assertEqual(self.run_repair(), [])
 
+    def test_after_the_transaction_its_own_unfinished_kernel_is_finished(self):
+        # 7.3 to 7.4 brings the kernel and this package together. If the
+        # kernel's %posttrans failed or never ran, nothing else adds it.
+        self.kernel('7.3.0-86.fc45.aurora.aarch64', entry=True)
+        self.kernel('7.4.0-aurora3', tid=OWN_TID)
+        self.assertEqual(self.run_repair(args=['--after-transaction']), [
+            f'add 7.4.0-aurora3 {self.modules}/7.4.0-aurora3/vmlinuz'])
+
+    def test_after_the_transaction_a_kernel_with_an_entry_is_not_added_again(self):
+        self.kernel('7.4.0-aurora3', tid=OWN_TID, entry=True)
+        self.assertEqual(self.run_repair(args=['--after-transaction']), [])
+
+    def hold_rpm_lock(self):
+        """Lock the file as rpm does. Queries still succeed meanwhile, as with rpm 6."""
+        if '--fcntl' not in subprocess.run(['flock', '--help'], capture_output=True, text=True).stdout:
+            self.skipTest('flock has no --fcntl here')
+        lock = open(self.root / '.rpm.lock', 'w')
+        self.addCleanup(lock.close)
+        fcntl.lockf(lock, fcntl.LOCK_EX)
+        return lock
+
+    def test_a_running_transaction_is_waited_for_although_queries_succeed(self):
+        self.hold_rpm_lock()
+        self.kernel('7.4.0-aurora2', tid=OWN_TID)
+        self.assertEqual(self.run_repair(args=['--after-transaction'], returncode=1,
+                                         AURORA_RPM_WAIT_SECONDS='2', AURORA_RPM_WAIT_STEP='1'), [])
+        self.assertTrue(self.marker_left)
+
+    def test_a_kernel_its_own_posttrans_finishes_meanwhile_is_not_added_again(self):
+        lock = self.hold_rpm_lock()
+        self.kernel('7.4.0-aurora2', tid=OWN_TID)
+
+        def posttrans():
+            time.sleep(1)
+            (self.entries / 'abc-7.4.0-aurora2.conf').write_text('title Aurora\nversion 7.4.0-aurora2\n')
+            lock.close()
+        thread = threading.Thread(target=posttrans)
+        thread.start()
+        self.addCleanup(thread.join)
+        self.assertEqual(self.run_repair(args=['--after-transaction'], AURORA_RPM_WAIT_STEP='1',
+                                         AURORA_RPM_WAIT_SECONDS='20'), [])
+        self.assertFalse(self.marker_left)
+
     def test_a_kernel_without_its_image_is_skipped(self):
         self.kernel('7.3.0-20.fc45.aurora.aarch64', entry=True)
         self.kernel('7.3.0-27.fc45.aurora.aarch64', image=False)
@@ -158,7 +205,8 @@ esac
         self.assertEqual(self.run_repair(args=['--after-transaction'], locked=3), [
             f'add 7.3.0-27.fc45.aurora.aarch64 {modules}/7.3.0-27.fc45.aurora.aarch64/vmlinuz',
         ])
-        self.assertEqual(self.probes, 5)
+        # Four while waiting, one after it, one right before the add.
+        self.assertEqual(self.probes, 6)
         self.assertFalse(self.marker_left)
 
     def test_a_lock_that_never_clears_fails_the_unit_and_repairs_nothing(self):

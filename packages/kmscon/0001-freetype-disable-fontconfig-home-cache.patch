@@ -1,0 +1,30 @@
+From 9db97ca3d1efcbb3ddc313e53d396ffac50ea0a0 Mon Sep 17 00:00:00 2001
+From: Jocelyn Falempe <jfalempe@redhat.com>
+Date: Tue, 1 Dec 2026 09:48:22 +0100
+Subject: [PATCH] freetype: disable fontconfig home cache
+
+In some configuration, fontconfig can use a ${HOME}/.cache/fontconfig
+folder. But for a system service like kmscon, it's not expected to use
+a cache folder in the home directory.
+
+Signed-off-by: Jocelyn Falempe <jfalempe@redhat.com>
+---
+ src/font/font_freetype.c | 2 ++
+ 1 file changed, 2 insertions(+)
+
+diff --git a/src/font/font_freetype.c b/src/font/font_freetype.c
+index 0d5e17ed..8aef7619 100644
+--- a/src/font/font_freetype.c
++++ b/src/font/font_freetype.c
+@@ -344,6 +344,8 @@ static int kmscon_font_freetype_init(struct kmscon_font *out, const char *name,
+ 	if (!ftf)
+ 		return -ENOMEM;
+ 
++	/* kmscon is often a system service, and should not rely on the user's home directory */
++	FcConfigEnableHome(FcFalse);
+ 	err = FT_Init_FreeType(&ftf->ft);
+ 	if (err != 0) {
+ 		log_err("Failed to initialize FreeType\n");
+-- 
+2.56.1
+

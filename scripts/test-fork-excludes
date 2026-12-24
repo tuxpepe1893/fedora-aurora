@@ -36,6 +36,10 @@ SPEC
 probe NetworkManager 1.0 2.aurora1 aurora
 probe NetworkManager 1.0 1 fedora
 probe NetworkManager 1.0 3 updates
+# A fork the list first missed.
+fork=plasma-desktop
+probe "$fork" 1.0 1.aurora1 aurora
+probe "$fork" 1.0 2 updates
 # A package Aurora does not fork keeps Fedora's updates.
 probe unrelated-probe 1 1 fedora
 probe unrelated-probe 2 1 updates
@@ -59,12 +63,12 @@ baseurl=file://$top/updates
 gpgcheck=0
 excludepkgs=user-exclude-probe
 REPO
-dnf install -y -q NetworkManager unrelated-probe-1 >/dev/null
-rpm -q NetworkManager-1.0-2.aurora1
+dnf install -y -q NetworkManager "$fork" unrelated-probe-1 >/dev/null
+rpm -q NetworkManager-1.0-2.aurora1 "$fork-1.0-1.aurora1"
 
 upgrades() { dnf -q repoquery --upgrades --qf '%{name}-%{evr} %{repoid}\n' | sort; }
 # Without the override: dnf keeps the fork, the dnf5daemon query offers Fedora's.
-dnf -q check-upgrade NetworkManager
+dnf -q check-upgrade NetworkManager "$fork"
 upgrades | grep -Fx 'NetworkManager-1.0-3 updates'
 
 install -Dm644 "$source/aurora-forks.repo" /usr/share/dnf5/repos.override.d/60-aurora-forks.repo
@@ -77,7 +81,7 @@ printf '%s\n' "$listed"
 # Neither an explicit NEVRA nor an update of everything takes Fedora's build.
 refute dnf -y -q upgrade NetworkManager-1.0-3
 dnf -y -q upgrade
-rpm -q NetworkManager-1.0-2.aurora1 unrelated-probe-2-1
+rpm -q NetworkManager-1.0-2.aurora1 "$fork-1.0-1.aurora1" unrelated-probe-2-1
 # The escape hatch still reaches Fedora's build.
 dnf -q --setopt=disable_excludes='fedora,updates*' repoquery --upgrades | grep -F 'NetworkManager-0:1.0-3'
 
@@ -89,6 +93,10 @@ cat /tmp/check.log
 grep -F '::error title=Fork exclude without a package::' /tmp/check.log
 grep -Fw 'gnome-control-center' /tmp/check.log
 printf '[fedora]\nexcludepkgs=\n  NetworkManager\n\n[updates*]\nexcludepkgs=\n  NetworkManager\n' > /tmp/one.repo
-python3 -I "$scripts/check-fork-excludes" check /tmp/one.repo "$top/aurora"
+python3 -I "$scripts/check-fork-excludes" check /tmp/one.repo "$top/aurora" | tee /tmp/check.log
+# A hidden Fedora build that is newer than the fork is reported, and so is a
+# fork the list lacks.
+grep -F '::warning title=Forks older than Fedora::' /tmp/check.log | grep -F 'NetworkManager 1.0-2.aurora1 (Fedora 1.0-3)'
+grep -F '::warning title=Forks without a Fedora exclude::' /tmp/check.log | grep -Fw "$fork"
 python3 -I "$scripts/check-fork-excludes" names aurora | grep -Fx NetworkManager
 echo "Fedora's builds of Aurora's forks are hidden from the dnf5daemon upgrade list"

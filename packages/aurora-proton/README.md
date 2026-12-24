@@ -118,7 +118,7 @@ and the [DroidDeck-Proton winebuild patch](https://github.com/Droid-Deck/DroidDe
 
 This package builds `vkd3d-proton` at upstream `bfdb811c` (v3.1-65), the base of
 Aurora's 18 Borealis patches carried in `aurora-steam-native`
-(`proton/vkd3d-*.patch` at `048670c2ed`, applied in order with `patch -F0`),
+(`proton/vkd3d-*.patch` at `2d597774eb`, applied in order with `patch -F0`),
 followed by GE's `patches/vkd3d-proton/0001-vkd3d-bound-present-waits-during-swapchain-drain.patch`.
 Rasterizer ordered views through sample interlock require `mesa-aurora-vulkan-drivers`
 with `aurora-silicon/mesa#2922` / `mesa#2930` (`>= 27.0.0-8` on Fedora 44,
@@ -139,10 +139,10 @@ as the binary RPMs. It holds this recipe and every file it uses
 `wine-sve-guard.patch`, `wine-pulse-cap-8ch.patch`, the vendored `e813ca57` reversal, `write-manifest.py`,
 `prepare-proton.py`) and the exact upstream inputs: Valve Wine 981e2f0b,
 GE-Proton11-9's source tag archive, Wine-Staging 6cc805ea, Vulkan-Docs v1.4.357
-`vk.xml`/`video.xml`, Aurora FEX cf17d0d9 plus its ten pinned submodules,
+`vk.xml`/`video.xml`, Aurora FEX aa9bc3c5 plus its ten pinned submodules,
 `vkd3d-proton` bfdb811c with its pinned `SPIRV-Headers`, `Vulkan-Headers`,
 `dxil-spirv` and `dxbc-spirv`, DXVK 71ec7b5be6 with its headers, libdisplay-info and dxbc-spirv,
-and `aurora-steam-native` 048670c2ed and 44e93652cd.
+and `aurora-steam-native` 2d597774eb and 44e93652cd.
 GE's binary release archive (`NoSource: 0`) and the pinned upstream
 `llvm-mingw` cross-compiler archive (`NoSource: 12`) are build-only inputs and
 are not redistributed here. `rpmbuild --rebuild` with those archives in

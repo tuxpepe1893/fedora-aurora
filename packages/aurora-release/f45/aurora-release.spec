@@ -1,6 +1,6 @@
 Name: aurora-release
 Version: 45
-Release: 11%{?dist}
+Release: 12%{?dist}
 Summary: Aurora Fedora Remix release identity
 License: MIT
 URL: https://github.com/aurora-silicon/fedora-aurora
@@ -38,6 +38,7 @@ Source109: drkonqi-ordering.conf
 Source110: nm-dispatcher-persist.conf
 Source111: plasma-setup-xdg-autostart.conf
 Source114: firewalld-desktop-defaults
+Source118: aurora-desktop-protected.conf
 
 %description
 Aurora Fedora Remix release identity.
@@ -66,6 +67,10 @@ install -Dm644 %{SOURCE104} %{buildroot}/usr/lib/rpm/macros.d/macros.dist
 for path in /usr/lib/systemd/system-preset/{85-display-manager,90-default,99-default-disable}.preset /usr/lib/systemd/user-preset/{90-default-user,99-default-disable}.preset /usr/share/dnf5/libdnf.conf.d/20-fedora-defaults.conf; do
   install -Dm644 "$path" "%{buildroot}$path"
 done
+# Fedora's desktop identities, which this package replaces, keep dnf from
+# removing the desktop along with something it depends on. One identity serves
+# every Aurora profile; a name that is not installed has no effect.
+install -Dm644 %{SOURCE118} %{buildroot}%{_sysconfdir}/dnf/protected.d/aurora-desktop.conf
 # Without Fedora's desktop identities, 90-default.preset would enable sshd.
 install -Dm644 %{SOURCE107} %{buildroot}/usr/lib/systemd/system-preset/80-aurora-sshd.preset
 install -Dm644 %{SOURCE108} %{buildroot}/usr/lib/systemd/system-preset/80-aurora-image.preset
@@ -100,6 +105,7 @@ install -Dm755 %{SOURCE114} %{buildroot}%{_libexecdir}/aurora-release/firewalld-
 /usr/lib/systemd/system-preset/*.preset
 /usr/lib/systemd/user-preset/*.preset
 /usr/share/dnf5/libdnf.conf.d/20-fedora-defaults.conf
+%config(noreplace) %{_sysconfdir}/dnf/protected.d/aurora-desktop.conf
 %license %{_licensedir}/%{name}/fedora-release-LICENSE
 /etc/fedora-release
 /etc/redhat-release
@@ -118,6 +124,11 @@ install -Dm755 %{SOURCE114} %{buildroot}%{_libexecdir}/aurora-release/firewalld-
 %{_tmpfilesdir}/plasma-setup-xdg-autostart.conf
 
 %changelog
+* Tue Dec 22 2026 Ryan Murray <ryan@aurorasilicon.org> - 45-12
+- Protect gnome-shell and plasma-desktop from removal, as Fedora's Workstation
+  and KDE identities do. This package replaces them without their dnf
+  protection, so removing a dependency such as mutter took the desktop along.
+
 * Mon Dec 21 2026 Ryan Murray <ryan@aurorasilicon.org> - 45-11
 - Give graphical systems Fedora's desktop firewalld defaults (FedoraWorkstation
   zone, desktop polkit policy). firewalld chose them from VARIANT_ID, which is

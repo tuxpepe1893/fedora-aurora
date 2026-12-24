@@ -6,7 +6,7 @@
 Name:    plasma-desktop
 Summary: Plasma Desktop shell
 Version: 6.8.4
-Release: 2%{?dist}.aurora1
+Release: 2%{?dist}.aurora2
 
 License: BSD-2-Clause AND BSD-3-Clause AND CC0-1.0 AND GPL-2.0-only AND GPL-2.0-or-later AND GPL-3.0-only AND LGPL-2.0-only AND LGPL-2.0-or-later AND LGPL-2.1-only AND LGPL-2.1-or-later AND LGPL-3.0-only AND (GPL-2.0-only OR GPL-3.0-only) AND (LGPL-2.1-only OR LGPL-3.0-only)
 URL:     https://invent.kde.org/plasma/%{name}
@@ -23,6 +23,7 @@ Source20:       breeze-fedora-0.3.tar.gz
 ## downstream patches
 Patch1: 0001-touchpad-force-touch.patch
 Patch2: 0002-touchpad-click-helper.patch
+Patch3: 0003-lockscreen-keep-alt-letters.patch
 
 BuildRequires:  systemd-rpm-macros
 BuildRequires:  python3-dbus python3-gobject-base dbus-daemon
@@ -377,6 +378,10 @@ desktop-file-validate %{buildroot}/%{_datadir}/applications/kaccess.desktop
 
 
 %changelog
+* Thu Dec 24 2026 Ryan Murray <81541646+RyanTheTide@users.noreply.github.com> - 6.8.4-2.aurora2
+- Lock screen: Option plus a letter types into the password field instead of
+  pressing a button.
+
 * Sun Dec 20 2026 DjDeveloperr <43033058+DjDeveloperr@users.noreply.github.com> - 6.8.4-2.aurora1
 - Add Force Touch settings to the Touchpad page on Fedora 44 and 45.
 - Base on Fedora's 6.8.4-2 packaging.

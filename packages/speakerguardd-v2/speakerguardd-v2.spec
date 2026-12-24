@@ -1,6 +1,6 @@
-%global commit f0fb8c1485c06b6731fe08159d87db87dde746ef
+%global commit 44cb645c152a8353e6ef0615afc1bdb7af76b529
 %global shortcommit %{lua:print(string.sub(rpm.expand("%{commit}"), 1, 12))}
-%global snapdate 20261223
+%global snapdate 20261224
 %global selinuxtype targeted
 %global modulename speakerguardd
 # The crates this package ships; the rig and benchmark crates stay out.
@@ -8,7 +8,7 @@
 
 Name: speakerguardd-v2
 Version: 1.0.0~alpha.2
-Release: 0.94.%{snapdate}git%{shortcommit}%{?dist}
+Release: 0.95.%{snapdate}git%{shortcommit}%{?dist}
 Summary: In-graph speaker protection for Apple Silicon Macs (speakerguardd 1.0)
 # aurora-speaker-tuning is based on aurora-audio-dsp by saku, also MIT.
 License: MIT
@@ -256,6 +256,11 @@ fi
 %ghost %verify(not md5 size mode mtime) %{_sharedstatedir}/selinux/%{selinuxtype}/active/modules/200/%{modulename}
 
 %changelog
+* Thu Dec 24 2026 Ryan Murray <ryan@aurorasilicon.org> - 1.0.0~alpha.2-0.95.20261224git44cb645c152a
+- Speakers keep playing after a short stall of the sound stream
+  (speakerguardd#488). The speakers work in the first session after setup,
+  without logging in again (speakerguardd#494).
+
 * Wed Dec 23 2026 Ryan Murray <ryan@aurorasilicon.org> - 1.0.0~alpha.2-0.94.20261223gitf0fb8c1485c0
 - Switch the speakers on again when "Speaker Switch" is off, before protection
   is granted. Speakers that went silent after headphones were used come back

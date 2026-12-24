@@ -51,10 +51,11 @@ therefore also ships `/usr/share/dnf5/repos.override.d/60-aurora-forks.repo`, wh
 names to `excludepkgs` of the `fedora` and `updates*` repositories (appended to any excludes set locally).
 dnf, dnf5daemon, PackageKit and offline updates then see only Aurora's build. The list holds the names
 Aurora ships for every release that Fedora also ships; `scripts/check-fork-excludes names <rpms or repo>`
-prints them for one release and `scripts/check-fork-excludes write` regenerates the file. The publish
+prints them for one release and `scripts/check-fork-excludes write` regenerates the file from both. The publish
 workflows run `check-fork-excludes check`, which refuses a set that lacks a listed package (Fedora's
-build is hidden, so it would have none) and warns about forks the list does not cover yet. A change that
-drops a fork removes its names from the list in the same PR. To take Fedora's build anyway:
+build is hidden, so it would have none) and warns about forks the list does not cover yet. It also warns
+about every fork that is older than Fedora's build: users no longer see that Fedora update, a security fix
+included, until the fork is rebased. A change that adds or drops a fork changes the list in the same PR. To take Fedora's build anyway:
 `dnf --setopt=disable_excludes='fedora,updates*' ...`.
 
 Fedora Asahi Remix sets `allow_vendor_change=False`. Images built before `aurora-release` 44-7 have no

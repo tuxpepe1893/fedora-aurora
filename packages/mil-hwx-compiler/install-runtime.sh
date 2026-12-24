@@ -12,6 +12,19 @@ patchelf --set-rpath '$ORIGIN/../lib/mil-hwx-compiler' "$prefix/bin/mil-hwxc"
 for library in "$private"/*.so*; do
   if [ ! -L "$library" ]; then patchelf --set-rpath '$ORIGIN' "$library"; fi
 done
+# Reject AArch64 BTI/GCS ELF property notes on the installed binary and private
+# libraries. Clang's GNUstep 2.0 ObjC constructors (.objcv2_load_function) and
+# libobjc2's arm64 objc_msgSend assembly lack BTI landing pads, so BTI-marked
+# binaries SIGILL on ARMv9 Macs even when non-BTI CI builders pass %check.
+for elf in "$prefix/bin/mil-hwxc" "$private"/*.so*; do
+  if [ -L "$elf" ]; then continue; fi
+  notes=$(readelf -n "$elf")
+  if printf '%s\n' "$notes" | grep -Eq 'AArch64 feature:.*(^|[^A-Za-z0-9_])(BTI|GCS)([^A-Za-z0-9_]|$)'; then
+    echo "ERROR: $elf advertises incompatible AArch64 BTI/GCS property note:" >&2
+    printf '%s\n' "$notes" | grep -E 'AArch64 feature:' >&2
+    exit 1
+  fi
+done
 licenses="$prefix/share/licenses/mil-hwx-compiler"
 install -Dm644 LICENSE "$licenses/LICENSE"
 install -Dm644 "$sources/libobjc2-a1faad66cee79f29c4ca268b004111edc33a2ae2/COPYING" "$licenses/libobjc2-COPYING"

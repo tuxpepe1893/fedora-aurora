@@ -137,6 +137,10 @@ excludepkgs=
   libinput-devel
   libinput-test
   libinput-utils
+  liblsp-audio-jack
+  liblsp-audio-jack-devel
+  liblsp-audio-pipewire
+  liblsp-audio-pipewire-devel
   liblsp-r3d-glx
   liblsp-r3d-glx-devel
   libswresample-free
@@ -189,6 +193,9 @@ excludepkgs=
   pipewire-pulseaudio
   pipewire-utils
   pipewire-v4l2
+  plasma-desktop
+  plasma-desktop-doc
+  plasma-desktop-kimpanel-scim
   plasma-login-manager
   plymouth
   plymouth-core-libs
@@ -214,6 +221,7 @@ excludepkgs=
   python3-abrt-doc
   qv4l2
   rc-tools
+  sddm-breeze
   shairport-sync
   udisks2
   udisks2-btrfs
@@ -359,6 +367,10 @@ excludepkgs=
   libinput-devel
   libinput-test
   libinput-utils
+  liblsp-audio-jack
+  liblsp-audio-jack-devel
+  liblsp-audio-pipewire
+  liblsp-audio-pipewire-devel
   liblsp-r3d-glx
   liblsp-r3d-glx-devel
   libswresample-free
@@ -411,6 +423,9 @@ excludepkgs=
   pipewire-pulseaudio
   pipewire-utils
   pipewire-v4l2
+  plasma-desktop
+  plasma-desktop-doc
+  plasma-desktop-kimpanel-scim
   plasma-login-manager
   plymouth
   plymouth-core-libs
@@ -436,6 +451,7 @@ excludepkgs=
   python3-abrt-doc
   qv4l2
   rc-tools
+  sddm-breeze
   shairport-sync
   udisks2
   udisks2-btrfs

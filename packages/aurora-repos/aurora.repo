@@ -5,6 +5,9 @@ enabled=1
 gpgcheck=1
 gpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-aurora
 priority=1
+# As Fedora's updates repository. Without it libdnf5 keeps metadata for 48
+# hours, and a PackageKit refresh (Discover) does not fetch a newer copy.
+metadata_expire=6h
 # Fail rather than skip: a release with no Aurora repository must stop an
 # upgrade instead of installing it without Aurora's packages.
 skip_if_unavailable=False

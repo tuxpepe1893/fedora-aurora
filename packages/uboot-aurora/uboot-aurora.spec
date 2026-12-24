@@ -1,8 +1,8 @@
 %global debug_package %{nil}
-%global commit d1c688d19b534e82222de69eaff5ac45b0bc6e01
+%global commit e4210140203277a7bed9546da5e958fd53d15e81
 Name: uboot-aurora
 Version: 2026.07
-Release: 35%{?dist}
+Release: 36%{?dist}
 Summary: Aurora U-Boot for Apple Silicon
 License: GPL-2.0-or-later
 URL: https://github.com/aurora-silicon/u-boot
@@ -23,7 +23,7 @@ BuildRequires: gcc make bc bison flex dtc python3 python3-pyelftools swig openss
 Aurora U-Boot for Apple Silicon. Built from the recorded Aurora source revision.
 
 %prep
-%autosetup -p1 -n u-boot-d1c688d19b534e82222de69eaff5ac45b0bc6e01
+%autosetup -p1 -n u-boot-e4210140203277a7bed9546da5e958fd53d15e81
 
 %build
 # update-aura orders U-Boot images by source, never by build time: put the
@@ -61,6 +61,16 @@ python3 -m pytest -q --noconftest test/py/tests/test_apple_efi_var_file.py
 /usr/lib/asahi-boot/u-boot-nodtb.bin
 
 %changelog
+* Thu Dec 24 2026 David Tal <95068538+tuxpepe1893@users.noreply.github.com> - 2026.07-36
+- Retain the built-in UEFI variable seed enforcement patch on top of
+  U-Boot e42101402032 (upstream 2026.07-35).
+
+* Thu Dec 24 2026 Ryan Murray <ryan@aurorasilicon.org> - 2026.07-35
+- 14-inch and 16-inch MacBook Pro with M2 Max: the built-in keyboard and
+  trackpad no longer stop working in Linux. They no longer work in the
+  boot menu there; a USB keyboard does (U-Boot e42101402032: d1c688d19b53
+  plus u-boot#163).
+
 * Wed Dec 23 2026 tuxpepe1893 <95068538+tuxpepe1893@users.noreply.github.com> - 2026.07-35
 - Retain the built-in UEFI variable seed enforcement patch on top of
   U-Boot d1c688d19b53.

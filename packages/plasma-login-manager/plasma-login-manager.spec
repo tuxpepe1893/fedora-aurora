@@ -5,9 +5,9 @@
 Name:           plasma-login-manager
 Version:        6.8.4
 %if 0%{?fedora} >= 45
-Release:        2%{?dist}.aurora1
+Release:        2%{?dist}.aurora3
 %else
-Release:        1%{?dist}.aurora1
+Release:        1%{?dist}.aurora3
 %endif
 License:        BSD-3-Clause and CC0-1.0 and (GPL-2.0-only or GPL-3.0-only) and GPL-2.0-or-later and LGPL-2.0-or-later and LGPL-2.1-or-later
 Summary:        QML based login manager from KDE
@@ -37,6 +37,8 @@ Source16:       run-selection.sh
 
 # proposed patches
 Patch1:         0001-greeter-keep-user-selection.patch
+Patch2:         0002-greeter-no-letter-shortcuts.patch
+Patch3:         0003-greeter-ask-before-shutdown.patch
 
 # downstream patches
 ## plasmalogin.service: +EnvironmentFile=-/etc/sysconfig/plasmalogin
@@ -227,6 +229,14 @@ desktop-file-validate %{buildroot}/%{_datadir}/applications/kcm_plasmalogin.desk
 
 
 %changelog
+* Thu Dec 24 2026 Ryan Murray <81541646+RyanTheTide@users.noreply.github.com>
+- Ask before Restart and Shut Down on the login screen, and send typed
+  characters to the password field when a button has the focus.
+
+* Thu Dec 24 2026 Ryan Murray <81541646+RyanTheTide@users.noreply.github.com>
+- No Alt+letter shortcuts on the login screen's buttons: Option plus a letter
+  of the password could restart or shut down the Mac.
+
 * Sat Dec 19 2026 DjDeveloperr <43033058+DjDeveloperr@users.noreply.github.com>
 - Preserve the user selection when one greeter loses its current item.
 

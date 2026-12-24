@@ -6,6 +6,27 @@ sources=$(realpath "${1:?unpacked sources directory}")
 prefix="$PWD/.gnustep"
 jobs=${JOBS:-8}
 export CC=clang CXX=clang++ OBJC=clang OBJCXX=clang++
+# Clang's GNUstep 2.0 Objective-C codegen emits .objcv2_load_function
+# constructors without a BTI landing pad while still stamping the ELF
+# GNU property note with BTI, and libobjc2's hand-written arm64
+# objc_msgSend assembly also lacks BTI landing pads. Strip Fedora's
+# -mbranch-protection=* flags and force -mbranch-protection=none so
+# libobjc2, gnustep-base, gnustep-config --objc-flags, and mil-hwxc
+# do not SIGILL on ARMv9 Macs with hardware BTI.
+disable_branch_protection() {
+  local stripped
+  stripped=$(printf '%s\n' "$1" | sed -E 's/(^|[[:space:]])-mbranch-protection=[^[:space:]]+//g; s/^[[:space:]]+//; s/[[:space:]]+$//')
+  if [ -n "$stripped" ]; then
+    printf '%s -mbranch-protection=none\n' "$stripped"
+  else
+    printf '%s\n' '-mbranch-protection=none'
+  fi
+}
+CFLAGS=$(disable_branch_protection "${CFLAGS:-}")
+CXXFLAGS=$(disable_branch_protection "${CXXFLAGS:-}")
+OBJCFLAGS=$(disable_branch_protection "${OBJCFLAGS:-}")
+OBJCXXFLAGS=$(disable_branch_protection "${OBJCXXFLAGS:-}")
+export CFLAGS CXXFLAGS OBJCFLAGS OBJCXXFLAGS
 # Keep the failing compiler/link/run probe, not just configure's summary.
 configure_stage() {
   local ane_config_rc=0
@@ -19,6 +40,7 @@ cmake -S "$sources/libobjc2-a1faad66cee79f29c4ca268b004111edc33a2ae2" -B .objc-b
   -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$prefix" \
   -DCMAKE_INSTALL_LIBDIR=lib -DGNUSTEP_INSTALL_TYPE=NONE \
   -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ \
+  -DCMAKE_ASM_FLAGS="-mbranch-protection=none" \
   -DFETCHCONTENT_FULLY_DISCONNECTED=ON -DTESTS=OFF
 cmake --build .objc-build -j "$jobs"
 cmake --install .objc-build

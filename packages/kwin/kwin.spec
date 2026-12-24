@@ -1,6 +1,6 @@
 Name:    kwin
 Version: 6.8.4
-Release: 3%{?dist}.aurora4
+Release: 3%{?dist}.aurora8
 Summary: KDE Window manager
 
 License: BSD-2-Clause AND BSD-3-Clause AND CC0-1.0 AND GPL-2.0-only AND GPL-2.0-or-later AND GPL-3.0-only AND GPL-3.0-or-later AND LGPL-2.0-only AND LGPL-2.0-or-later AND LGPL-2.1-only AND LGPL-2.1-or-later AND LGPL-3.0-only AND (GPL-2.0-only OR GPL-3.0-only) AND (LGPL-2.1-only OR LGPL-3.0-only) AND MIT
@@ -34,6 +34,15 @@ Patch4: 0004-output-boundary.patch
 Patch5: 0005-map-xf86info.patch
 # Bound DRM retries when layer configuration or a link recovery modeset fails
 Patch6: 0006-drm-bound-presentation-repair.patch
+# Learn how early the display wants a frame, so that frames stop slipping by a
+# whole refresh (from alarm-aurora#825)
+Patch7: 0007-drm-adaptive-async-commit-safety-margin.patch
+# Brightness steps on built-in panels that look even
+Patch8: 0008-perceived-brightness.patch
+# A saved HDR setting on an output that doesn't offer HDR: keep brightness control
+Patch9: 0009-hdr-not-offered.patch
+# Fullscreen windows go straight to an sRGB or P3 panel with the EDID profile too
+Patch10: 0010-edid-standard-primaries.patch
 
 
 # Base
@@ -314,6 +323,24 @@ sed -i \
 
 
 %changelog
+* Thu Dec 24 2026 DjDeveloperr <43033058+DjDeveloperr@users.noreply.github.com> - 6.8.4-3.aurora8
+- Show fullscreen windows without compositing on sRGB panels that use the
+  built-in (EDID) color profile
+
+* Thu Dec 24 2026 Ryan Murray <ryan@aurorasilicon.org> - 6.8.4-3.aurora7
+- Keep the brightness keys and slider working when HDR was switched on and the
+  display doesn't offer it any more, instead of staying at full brightness
+
+* Thu Dec 24 2026 Ryan Murray <ryan@aurorasilicon.org> - 6.8.4-3.aurora6
+- Make the brightness slider and keys change built-in panels in steps that look
+  even; the first key press no longer jumps from 1 to 25 nits
+- Tell clients which brightness scale built-in panels use
+
+* Thu Dec 24 2026 Ryan Murray <ryan@aurorasilicon.org> - 6.8.4-3.aurora5
+- Learn how early the display controller needs a frame: windows and scrolling
+  no longer stutter at 30 to 48 frames per second on 60 Hz panels, or at 85
+  on 120 Hz ones
+
 * Sun Dec 20 2026 DjDeveloperr <43033058+DjDeveloperr@users.noreply.github.com> - 6.8.4-3.aurora4
 - Bound compositor retries after DRM presentation and modeset failures
 

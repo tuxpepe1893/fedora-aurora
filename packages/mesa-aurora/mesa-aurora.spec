@@ -1,4 +1,4 @@
-%global commit 2ab6c2b1292d69f125be17f0acb40b463ee45077
+%global commit 6e98bc6c8765cdc25fcf0a51d140827123203449
 %global mesa_libclc_version 22.1.8.3
 %global debug_package %{nil}
 # Like Fedora's own mesa.spec: upstream Mesa does not support LTO. Under
@@ -8,7 +8,7 @@
 %global _lto_cflags %{nil}
 Name: mesa-aurora
 Version: 27.0.0
-Release: 18%{?dist}.aurora
+Release: 21%{?dist}.aurora
 Summary: Aurora OpenGL, Vulkan and VA-API drivers for Apple Silicon and PCIe eGPUs
 License: MIT
 URL: https://github.com/aurora-silicon/mesa
@@ -272,6 +272,21 @@ strings "$vulkan_driver" | grep -F "Mesa " | grep -F "(git-$(echo %{commit} | cu
 %{_libdir}/libRusticlOpenCL.so
 
 %changelog
+* Thu Dec 24 2026 Erik Bourget <erik@ebourget.net> - 27.0.0-21
+- Pin Mesa at 6e98bc6c8765. 64-bit x86 programs get OpenGL in Steam's
+  container again; Cyberpunk 2077's launcher stopped with "Failed to create
+  OpenGL context".
+
+* Thu Dec 24 2026 Ryan Murray <ryan@aurorasilicon.org> - 27.0.0-20
+- Pin Mesa at 31cd8f72b079. On Macs with M3 and M4, a program that
+  computes on the graphics chip could now and then read old data, without
+  any message; on Macs with M1 and M2 only with two queues. This should no
+  longer happen.
+
+* Thu Dec 24 2026 Ryan Murray <ryan@aurorasilicon.org> - 27.0.0-19
+- Pin Mesa at 11abc4b30460. On the MacBook Pro with M6, the desktop no longer
+  stays black except for the mouse pointer.
+
 * Wed Dec 23 2026 Ryan Murray <ryan@aurorasilicon.org> - 27.0.0-18
 - Pin Mesa at 2ab6c2b1292d. KDE Plasma uses about 400 MB less memory, and
   desktops set to draw through zink no longer lose memory with every new

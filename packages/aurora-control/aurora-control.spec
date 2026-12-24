@@ -1,7 +1,7 @@
-%global commit 213ce7f2f7413a62473f63b199e1eb85019057fb
+%global commit 3f043377f356aea704b4f393d6e276401c6e2da9
 
 Name: aurora-control
-Version: 1.1
+Version: 1.2
 Release: 1%{?dist}
 Summary: Change Aurora settings of this Mac, such as the notch area
 License: MIT
@@ -37,12 +37,16 @@ make install-control DESTDIR=%{buildroot} PREFIX=%{_prefix}
 %{_libexecdir}/aurora/aurora-control-helper
 %{_datadir}/polkit-1/actions/org.aurorasilicon.control.policy
 %{_unitdir}/aurora-control-restore.service
-%{_unitdir}/graphical.target.wants/aurora-control-restore.service
+%{_unitdir}/multi-user.target.wants/aurora-control-restore.service
 %dir %{_unitdir}/plasmalogin.service.d
 %{_unitdir}/plasmalogin.service.d/zz-aurora-control.conf
 %{_datadir}/doc/aurora-control/
 
 %changelog
+* Thu Dec 24 2026 Ryan Murray <ryan@aurorasilicon.org> - 1.2-1
+- Restore the saved settings on systems without a desktop too, and say there
+  that the text console always stays below the notch.
+
 * Wed Dec 23 2026 Ryan Murray <ryan@aurorasilicon.org> - 1.1-1
 - Turn the on-screen camera and microphone indicator on or off and choose its
   style with "aurora-control privacy".
