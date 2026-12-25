@@ -105,6 +105,7 @@ libxeve
 libxvid # xvidcore
 mjpeg # mjpegtools
 mjpeg_qsv # mjpegtools
+mjpeg_v4l2m2m # hardware
 mjpeg_vaapi # mjpegtools
 mlp
 movtext

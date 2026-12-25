@@ -411,9 +411,8 @@ find $RPM_BUILD_ROOT -name '*.la' -exec rm -fv {} ';'
 
 
 %changelog
-* Wed Dec 23 2026 David Tal <95068538+tuxpepe1893@users.noreply.github.com> - 1.28.10-2.aurora4
+* Thu Dec 24 2026 David Tal <95068538+tuxpepe1893@users.noreply.github.com> - 1.28.10-2.aurora4
 - Refresh the ProRes capture buffer size after selecting the raw input format
-  on top of the upstream ProRes row-copy fix.
 
 * Tue Dec 22 2026 Niko <39303519+JoeKL@users.noreply.github.com> - 1.28.10-2.aurora3
 - v4l2proresdec: copy each row out of the uncached capture buffer before

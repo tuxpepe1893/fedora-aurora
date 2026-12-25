@@ -11,16 +11,37 @@
 # /etc/kernel/cmdline. The memory is reserved from the next boot. 512 MiB,
 # not kdump-utils' 320 MiB default: the crash kernel unpacks its whole
 # initramfs (no squashfs, see 99-zz-aurora.conf) and ran out of memory at
-# 320 MiB on a MacBook Pro (M1 Pro).
+# 320 MiB on a MacBook Pro (M1 Pro). It also sets auto_reset_crashkernel no
+# in /etc/kdump.conf: otherwise kdump-utils writes its own default over
+# every boot entry when it is installed or updated, and into the entry of
+# each new kernel.
 # disable: disable kdump.service and remove crashkernel= again, but only if
-# "enable" added it; a size the owner set stays.
+# "enable" added it; a size the owner set stays. auto_reset_crashkernel goes
+# back to yes if "enable" changed it.
 set -u
 state=${AURORA_KDUMP_STATE:-/var/lib/aurora/kdump-crashkernel-added}
 cmdline=${AURORA_KERNEL_CMDLINE:-/etc/kernel/cmdline}
+conf=${AURORA_KDUMP_CONF:-/etc/kdump.conf}
 size=512M
 
 has_crashkernel() {
     [ -f "$cmdline" ] && grep -Eq '(^|[[:space:]])crashkernel=' "$cmdline"
+}
+
+# Set auto_reset_crashkernel in kdump.conf to $1. Fails if it already is $1
+# or if the file cannot be changed.
+set_auto_reset() {
+    if [ ! -f "$conf" ]; then
+        echo "aurora-kdump-setup: $conf is missing; set 'auto_reset_crashkernel $1' there" >&2
+        return 1
+    fi
+    grep -Eq "^[[:space:]]*auto_reset_crashkernel[[:space:]]+$1[[:space:]]*\$" "$conf" && return 1
+    if grep -Eq '^[[:space:]]*auto_reset_crashkernel([[:space:]]|$)' "$conf"; then
+        new=$(sed -E "s/^[[:space:]]*auto_reset_crashkernel([[:space:]].*)?\$/auto_reset_crashkernel $1/" "$conf") &&
+            printf '%s\n' "$new" > "$conf"
+    else
+        printf 'auto_reset_crashkernel %s\n' "$1" >> "$conf"
+    fi
 }
 
 case ${1:-} in
@@ -35,7 +56,10 @@ enable)
                 printf '%s\n' "$new" > "$cmdline"
         fi
         mkdir -p "${state%/*}"
-        touch "$state"
+        : > "$state"
+        if set_auto_reset no; then
+            echo auto_reset_crashkernel >> "$state"
+        fi
         echo "aurora-kdump-setup: crashkernel=$size is reserved from the next boot"
     else
         echo "aurora-kdump-setup: grubby failed; add crashkernel=$size to the kernel command line" >&2
@@ -50,6 +74,9 @@ disable)
     if has_crashkernel; then
         new=$(sed -E 's/(^|[[:space:]])crashkernel=[^[:space:]]*//g' "$cmdline") &&
             printf '%s\n' "$new" > "$cmdline"
+    fi
+    if grep -qx auto_reset_crashkernel "$state"; then
+        set_auto_reset yes
     fi
     rm -f "$state"
     ;;

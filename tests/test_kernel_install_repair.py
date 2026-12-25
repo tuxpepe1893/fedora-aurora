@@ -52,8 +52,10 @@ esac
         if entry:
             (self.entries / f'abc-{krel}.conf').write_text(f'title Aurora\nversion {krel}\n')
 
-    def run_repair(self, installed=True, args=(), locked=0, returncode=0, removed=(), **env):
-        """Run the repair; `locked` queries fail on the rpm lock before one succeeds."""
+    def run_repair(self, installed=True, args=(), locked=0, returncode=0, removed=(), rpm_cases='', **env):
+        """Run the repair; `locked` queries fail on the rpm lock before one succeeds.
+
+        `rpm_cases` are shell case branches that answer a query before the usual ones do."""
         rows = '\n'.join(f'{tid} /usr/lib/modules/{krel}/{name}' for tid, krel in self.kernels
                          for name in ('config', 'vmlinuz', 'dtb/apple/t8112-j473.dtb'))
         probes = self.root / 'probes'
@@ -61,6 +63,7 @@ esac
         marker.touch()
         removed_cases = '\n'.join(f'*/usr/lib/modules/{k}/vmlinuz*) exit 1 ;;' for k in removed)
         self.stub('rpm', f'''case "$*" in
+{rpm_cases}
 *"--quiet rpm"*) echo x >> {probes}; [ "$(wc -l < {probes})" -gt {locked} ] || {{ echo "error: can't create transaction lock on /var/lib/rpm/.rpm.lock (Resource temporarily unavailable)" >&2; exit 1; }} ;;
 *update-aura*) echo {OWN_TID} ;;
 {removed_cases}
@@ -117,7 +120,7 @@ esac
         # with only the tools the spec pulls in (no awk on PATH at all).
         tools = self.root / 'tools'
         tools.mkdir()
-        for tool in ('sh', 'sort', 'tail', 'cut', 'rm', 'wc', 'sleep', 'cat'):
+        for tool in ('sh', 'sort', 'tail', 'cut', 'rm', 'wc', 'sleep', 'cat', 'stat', 'flock'):
             found = shutil.which(tool)
             if found:
                 (tools / tool).symlink_to(found)
@@ -383,6 +386,72 @@ esac
         self.kernel('7.3.0-27.fc45.aurora.aarch64')
         self.assertEqual(len(self.run_repair()), 1)
         self.assertTrue(self.marker_left)
+
+    def test_a_failed_lookup_is_not_taken_for_no_kernels(self):
+        # rpm prints "not installed" and exits 1 also when it cannot read its database.
+        self.kernel('7.3.0-20.fc45.aurora.aarch64', entry=True)
+        self.kernel('7.3.0-27.fc45.aurora.aarch64')
+        broken = self.root / 'broken'
+        cases = f'''"-q kernel-aurora-core") touch {broken}; echo "package kernel-aurora-core is not installed"; exit 1 ;;
+*"--quiet rpm"*) [ ! -e {broken} ] || exit 1; exit 0 ;;'''
+        for args, returncode in ((['--after-transaction'], 1), ([], 0)):
+            with self.subTest(args=args):
+                broken.unlink(missing_ok=True)
+                self.assertEqual(self.run_repair(args=args, returncode=returncode, rpm_cases=cases), [])
+                self.assertTrue(self.marker_left)
+
+    def test_an_incomplete_kernel_list_keeps_the_repair_due(self):
+        old, new = '7.3.0-20.fc45.aurora.aarch64', '7.3.0-27.fc45.aurora.aarch64'
+        self.kernel(old, entry=True)
+        self.kernel(new)
+        first = f'echo "100 /usr/lib/modules/{old}/vmlinuz"'
+        for name, answer in (('failed at once', 'exit 1'), ('failed half way', f'{first}; exit 1'),
+                             ('empty', 'exit 0'), ('no image', f'echo "100 /usr/lib/modules/{old}/config"; exit 0')):
+            for args, returncode in ((['--after-transaction'], 1), ([], 0)):
+                with self.subTest(name, args=args):
+                    self.assertEqual(self.run_repair(args=args, returncode=returncode,
+                                                     rpm_cases=f'*--qf*kernel-aurora-core) {answer} ;;'), [])
+                    self.assertTrue(self.marker_left)
+
+    def test_an_update_during_the_repair_keeps_its_own_repair_due(self):
+        # systemd drops the second update's start request while the unit still runs.
+        krel = '7.3.0-27.fc45.aurora.aarch64'
+        self.kernel('7.3.0-20.fc45.aurora.aarch64', entry=True)
+        self.kernel(krel)
+        marker = self.root / 'repair-pending'
+        entry = self.entries / f'abc-{krel}.conf'
+        self.stub('kernel-install', f'''echo "$@" >> {self.log}
+echo "version {krel}" > {entry}
+touch -d '2001-02-03 04:05:06' {marker}
+''')
+        self.assertEqual(len(self.run_repair(args=['--after-transaction'])), 1)
+        self.assertTrue(self.marker_left)
+        self.assertEqual(len(self.run_repair(args=['--after-transaction'])), 1)
+        self.assertFalse(self.marker_left)
+
+    def test_an_update_during_the_wait_keeps_its_own_repair_due(self):
+        # The waiting script is the older update's: a repair new in the later one has not run.
+        marker = self.root / 'repair-pending'
+        self.stub('sleep', f"touch -d '2001-02-03 04:05:06' {marker}\n")
+        self.kernel('7.3.0-20.fc45.aurora.aarch64', entry=True)
+        self.assertEqual(self.run_repair(args=['--after-transaction'], locked=1), [])
+        self.assertTrue(self.marker_left)
+
+    def test_an_update_while_no_kernel_is_installed_keeps_its_repair_due(self):
+        marker = self.root / 'repair-pending'
+        cases = f'''"-q kernel-aurora-core") touch -d '2001-02-03 04:05:06' {marker}; exit 1 ;;'''
+        self.assertEqual(self.run_repair(installed=False, rpm_cases=cases), [])
+        self.assertTrue(self.marker_left)
+
+    def test_the_marker_is_removed_under_the_lock_that_sets_it(self):
+        held = self.root / 'held'
+        self.stub('rm', f'''flock -n {self.root} true || touch {held}
+exec {shutil.which('rm')} "$@"
+''')
+        self.kernel('7.3.0-20.fc45.aurora.aarch64', entry=True)
+        self.assertEqual(self.run_repair(), [])
+        self.assertFalse(self.marker_left)
+        self.assertTrue(held.exists())
 
     IMAGE_ID = '0' * 31 + '1'
     MAC_ID = 'f' * 31 + '2'

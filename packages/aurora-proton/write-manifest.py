@@ -33,6 +33,10 @@ replacements = {
         'source': 'win32u.so',
         'sha256': digest(destination / 'win32u.so'),
     },
+    'files/bin-arm64/wineserver': {
+        'source': 'wineserver',
+        'sha256': digest(destination / 'wineserver'),
+    },
     'files/lib/wine/aarch64-unix/libarm64ecfex.so': {
         'source': 'fex/aarch64-unix/libarm64ecfex.so',
         'sha256': digest(destination / 'fex/aarch64-unix/libarm64ecfex.so'),
@@ -78,11 +82,12 @@ manifest = {
         'commit': '01bfbf67b35418fdd705f2be09e0bfb43eece24b',
         'order': ['patches/dxvk/' + name for name in os.environ['GE_DXVK_PATCHES'].split()],
     },
+    'vkd3d_proton_repository': 'https://github.com/aurora-silicon/vkd3d-proton',
     'vkd3d_proton_commit': os.environ['VKD3D_COMMIT'],
     'vkd3d_patches': {
         'repository': 'https://github.com/aurora-silicon/aurora-steam-native',
         'commit': os.environ['STEAM_NATIVE_COMMIT'],
-        'order': [f'proton/vkd3d-{name}.patch' for name in os.environ['VKD3D_PATCHES'].split()],
+        'order': [f'proton/vkd3d-{name}.patch' for name in os.environ.get('VKD3D_PATCHES', '').split()],
     },
     'ge_vkd3d_patches': {
         'repository': 'https://github.com/GloriousEggroll/proton-ge-custom',

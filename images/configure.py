@@ -386,6 +386,25 @@ if [[ -f /usr/lib/systemd/system/gdm.service &&
     echo 'GNOME images must create the owner with GNOME Initial Setup' >&2
     exit 1
 fi
+# GDM gives GNOME Initial Setup a temporary user and needs only its group, which
+# is all GNOME's own package adds. Fedora's adds a real user of the same name:
+# the first session then runs with the wrong user ID and fails, and the text
+# console shows until GDM has started a second one.
+if grep -Eqs '^u!? +gnome-initial-setup ' /usr/lib/sysusers.d/gnome-initial-setup.conf; then
+    mkdir -p /etc/sysusers.d /etc/tmpfiles.d
+    echo 'g gnome-initial-setup -' >/etc/sysusers.d/gnome-initial-setup.conf
+    echo 'd /var/lib/gnome-initial-setup 0755 root gnome-initial-setup -' \
+        >/etc/tmpfiles.d/gnome-initial-setup.conf
+    if grep -q '^gnome-initial-setup:' /etc/passwd; then
+        userdel gnome-initial-setup
+    fi
+    systemd-sysusers gnome-initial-setup.conf
+    if grep -q '^gnome-initial-setup:' /etc/passwd ||
+       ! grep -q '^gnome-initial-setup:' /etc/group; then
+        echo 'GNOME Initial Setup must have a group and no user of its own' >&2
+        exit 1
+    fi
+fi
 if [[ -f /usr/lib/systemd/system/gdm.service ]] && ! rpm -q gnome-extensions-app >/dev/null; then
     echo 'GNOME images must ship gnome-extensions-app' >&2
     exit 1

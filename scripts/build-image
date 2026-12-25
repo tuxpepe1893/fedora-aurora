@@ -55,11 +55,26 @@ read -r boot_uuid efi_uuid root_uuid root_subvolume < <(python3 -c 'import json,
 basics_root=$(mktemp -d)
 mount -o ro,loop,subvol="$root_subvolume" "$installer/root.img" "$basics_root"
 basics=0
+# The boot chain must be the pinned one: a repository that does not carry the
+# pinned U-Boot or kernel yet installs the older package without a word, and
+# update-aura composes Stage 2 from it. An Edge image installs its snapshot's
+# kernel (edge-image-proof.py records it).
+pin_args=()
+[[ -z ${AURORA_EDGE_SNAPSHOT:-} ]] || pin_args=(--edge)
+python3 "$root/scripts/check-boot-pins.py" --root "$basics_root" --fedora-release "$release" "${pin_args[@]}" || basics=$?
 # A Stage 1 with the CTXR window chainloads these, on Mach-O Macs. The image
 # gets them only with an aura that has no monitor, the rule update-m1n1 follows
 # on an installed Mac.
 if [[ -e $basics_root/usr/share/aura/monitor-free ]]; then
   python3 "$root/scripts/prepare-ctxr-stage2.py" "$installer/esp/m1n1" || basics=$?
+fi
+# Every Stage 2 on the installer's ESP, as shipped, carries the pinned U-Boot
+# (its banner's -g<commit>): the image's own boot.bin, the board payloads and
+# the CTXR copies.
+if (( basics == 0 )); then
+  boot_bins=()
+  for stage2 in "$installer/esp/m1n1/"boot-*.bin; do boot_bins+=(--boot-bin "$stage2"); done
+  python3 "$root/scripts/check-boot-pins.py" --boot-bin "$installer/esp/m1n1/boot.bin" "${boot_bins[@]}" || basics=$?
 fi
 # Every image ships the basics (locale, terminal, wallpapers, network, lid
 # policy, GRUB finding /boot by UUID on the startup disk and every module,

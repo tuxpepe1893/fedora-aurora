@@ -166,12 +166,20 @@ way as a failed Stage 2, because Stage 1 cannot distinguish the two. Before armi
 updater records the attempt under `/var/lib/aurora-stage2/attempts/<candidate sha256>`. Package
 triggers and later boots never automatically try a candidate that fell back or whose arming was
 interrupted. If only the attempt record remains, the updater reports the live Stage 2 as
-unchanged. An explicit retry requires the matching spent marker, candidate and receipt.
+unchanged, and only an explicit retry can try that candidate again.
 Keep the attempt record even if the trial files are gone. A changed payload gets its own
 trial once the ESP marker is free. To retry a fell-back candidate explicitly (for example after a trial boot stopped at
 the LUKS passphrase prompt), run `sudo update-aura --retry` (or `sudo update-m1n1 --retry` on Arch
 Linux ARM): it re-validates the candidate, receipt, recorded attempt, kernel selection and DT ABI
-generation, and rearms `aura-try` for one more boot. Any change to the Stage 2 inputs (kernel
+generation, and rearms `aura-try` for one more boot. When `update-aura` finds that the live image already
+is the Stage 2 of the selected kernel, it removes the marker, candidate and receipt of a spent trial and
+keeps the attempt record. `--retry` then composes the Stage 2 of the selected kernel again. If that
+candidate has an uncommitted attempt record, it is staged with every check of a first trial and armed for one
+more boot. Otherwise `--retry` refuses. A retried candidate keeps its attempt record even if its trial is
+withdrawn before it boots. So does one armed by update-aura 20261124-31 or older, whose receipt does not say
+whether it was a retry. A boot that reports no trial support, such as a proxy boot, writes Stage 2
+directly and without a fallback, so there the updater keeps the live Stage 2 if the selected one has an
+uncommitted attempt record. `--allow-downgrade` does not lift that. Any change to the Stage 2 inputs (kernel
 device trees, aura, U-Boot or `/etc/aura.conf` / `/etc/m1n1.conf`) is a new candidate with its own trial, including on
 the kernel already in use; the previous candidate and receipt are kept beside the target as
 `.failed-<sha256>` files. A commit marks its record `committed`, so reverting to that exact image

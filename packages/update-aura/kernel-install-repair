@@ -20,6 +20,11 @@ entries=${AURORA_BLS_ENTRIES:-/boot/loader/entries}
 entries=${entries%/}
 # Due until a run finishes: %posttrans creates it, and the unit runs at boot while it stays.
 marker=${AURORA_REPAIR_MARKER:-/var/lib/update-aura/repair-pending}
+# systemd drops a start request while the unit still runs. A marker set again
+# since this script started, also while it waits below, is the only trace of a
+# later update, so leave it.
+marker_time() { stat -c %y -- "$marker" 2>/dev/null; }
+due=$(marker_time)
 
 # --after-transaction: started through systemd by update-aura's %posttrans.
 # A libdnf5 post_transaction action isn't used because dnf5-plugin-actions is
@@ -53,16 +58,40 @@ modules=${AURORA_MODULES_DIR:-/usr/lib/modules}
 
 # Still locked (run inside a transaction): the marker keeps the repair due.
 rpm -q --quiet rpm 2>/dev/null || exit 0
-rpm -q kernel-aurora-core >/dev/null 2>&1 || { rm -f -- "$marker"; exit 0; }
+
+# %posttrans sets the marker under the same lock.
+clear_marker() {
+    ( flock 9 || exit
+    if [ "$(marker_time)" = "$due" ]; then
+        rm -f -- "$marker"
+    else
+        echo "update-aura: another update asked for a repair during this one; keeping repair pending" >&2
+    fi ) 9< "${marker%/*}"
+}
+
+if ! rpm -q kernel-aurora-core >/dev/null 2>&1; then
+    # rpm fails the same way when it cannot read its database.
+    if ! rpm -q --quiet rpm 2>/dev/null; then
+        echo "update-aura: could not look up the installed kernels; keeping repair pending" >&2
+        exit "$failure_status"
+    fi
+    clear_marker
+    exit 0
+fi
 own=
 [ "${1:-}" = --after-transaction ] ||
     own=$(rpm -q --qf '%{INSTALLTID}\n' update-aura 2>/dev/null | sort -n | tail -n 1)
 # The directory of its vmlinuz names a kernel, not the package version: the
 # kernel that is built once for every distribution is 7.4.0-aurora1 in each.
-kernels=$(rpm -q --qf '[%{=INSTALLTID} %{FILENAMES}\n]' kernel-aurora-core |
+files=$(rpm -q --qf '[%{=INSTALLTID} %{FILENAMES}\n]' kernel-aurora-core) || files=
+kernels=$(printf '%s\n' "$files" |
     while read -r tid path; do
         case "$path" in /usr/lib/modules/*/vmlinuz) path=${path%/vmlinuz}; echo "$tid ${path##*/}" ;; esac
     done | sort -k2,2V)
+if [ -z "$kernels" ]; then
+    echo "update-aura: could not list the installed kernels; keeping repair pending" >&2
+    exit "$failure_status"
+fi
 
 is_machine_id() {
     case "$1" in *[!0-9a-f]*) return 1 ;; esac
@@ -194,5 +223,5 @@ if [ -n "$newest_installed" ] && has_entry "$newest_installed" check-initrd &&
     exit "$failure_status"
 fi
 [ -z "$rename_failed" ] || exit "$failure_status"
-rm -f -- "$marker"
+clear_marker
 exit 0

@@ -233,6 +233,7 @@ mimic
 misc4
 mjpeg # mjpegtools
 mjpeg_qsv # mjpegtools
+mjpeg_v4l2m2m # hardware
 mjpegb
 mlp
 mmvideo

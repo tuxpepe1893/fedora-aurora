@@ -31,8 +31,9 @@ import fedoralib  # noqa: E402
 
 FEDORA = 45
 HEAVY = '# aurora-builder: heavy'
-# Base snapshots followed to find the build receipt of a carried package.
-RECEIPT_DEPTH = 30
+# Base snapshots followed to find the build receipt of a carried package. Up to
+# ten a day are published, and Firefox is often not rebuilt for a week or more.
+RECEIPT_DEPTH = 120
 
 
 class StaleSnapshot(SystemExit):

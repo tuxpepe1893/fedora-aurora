@@ -1,4 +1,4 @@
-%global commit 44cb645c152a8353e6ef0615afc1bdb7af76b529
+%global commit 2be6c1831cd503a1f8ff9d3e816c35935c02aeaa
 %global shortcommit %{lua:print(string.sub(rpm.expand("%{commit}"), 1, 12))}
 %global snapdate 20261224
 %global selinuxtype targeted
@@ -8,7 +8,7 @@
 
 Name: speakerguardd-v2
 Version: 1.0.0~alpha.2
-Release: 0.95.%{snapdate}git%{shortcommit}%{?dist}
+Release: 0.96.%{snapdate}git%{shortcommit}%{?dist}
 Summary: In-graph speaker protection for Apple Silicon Macs (speakerguardd 1.0)
 # aurora-speaker-tuning is based on aurora-audio-dsp by saku, also MIT.
 License: MIT
@@ -131,7 +131,7 @@ rename_units() {
 }
 for u in speakerguardd.service speakerguardd-provision.service speakerguardd-mic.service speakerguardd-selfcheck.service speakerguardd-switchtest.service \
          speakerguardd-seat.service speakerguardd-seat.path speakerguardd-session.service speakerguardd-graph.service \
-         speakerguardd-sleep.service; do
+         speakerguardd-ready.service speakerguardd-sleep.service; do
     rename_units packaging/systemd/$u > ${u/speakerguardd/speakerguardd-v2}
 done
 # Each rewrite must have taken, and no unit may chain to another daemon.
@@ -159,6 +159,9 @@ grep -qx "ExecStart=$lx/speakerguardd-provision seat --unit speakerguardd-v2.ser
 grep -qx 'Unit=speakerguardd-v2-seat.service' speakerguardd-v2-seat.path
 grep -qx "ExecCondition=$lx/speakerguardd-provision is-seat" speakerguardd-v2-session.service
 grep -q "^ExecStart=$lx/speakerguardd-session " speakerguardd-v2-session.service
+# The first desktop waits briefly while first-boot setup runs (speakerguardd#498).
+grep -qx "ExecStart=$lx/speakerguardd-provision wait-ready --timeout 30" speakerguardd-v2-ready.service
+grep -qx 'WantedBy=graphical-session-pre.target' speakerguardd-v2-ready.service
 grep -qx 'Before=sleep.target' speakerguardd-v2-sleep.service
 grep -qx "ExecStart=$lx/speakerguardd-provision sleep --unit speakerguardd-v2.service" speakerguardd-v2-sleep.service
 grep -qx "ExecStop=$lx/speakerguardd-provision wake --unit speakerguardd-v2.service" speakerguardd-v2-sleep.service
@@ -186,8 +189,17 @@ for u in speakerguardd-v2.service speakerguardd-v2-provision.service speakerguar
          speakerguardd-v2-switchtest.service speakerguardd-v2-seat.service speakerguardd-v2-seat.path speakerguardd-v2-sleep.service; do
     install -Dm644 $u %{buildroot}%{_unitdir}/$u
 done
-for u in speakerguardd-v2-session.service speakerguardd-v2-graph.service; do
+for u in speakerguardd-v2-session.service speakerguardd-v2-graph.service speakerguardd-v2-ready.service; do
     install -Dm644 $u %{buildroot}%{_userunitdir}/$u
+done
+# Enabled by the package itself: presets run on a first install only, and Macs
+# that update need the unit too. It does nothing once the speakers are set up.
+install -d %{buildroot}%{_userunitdir}/graphical-session-pre.target.wants
+ln -s ../speakerguardd-v2-ready.service %{buildroot}%{_userunitdir}/graphical-session-pre.target.wants/speakerguardd-v2-ready.service
+# Real-time limits for the user manager and for the programs that need them.
+install -Dpm644 packaging/systemd/user@.service.d/50-speakerguardd-rt.conf %{buildroot}%{_unitdir}/user@.service.d/50-speakerguardd-rt.conf
+for d in pipewire.service.d wireplumber.service.d; do
+    install -Dpm644 packaging/systemd/$d/50-speakerguardd-rt.conf %{buildroot}%{_userunitdir}/$d/50-speakerguardd-rt.conf
 done
 # No other speaker daemon exists to gate: upstream's legacy-gate.conf (in
 # trees older than its removal) is not installed.
@@ -248,6 +260,15 @@ fi
 %{_unitdir}/speakerguardd-v2-sleep.service
 %{_userunitdir}/speakerguardd-v2-session.service
 %{_userunitdir}/speakerguardd-v2-graph.service
+%{_userunitdir}/speakerguardd-v2-ready.service
+%dir %{_userunitdir}/graphical-session-pre.target.wants
+%{_userunitdir}/graphical-session-pre.target.wants/speakerguardd-v2-ready.service
+%dir %{_unitdir}/user@.service.d
+%{_unitdir}/user@.service.d/50-speakerguardd-rt.conf
+%dir %{_userunitdir}/pipewire.service.d
+%{_userunitdir}/pipewire.service.d/50-speakerguardd-rt.conf
+%dir %{_userunitdir}/wireplumber.service.d
+%{_userunitdir}/wireplumber.service.d/50-speakerguardd-rt.conf
 %{_presetdir}/50-speakerguardd-v2.preset
 %{_userpresetdir}/50-speakerguardd-v2.preset
 
@@ -256,6 +277,11 @@ fi
 %ghost %verify(not md5 size mode mtime) %{_sharedstatedir}/selinux/%{selinuxtype}/active/modules/200/%{modulename}
 
 %changelog
+* Thu Dec 24 2026 Ryan Murray <ryan@aurorasilicon.org> - 1.0.0~alpha.2-0.96.20261224git2be6c1831cd5
+- The speakers are ready before the first desktop after setup appears
+  (speakerguardd#498).
+- The sound programs run with real-time priority in every session.
+
 * Thu Dec 24 2026 Ryan Murray <ryan@aurorasilicon.org> - 1.0.0~alpha.2-0.95.20261224git44cb645c152a
 - Speakers keep playing after a short stall of the sound stream
   (speakerguardd#488). The speakers work in the first session after setup,

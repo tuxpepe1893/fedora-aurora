@@ -23,10 +23,22 @@ Installing the package enables `kdump.service` and adds
 (about 85 MB on Fedora 45) and ran out of memory at 320 MiB on the
 M1 Pro.
 
+kdump-utils writes that default over every boot entry when it is
+installed or updated, and into the entry of each new kernel, unless
+`/etc/kdump.conf` says `auto_reset_crashkernel no`. The package sets
+that line when it adds its 512M. If you set `crashkernel=` yourself, set
+the line too. An install from before aurora-platform 44-101 has the
+default in its entries; to fix it:
+
+    sudo sed -i 's/^auto_reset_crashkernel yes$/auto_reset_crashkernel no/' /etc/kdump.conf
+    sudo grubby --update-kernel=ALL --args=crashkernel=512M
+    sudo reboot
+
 To check it after the reboot:
 
     kdumpctl status                      # "Kdump is operational"
     cat /sys/kernel/kexec_crash_loaded   # 1
+    grep -o 'crashkernel=[^ ]*' /proc/cmdline   # crashkernel=512M
 
 To test it, crash the kernel on purpose (this restarts the Mac and loses
 unsaved work):
@@ -42,8 +54,9 @@ crash kernel's log).
     sudo dnf remove aurora-platform-kdump
     sudo reboot
 
-This disables `kdump.service` and removes the `crashkernel=` that the
-install added.
+This disables `kdump.service`, removes the `crashkernel=` that the
+install added, and sets `auto_reset_crashkernel` back to `yes` if the
+install changed it.
 
 ## What the package changes
 

@@ -1,6 +1,6 @@
 Name: update-aura
 Version: 20261124
-Release: 39%{?dist}.aurora
+Release: 43%{?dist}.aurora
 Summary: Transactional Aurora Stage 2 updates with retained-kernel DTB checks
 License: MIT
 URL: https://github.com/aurora-silicon/fedora-aurora
@@ -150,7 +150,7 @@ fi
 # repair queries rpm, and this transaction holds the rpm lock until it ends, so
 # systemd runs it once dnf is done. Without a running systemd (an image build)
 # it runs here, as before. The marker keeps it due until a run succeeds, and
-# the unit runs at boot while it's there.
+# the unit runs at boot while it's there. The repair clears it under the same lock.
 %posttrans
 migrate_dir=/etc/sysconfig/.update-m1n1.aurora-migrate
 migrate_pending="$migrate_dir/sysconfig-pending"
@@ -200,7 +200,7 @@ fi
 if [ "$migrate_rc" -eq 0 ] && [ -d "$migrate_dir" ]; then
     rmdir "$migrate_dir" 2>/dev/null || :
 fi
-mkdir -p /var/lib/update-aura && touch /var/lib/update-aura/repair-pending || :
+mkdir -p /var/lib/update-aura && flock /var/lib/update-aura touch /var/lib/update-aura/repair-pending || :
 if [ -d /run/systemd/system ]; then
     # systemd reloads changed units only after every %%posttrans: start the
     # repair as this package ships it, not as the old one did.
@@ -258,6 +258,33 @@ AURORA_RPM_TRANSACTION_PID=$PPID %{_sbindir}/update-aura --transaction-begin || 
 %config(noreplace) %{_sysconfdir}/profile.d/aurora-upgrade-offer.sh
 
 %changelog
+* Fri Dec 25 2026 David Tal <95068538+tuxpepe1893@users.noreply.github.com> - 20261124-43
+- Merge upstream releases 39-42 (CTXR notice cleanup, spent-trial retirement,
+  private Stage 2 commit mount, persistent repair marker) while retaining owner
+  Stage 2 signing and verified fallback checks.
+
+* Fri Dec 25 2026 kaczordodgers <336236323+kaczordodgers@users.noreply.github.com> - 20261124-42
+- kernel-install-repair: keep the repair due when rpm cannot list the installed
+  kernels, and when another update asks for a repair while one runs.
+
+* Thu Dec 24 2026 Ryan Murray <ryan@aurorasilicon.org> - 20261124-41
+- aurora-stage2-commit.service: keep its EFI partition mount private, so another
+  program cannot unmount it while a Stage 2 trial is being committed.
+
+* Thu Dec 24 2026 DjDeveloperr <hey@djdev.me> - 20261124-40
+- bootchain: record CTXR kernel/selection mismatch refusals so subsequent boots
+  report the actual reason once instead of repeating the LUKS --retry hint, and
+  retire leftover spent trial candidates when update-aura verifies the live
+  Stage 2 already matches. update-aura --retry stages a retired candidate again
+  once its kernel is selected; nothing rearms it automatically.
+- bootchain: never write a candidate whose trial did not commit directly over the
+  live Stage 2, and keep the attempt record of a withdrawn trial that was, or in a
+  receipt from before this version may have been, a retry.
+
+* Thu Dec 24 2026 Ryan Murray <81541646+RyanTheTide@users.noreply.github.com> - 20261124-39
+- Updates no longer print "Stage 1 lacks CTXR pin support": no released boot
+  loader has it, and nothing is wrong.
+
 * Thu Dec 24 2026 David Tal <95068538+tuxpepe1893@users.noreply.github.com> - 20261124-39
 - Integrate upstream releases 36-38 (DEFAULTKERNEL repair, transaction-lock
   wait, parallel distinct DTB checks) while retaining the owner Stage 2 signer

@@ -607,6 +607,56 @@ class ConfigureTests(unittest.TestCase):
                                 capture_output=True, text=True)
         self.assertEqual(res_ok.returncode, 0, res_ok.stderr)
 
+    def test_gnome_initial_setup_has_no_user_of_its_own(self):
+        output = self.root / "gnome-setup-user"
+        self.prepare(output, profile="fedora-gnome")
+        image = self.root / "gnome-setup-root"
+        kernel = image / "usr/lib/modules/fixture/config"
+        kernel.parent.mkdir(parents=True)
+        kernel.write_text("CONFIG_SECURITY_SELINUX=y\nCONFIG_SND_SOC_MAX98357A=m\n")
+        packaged = image / "usr/lib/sysusers.d/gnome-initial-setup.conf"
+        packaged.parent.mkdir()
+        # The line of Fedora's gnome-initial-setup package.
+        packaged.write_text("u gnome-initial-setup - - /run/gnome-initial-setup/ /sbin/nologin\n")
+        passwd, group = image / "etc/passwd", image / "etc/group"
+        passwd.parent.mkdir()
+        config = self.image_config(output, image)
+        commands = self.root / "gnome-setup-commands"
+        self.mock_image_commands(commands, "printf 'enabled\\n'\n")
+        etc = shlex.quote(str(image / "etc"))
+        # Like the real ones: userdel takes the user's own group along, and
+        # systemd-sysusers prefers the file in /etc.
+        (commands / "userdel").write_text(
+            f'#!/bin/sh\nsed -i "/^$1:/d" {etc}/passwd {etc}/group\n')
+        (commands / "systemd-sysusers").write_text(
+            f'#!/bin/sh\nread -r kind name rest < {etc}/sysusers.d/"$1"\n'
+            f'[ "$kind" = g ] && echo "$name:x:970:" >> {etc}/group\n'
+            'exit "${MOCK_SYSUSERS_RC:-0}"\n')
+        for name in ("userdel", "systemd-sysusers"):
+            (commands / name).chmod(0o755)
+
+        def run(**extra):
+            passwd.write_text("root:x:0:0::/root:/bin/bash\n"
+                              "gnome-initial-setup:x:971:970::/run/gnome-initial-setup/:/sbin/nologin\n")
+            group.write_text("root:x:0:\ngnome-initial-setup:x:970:\n")
+            return subprocess.run(["bash", str(config)], capture_output=True, text=True,
+                                  env={**os.environ, "PATH": f"{commands}:{os.environ['PATH']}", **extra})
+
+        result = run()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(passwd.read_text(), "root:x:0:0::/root:/bin/bash\n")
+        self.assertIn("gnome-initial-setup:x:970:", group.read_text())
+        self.assertEqual((image / "etc/sysusers.d/gnome-initial-setup.conf").read_text(),
+                         "g gnome-initial-setup -\n")
+        self.assertEqual((image / "etc/tmpfiles.d/gnome-initial-setup.conf").read_text(),
+                         "d /var/lib/gnome-initial-setup 0755 root gnome-initial-setup -\n")
+
+        self.assertNotEqual(run(MOCK_SYSUSERS_RC="1").returncode, 0)
+        (commands / "userdel").write_text("#!/bin/sh\nexit 0\n")
+        result = run()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("a group and no user", result.stderr)
+
     def test_image_rejects_a_stale_kernel_before_export(self):
         output = self.root / "kernel-gate"
         self.prepare(output)

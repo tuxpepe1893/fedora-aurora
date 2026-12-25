@@ -530,6 +530,8 @@ class Recipes(unittest.TestCase):
         post = spec.split('%post\n', 1)[1].split('\n%preun', 1)[0]
         self.assertIn('\nfi\n%systemd_post aurora-kernel-install-repair.service', post)
         posttrans = spec.split('%posttrans\n', 1)[1].split('\n%transfiletriggerin', 1)[0]
+        # The repair compares and removes the marker under this lock.
+        self.assertIn('flock /var/lib/update-aura touch /var/lib/update-aura/repair-pending', posttrans)
         # Under systemd, reload first: systemd's own reload runs after every %posttrans.
         for booted, calls in ((True, ['systemctl daemon-reload',
                                       'systemctl --no-block start aurora-kernel-install-repair.service']),

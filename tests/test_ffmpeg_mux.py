@@ -22,17 +22,10 @@ class HardwareMuxTests(unittest.TestCase):
             prep = spec.split('%autosetup -S git_am', 1)[1].split('%build', 1)[0]
             shared = ['ffmpeg-first-packet-headers.patch', 'ffmpeg-v4l2-early-eof.patch',
                       'ffmpeg-v4l2-output-color.patch']
-            # FFmpeg 9.0.3 includes this fix, so only Fedora 44 still applies it.
-            if release == 44:
-                shared.append('ffmpeg-upstream-empty-flush.patch')
-            else:
-                self.assertNotIn('ffmpeg-upstream-empty-flush.patch', spec)
+            self.assertNotIn('ffmpeg-upstream-empty-flush.patch', spec)
+            self.assertFalse((ROOT / 'packages' / 'ffmpeg' / 'ffmpeg-upstream-empty-flush.patch').exists())
             for name in shared:
                 with self.subTest(release=release, patch=name):
-                    # FFmpeg 8.1.4 includes this fix, so Fedora 44 must not apply it again.
-                    if release == 44 and name == 'ffmpeg-upstream-empty-flush.patch':
-                        self.assertNotIn(name, spec)
-                        continue
                     self.assertEqual(files[name], ROOT / 'packages' / 'ffmpeg' / name)
                     numbers = re.findall(rf'(?m)^Source(\d+):\s+{re.escape(name)}$', spec)
                     self.assertEqual(len(numbers), 1)

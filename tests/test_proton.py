@@ -679,8 +679,8 @@ class ProtonSources(unittest.TestCase):
         patch = pin['extra_sources']['restore-configure']
         vendored = ROOT / 'packages/aurora-proton' / patch['archive_file']
         self.assertEqual(hashlib.sha256(vendored.read_bytes()).hexdigest(), patch['sha256'])
-        vkd3d_patches = re.search(r'(?m)^%global vkd3d_patches (.+)$', spec).group(1).split()
-        self.assertEqual(len(vkd3d_patches), 18)
+        self.assertIn('https://codeload.github.com/aurora-silicon/vkd3d-proton/tar.gz/',
+                      pin['extra_sources']['vkd3d-proton']['source_url'])
         macros = dict(re.findall(r'(?m)^%global (\w+) (.+)$', spec))
         compat = pin['extra_sources']['steam-native-ge11-9']
         self.assertEqual(macros['ge_ntdll_commit'], compat['commit'])
@@ -691,6 +691,8 @@ class ProtonSources(unittest.TestCase):
         ])
         self.assertEqual(macros['ntdll_patches'].split(), [
             'wine-arm64-yield-spin-backoff.patch',
+            'wine-win32u-message-poll-yield.patch',
+            'wine-share-unaligned-image-sections.patch',
             'wine-arm64-alert-futex.patch',
             'wine-arm64-alert-adaptive-spin.patch',
             'wine-arm64-slim-syscall-dispatcher.patch',

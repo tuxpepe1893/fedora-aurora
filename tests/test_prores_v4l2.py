@@ -17,10 +17,14 @@ FFMPEG = ['0001-avcodec-v4l2_buffers-use-the-driver-s-strides-for-si.patch',
           '0003-avcodec-v4l2_m2m-add-ProRes-decoder-and-encoder.patch',
           '0004-avcodec-v4l2_m2m-pass-ProRes-encoder-colour-tags.patch']
 
+MJPEG = ['ffmpeg-v4l2-mjpeg-decoder.patch',
+         'ffmpeg-v4l2-mjpeg-encoder.patch',
+         'ffmpeg-v4l2-mjpeg-size-change.patch']
+
 
 class ProResV4l2Tests(unittest.TestCase):
     def test_ffmpeg_applies_the_patches_and_builds_the_codecs(self):
-        for fedora, release in ((44, '3'), (45, '1')):
+        for fedora in (44, 45):
             files = fedoralib.recipe_files(ROOT, 'ffmpeg', fedora)
             spec = files['ffmpeg.spec'].read_text()
             with self.subTest(fedora=fedora):
@@ -32,10 +36,19 @@ class ProResV4l2Tests(unittest.TestCase):
                 self.assertIn('%autosetup -S git_am', spec)
                 self.assertIn('    --enable-v4l2-m2m \\', spec)
                 self.assertIn('grep -q "#define CONFIG_PRORES_V4L2M2M_${i} 1" config_components.h', spec)
+                self.assertIn('grep -q "#define CONFIG_MJPEG_V4L2M2M_${i} 1" config_components.h', spec)
+                # The MJPEG patches build on the output colour patch, so they come after it.
+                order = re.findall(r'(?m)^Source2\d:\s+(ffmpeg-v4l2-\S+)$', spec)
+                self.assertEqual(order[-4:], ['ffmpeg-v4l2-output-color.patch', *MJPEG])
+                for number, patch in enumerate(MJPEG, 25):
+                    self.assertIn(patch, files)
+                    self.assertIn(f'< %{{SOURCE{number}}}', spec)
                 for kind in ('enable_decoders', 'enable_encoders'):
                     names = [line.split()[0] for line in files[kind].read_text().splitlines() if line.strip()]
                     self.assertIn('prores_v4l2m2m', names)
                     self.assertIn('prores', names)
+                    self.assertIn('mjpeg_v4l2m2m', names)
+                    self.assertIn('mjpeg', names)
                 pin = json.loads(files['distgit.json'].read_text())
                 self.assertEqual(pin['branch'], f'f{fedora}')
                 self.assertRegex(pin['commit'], r'^[0-9a-f]{40}$')

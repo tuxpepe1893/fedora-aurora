@@ -23,7 +23,7 @@
 
 Name:           gnome-shell
 Version:        51.2
-Release:        1%{?dist}.aurora2
+Release:        1%{?dist}.aurora3
 Summary:        Window management and application launching for GNOME
 
 License:        GPL-2.0-or-later
@@ -46,6 +46,11 @@ Patch: 0004-screencastService-Add-V4L2-H.264-hardware-encoder-pi.patch
 # Aurora: hide the top bar capture icons where the kernel shows its own
 # indicator on the built-in panel (capture_privacy_indicator = kernel)
 Patch: 0005-status-Leave-capture-icons-to-the-kernel-s-indicator.patch
+# Aurora: carry upstream GNOME Shell MR !4502 (09b84cfd4d64, 6733d29bc685)
+# so superseded begin() / overlapping mechanisms-changed signals no longer
+# loop reauthentication channels into "Authentication error" (gnome-shell#9485).
+Patch: 0006-userVerifier-Dont-let-a-superseded-begin-keep-calling-itself.patch
+Patch: 0007-userVerifier-Dont-run-onMechanismsChanged-twice-at-once.patch
 
 BuildRequires:  pkgconfig(bash-completion)
 BuildRequires:  gcc
@@ -272,6 +277,11 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/org.gnome.Shell.Porta
 %{_datadir}/glib-2.0/schemas/*.xml
 
 %changelog
+* Fri Dec 25 2026 Ryan Murray <ryan@aurorasilicon.org> - 51.2-1.aurora3
+- Carry upstream GNOME Shell MR !4502 (09b84cfd4d64, 6733d29bc685) on
+  js/gdm/userVerifier.js so fingerprint/idle lock screen authentication does
+  not loop into "Authentication error" (gnome-shell#9485, debian-aurora#446).
+
 * Mon Dec 21 2026 DjDeveloperr <hey@djdev.me> - 51.2-1.aurora2
 - Scale V4L2 screencasts on GPU with glcolorscale before gldownload and
   combine memfd conversion/scaling via videoconvertscale, pinning

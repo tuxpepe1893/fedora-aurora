@@ -3,7 +3,7 @@
 
 Name: aurora-platform
 Version: 44
-Release: 100%{?dist}
+Release: 102%{?dist}
 Summary: Aurora Apple Silicon hardware stack
 License: MIT
 URL: https://github.com/aurora-silicon/fedora-aurora
@@ -571,6 +571,18 @@ fi
 %dir %attr(0700,root,root) %{_sharedstatedir}/aurora/verified-root
 
 %changelog
+* Fri Dec 25 2026 David Tal <95068538+tuxpepe1893@users.noreply.github.com> - 44-102
+- Merge upstream release 44-101 (kdump 512 MiB) while retaining opt-in
+  aurora-verified-root subpackage.
+
+* Thu Dec 24 2026 BL3IP <230514768+BL3IP@users.noreply.github.com> - 44-101
+- aurora-platform-kdump: keep the crash kernel at 512 MiB. kdump-utils wrote
+  its own default over every boot entry when it was installed or updated, and
+  into the entry of each new kernel, so Macs below 64 GB got 320 MiB, which
+  saved nothing on the M1 Pro. aurora-kdump-setup now sets
+  auto_reset_crashkernel no in /etc/kdump.conf when it adds crashkernel=512M,
+  and sets it back to yes when the package is removed.
+
 * Wed Dec 23 2026 David Tal <95068538+tuxpepe1893@users.noreply.github.com> - 44-100
 - Add opt-in aurora-verified-root subpackage from aurora-platform
   eval/j715-full-security (1e8bc44).
