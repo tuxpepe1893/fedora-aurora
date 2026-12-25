@@ -1543,6 +1543,33 @@ output.write_bytes(data[:slot] + key.read_bytes() + data[slot + 32:])
         self.assertEqual(bootchain.loaded_body(self.target.read_bytes()), body)
         self.assertEqual(self.prev.read_bytes(), b'GOOD-STAGE2')
 
+    def test_enforcing_same_kernel_update_overtakes_armed_trial(self):
+        aura, record, tail, seed = self.strict_fixture()
+        first_body = aura + record + tail
+        self.signing_hook(first_body, seed)
+        self.apply()
+        first = self.candidate.read_bytes()
+        self.assertEqual(self.marker.read_bytes(), b'armed\nm1n1/boot.bin.next\n')
+        self.assertEqual(bootchain.loaded_body(first), first_body)
+
+        # A second same-kernel enforcing Stage 2 update before reboot overtakes
+        # the armed trial; verify_stage2 must skip PAYLOAD_RECORD.
+        newer_aura = bytearray(aura)
+        newer_aura[0x2000] = 1
+        newer_aura = bytes(newer_aura)
+        self.put('/usr/lib64/m1n1/m1n1.bin', newer_aura)
+        second_body = newer_aura + record + tail
+        self.signing_hook(second_body, seed)
+        self.apply()
+        second = self.candidate.read_bytes()
+        self.assertNotEqual(second, first)
+        self.assertEqual(self.marker.read_bytes(), b'armed\nm1n1/boot.bin.next\n')
+        self.assertEqual(bootchain.loaded_body(second), second_body)
+        receipt = json.loads(self.candidate.with_name('boot.bin.next.json').read_text())
+        self.assertEqual(receipt['dtb_offset'], len(newer_aura) + len(record))
+        self.assertEqual(receipt['sha256'], hashlib.sha256(second).hexdigest())
+        self.assertEqual(self.target.read_bytes(), b'GOOD-STAGE2')
+
     def test_enforcing_trial_refuses_incompatible_tools_or_edits(self):
         aura, record, tail, seed = self.strict_fixture()
         with self.assertRaisesRegex(bootchain.Refused, 'signer is missing'):

@@ -5,7 +5,7 @@
 %global apfs_commit ceffd9e0f3ac4c07498fd773531749d392705839
 %bcond_with sprr_eval
 %if %{with sprr_eval}
-%global commit 82eefc1daa3f8b4a5ea9e24cb95e9325cae12a71
+%global commit 0e986a34ad06210395f66c863c37d58d7d0e58bb
 %global apfs_commit 869600616d014b875442df488d4f043343eaca31
 %endif
 %global krel %{version}-%{release}.aarch64
@@ -24,7 +24,7 @@
 Name: kernel-aurora
 %if %{with sprr_eval}
 Version: 7.4.0
-Release: 94%{?dist}.aurora.sprr
+Release: 95%{?dist}.aurora.sprr
 %else
 Version: 7.3.0
 Release: 96%{?dist}.aurora
@@ -263,6 +263,12 @@ fi
 %{_docdir}/aurora-userpages/
 
 %changelog
+* Fri Dec 25 2026 David Tal <95068538+tuxpepe1893@users.noreply.github.com> - 7.4.0-95.aurora.sprr
+- Pin sprr_eval at 0e986a34ad06 (add GL2_PT_FEAT_DIAG_NO_EAGAIN bit 34 and
+  cmpxchg_eagain_retries to exclude benign GL2 ptmon -EAGAIN from mon_errs,
+  add gl2_dma_sart_inv_unmediated check, and fix apple_drv.c:1428 /
+  avd-queue.c:61-65 guards).
+
 * Fri Dec 25 2026 David Tal <95068538+tuxpepe1893@users.noreply.github.com> - 7.4.0-94.aurora.sprr
 - Pin sprr_eval at 82eefc1daa3f8 (merge of upstream aurora-silicon/linux main
   9323d347d97ce into eval/j715-sprr-ftpm, preserving GL2 PTMon / SPRR / fTPM /

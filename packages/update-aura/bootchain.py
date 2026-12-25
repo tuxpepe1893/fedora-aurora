@@ -2200,7 +2200,7 @@ class Update:
                     # A second update before the restart. Refusing it would lose it: nothing
                     # composes Stage 2 again after the older trial commits. Check the newer
                     # one first: if it is refused, the waiting one stays armed.
-                    self.verify_stage2(payload, len(self.aura_path().read_bytes()))
+                    self.verify_stage2(payload, self.head_size + (PAYLOAD_RECORD if self.require_payloads else 0))
                     self.verify_sep_identity_mirror(target)
                     stale = 'a later update replaces it'
             if stale:
