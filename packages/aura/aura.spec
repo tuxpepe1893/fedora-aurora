@@ -15,7 +15,7 @@
 %global monitor_free 1
 Name: aura
 Version: 1.0.0~b23.2
-Release: 4%{?dist}
+Release: 5%{?dist}
 Summary: Aurora bootloader for Apple Silicon
 License: MIT AND GPL-2.0-only
 URL: https://github.com/aurora-silicon/aura
@@ -27,7 +27,7 @@ Patch0: 0001-kboot-j614s-isp-handoff.patch
 Patch1: 0002-owner-template.patch
 %global owner_release_tag v1.0.0b23.2-2-gb7dfa1bc
 %if %{with gl2_ptmon}
-%define owner_release_tag v1.0.0b23.2-5-g97fb18d5
+%define owner_release_tag v1.0.0b23.2-6-gfca53e12
 %{?owner_tarball:Source3: %{owner_tarball}}
 %endif
 %global stage1_raw_sha256 c127a22605d6e6d1173fbab5f17e7006d8ec7c826216a6377c8ec5753204b5fe
@@ -186,6 +186,12 @@ install -Dm644 ../stage1-src/tools/recovery/enroll-stage1.sh %{buildroot}%{_data
 /usr/lib/aurora-boot/aura-owner-template.bin
 
 %changelog
+* Fri Dec 25 2026 David Tal <95068538+tuxpepe1893@users.noreply.github.com> - 1.0.0~b23.2-5
+- Build opt-in gl2_ptmon owner template from fca53e12 (eval/j715-sprr-ftpm-owner
+  merged with upstream aura main through 4d6f5c63: ABI v1.19 GL2 PTMon/fTPM,
+  NVMe ANS power guard, boot log persistence, and display/early-boot fixes) with
+  GL2_PTMON_DEFAULT=full and owner_release_tag v1.0.0b23.2-6-gfca53e12.
+
 * Thu Dec 24 2026 David Tal <95068538+tuxpepe1893@users.noreply.github.com> - 1.0.0~b23.2-4
 - Build opt-in gl2_ptmon owner template from 97fb18d5 (ABI v1.19, upstream
   main incl. T8132 hib=1, and aura#1033 T8132 cpu_start_bit fix) with

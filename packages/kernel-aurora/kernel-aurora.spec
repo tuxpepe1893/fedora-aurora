@@ -5,7 +5,7 @@
 %global apfs_commit ceffd9e0f3ac4c07498fd773531749d392705839
 %bcond_with sprr_eval
 %if %{with sprr_eval}
-%global commit aedce0512b68645ae94c226682581109e8cd789d
+%global commit 82eefc1daa3f8b4a5ea9e24cb95e9325cae12a71
 %global apfs_commit 869600616d014b875442df488d4f043343eaca31
 %endif
 %global krel %{version}-%{release}.aarch64
@@ -24,7 +24,7 @@
 Name: kernel-aurora
 %if %{with sprr_eval}
 Version: 7.4.0
-Release: 93%{?dist}.aurora.sprr
+Release: 94%{?dist}.aurora.sprr
 %else
 Version: 7.3.0
 Release: 96%{?dist}.aurora
@@ -263,6 +263,25 @@ fi
 %{_docdir}/aurora-userpages/
 
 %changelog
+* Fri Dec 25 2026 David Tal <95068538+tuxpepe1893@users.noreply.github.com> - 7.4.0-94.aurora.sprr
+- Pin sprr_eval at 82eefc1daa3f8 (merge of upstream aurora-silicon/linux main
+  9323d347d97ce into eval/j715-sprr-ftpm, preserving GL2 PTMon / SPRR / fTPM /
+  DMA mediation, !DRM_AURORA, DRM_PANIC=y, and !UNMAP_KERNEL_AT_EL0 /
+  !MITIGATE_SPECTRE_BRANCH_HISTORY).
+
+* Fri Dec 25 2026 Aurora Silicon <hey@djdev.me> - 7.3.0-96.aurora
+- Pin linux at 1ce5def3908e. More security fixes from Linux. Please
+  restart after this update. The built-in screen offers HDR only on Macs
+  where it was seen to work, and brightness changes fade evenly. Macs with
+  M1 to M3 finish waking the internal disk before they sleep again. A
+  laptop with a USB network adapter or dock no longer hangs on its way
+  into sleep.
+- Memory on Macs with M1 Pro and M1 Max stays fast after deep sleep. A rare
+  hang on waking, after activity on USB-C while the Mac went to sleep, should
+  be gone.
+- Leave out the kernel options of 7.3.0-95 for now: they come with a later
+  kernel, for all distributions together.
+
 * Thu Dec 24 2026 David Tal <95068538+tuxpepe1893@users.noreply.github.com> - 7.4.0-93.aurora.sprr
 - Pin sprr_eval at aedce0512b68 (7ff7c23ba9e0e excludes DRM_AURORA when
   ARM64_APPLE_GL2_PTMON is enabled; 4a0d59b733225 skips DART_REGISTER_MMIO for
@@ -277,19 +296,6 @@ fi
 - Keep CONFIG_ARM64_APPLE_GL2_PTMON_DEBUG disabled.
 - Bump sprr_eval apfs_commit to 869600616d01 for Linux 7.4 const struct
   mnt_idmap compatibility.
-
-* Fri Dec 25 2026 Aurora Silicon <hey@djdev.me> - 7.3.0-96.aurora
-- Pin linux at 1ce5def3908e. More security fixes from Linux. Please
-  restart after this update. The built-in screen offers HDR only on Macs
-  where it was seen to work, and brightness changes fade evenly. Macs with
-  M1 to M3 finish waking the internal disk before they sleep again. A
-  laptop with a USB network adapter or dock no longer hangs on its way
-  into sleep.
-- Memory on Macs with M1 Pro and M1 Max stays fast after deep sleep. A rare
-  hang on waking, after activity on USB-C while the Mac went to sleep, should
-  be gone.
-- Leave out the kernel options of 7.3.0-95 for now: they come with a later
-  kernel, for all distributions together.
 
 * Thu Dec 24 2026 BL3IP <230514768+BL3IP@users.noreply.github.com> - 7.3.0-95.aurora
 - Enable KASLR, MGLRU, sched_ext, crash dumps, livepatch, fs-verity,

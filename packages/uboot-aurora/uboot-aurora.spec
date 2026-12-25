@@ -1,14 +1,12 @@
 %global debug_package %{nil}
-%global commit e4210140203277a7bed9546da5e958fd53d15e81
+%global commit ba04dbeb8d0c7633bc77780534a016253ea534ee
 Name: uboot-aurora
 Version: 2026.07
-Release: 36%{?dist}
+Release: 37%{?dist}
 Summary: Aurora U-Boot for Apple Silicon
 License: GPL-2.0-or-later
 URL: https://github.com/aurora-silicon/u-boot
 Source0: uboot-aurora-%{commit}.tar.gz
-# Carry the EFI file policy and host regression while retaining the pinned source key.
-Patch0: 0001-apple-protect-enforced-efi-variables.patch
 ExclusiveArch: aarch64
 Provides: uboot-images-armv8
 Conflicts: uboot-images-armv8
@@ -23,7 +21,7 @@ BuildRequires: gcc make bc bison flex dtc python3 python3-pyelftools swig openss
 Aurora U-Boot for Apple Silicon. Built from the recorded Aurora source revision.
 
 %prep
-%autosetup -p1 -n u-boot-e4210140203277a7bed9546da5e958fd53d15e81
+%autosetup -p1 -n u-boot-ba04dbeb8d0c7633bc77780534a016253ea534ee
 
 %build
 # update-aura orders U-Boot images by source, never by build time: put the
@@ -61,6 +59,12 @@ python3 -m pytest -q --noconftest test/py/tests/test_apple_efi_var_file.py
 /usr/lib/asahi-boot/u-boot-nodtb.bin
 
 %changelog
+* Fri Dec 25 2026 David Tal <95068538+tuxpepe1893@users.noreply.github.com> - 2026.07-37
+- Track merged U-Boot fork ba04dbeb8d0c (upstream main through 0a7f0460:
+  merged PR #153 enforced EFI variable file protection, PR #155 EFI var
+  entry bounds, PR #164 T6021 MTP 13.5 fw, PR #165 early caches before
+  relocation, and PR #166 T8152 USB waits). Drop now-merged Patch0.
+
 * Thu Dec 24 2026 David Tal <95068538+tuxpepe1893@users.noreply.github.com> - 2026.07-36
 - Retain the built-in UEFI variable seed enforcement patch on top of
   U-Boot e42101402032 (upstream 2026.07-35).

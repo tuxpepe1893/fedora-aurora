@@ -310,10 +310,6 @@ AURORA_RPM_TRANSACTION_PID=$PPID %{_sbindir}/update-aura --transaction-begin || 
   overtaken Stage 2 update recovery) while retaining the owner Stage 2 signer
   and verified fallback checks.
 
-* Tue Dec 22 2026 David Tal <95068538+tuxpepe1893@users.noreply.github.com> - 20261124-36
-- Integrate the upstream release 33 boot entry repair for image installs (#1077).
-- Keep the owner Stage 2 signer and verified fallback checks from release 35.
-
 * Wed Dec 23 2026 Ryan Murray <ryan@aurorasilicon.org> - 20261124-35
 - Try a Stage 2 update once more by itself when its first start was cut short,
   such as a Mac switched off at the disk password. Not after a recorded crash,
@@ -321,6 +317,10 @@ AURORA_RPM_TRANSACTION_PID=$PPID %{_sbindir}/update-aura --transaction-begin || 
 - Say so in the terminal and on the desktop when an update did not finish.
 - Let a second update before the restart replace the waiting one. It was
   refused, and nothing staged it later.
+
+* Tue Dec 22 2026 David Tal <95068538+tuxpepe1893@users.noreply.github.com> - 20261124-36
+- Integrate the upstream release 33 boot entry repair for image installs (#1077).
+- Keep the owner Stage 2 signer and verified fallback checks from release 35.
 
 * Tue Dec 22 2026 David Tal <95068538+tuxpepe1893@users.noreply.github.com> - 20261124-35
 - Load the optional owner signer for the enforcing template.

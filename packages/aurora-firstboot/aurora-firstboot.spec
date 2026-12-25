@@ -1,4 +1,4 @@
-%global commit b881c78738bfc86b70929f3ac7a5fef04665609d
+%global commit 062c96e57e26c5f04baf181eb33baef396071a67
 %global selinuxtype targeted
 Name: aurora-firstboot
 Version: 0.1.13
@@ -7,15 +7,6 @@ Summary: Aurora per-install root encryption and Linux account setup
 License: MIT
 URL: https://github.com/aurora-silicon/aurora-platform
 Source0: aurora-firstboot-%{commit}.tar.gz
-# Keep the reviewed owner verification changes on the pinned platform source.
-Patch0: 0001-secboot-verify-owner-boot-chain.patch
-# Drop this ordering backport when the platform pin includes e61ce15c.
-Patch1: 0001-initrd-root-before-dracut-initqueue.patch
-Patch2: 0003-owner-signer.patch
-# Keep the original committed trial receipt when only the signed kernel changes.
-Patch3: 0004-verify-kernel-only-update.patch
-# Report GL2 page-table monitor (SPRR W+X) and fTPM status in aurora-secboot.
-Patch4: 0005-secboot-gl2-ptmon-ftpm-status.patch
 BuildArch: noarch
 BuildRequires: python3
 BuildRequires: make systemd-rpm-macros
@@ -113,18 +104,6 @@ make selinux/aurora_firstboot.pp selinux/aurora_secboot.pp
 
 %install
 make install-common install-dracut install-selinux DESTDIR=%{buildroot} PREFIX=%{_prefix}
-# From aurora-platform#163; drop this once the pinned commit contains it.
-install -Dm644 /dev/stdin %{buildroot}%{_unitdir}/plasmalogin.service.d/aurora-notch.conf <<'EOF'
-[Service]
-# KWin does not know about the camera notch: title bars and fullscreen windows
-# would end up behind it and the rounded corners. Give Plasma the picture that
-# starts below the notch (the kernel keeps the rows beside it black). Macs
-# without a notch have no such file. To keep the full panel, run
-# 'aurora-control notch on': its saved choice is applied before the login
-# screen, and the panel is then not switched here and back again. Every write
-# is a display commit, so a notch that is hidden already is left alone.
-ExecStartPre=-+/bin/sh -c 'if [ "$(cat /var/lib/aurora/control/notch 2>/dev/null)" = shown ]; then exit 0; fi; for f in /sys/class/drm/card*-eDP-*/notch; do if [ "$(cat "$f" 2>/dev/null)" = shown ]; then echo hidden > "$f"; fi; done'
-EOF
 install -Dm644 /dev/stdin %{buildroot}/usr/lib/systemd/system-preset/90-aurora-firstboot.preset <<'EOF'
 enable aurora-firstboot.service
 enable aurora-initrd-keymap.path
@@ -223,6 +202,11 @@ fi
 %{_userunitdir}/aurora-recovery-key-show.service
 %dir %{_userunitdir}/graphical-session.target.wants
 %{_userunitdir}/graphical-session.target.wants/aurora-recovery-key-show.path
+%{_unitdir}/aurora-install-report.service
+%{_unitdir}/multi-user.target.wants/aurora-install-report.service
+%{_userunitdir}/aurora-install-report-ask.path
+%{_userunitdir}/aurora-install-report-ask.service
+%{_userunitdir}/graphical-session.target.wants/aurora-install-report-ask.path
 %{_unitdir}/aurora-initrd-keymap.path
 %{_unitdir}/aurora-initrd-keymap.service
 %{_unitdir}/display-manager.service.d/aurora-firstboot.conf
@@ -288,9 +272,19 @@ fi
 
 %changelog
 * Fri Dec 25 2026 David Tal <95068538+tuxpepe1893@users.noreply.github.com> - 0.1.13-31
-- Merge upstream releases 25-26 (aurora-attestation subpackages and hiding
-  Apple's built-in disk partitions) while retaining owner boot verification
-  and GL2 ptmon/fTPM status reporting.
+- Pin aurora-platform 062c96e (merging upstream #189/#205 power-budget, #198
+  Apple partition hiding, #200/#202/#203 secboot fixes, install-report, and
+  opt-in aurora-attestation subpackages) and drop the 5 superseded local
+  patches and inline Plasma notch drop-in already committed in 062c96e.
+
+* Fri Dec 25 2026 Ryan Murray <ryan@aurorasilicon.org> - 0.1.13-26
+- Apple's own partitions on the built-in disk no longer show up as drives in
+  the file manager and the dock (aurora-platform#198).
+
+* Fri Dec 25 2026 Ryan Murray <ryan@aurorasilicon.org> - 0.1.13-25
+- Add opt-in aurora-attestation-client and aurora-attestation-verifier
+  subpackages from the pinned aurora-platform source. No change to default
+  images, presets, or boot hooks.
 
 * Wed Dec 23 2026 David Tal <95068538+tuxpepe1893@users.noreply.github.com> - 0.1.13-30
 - Report GL2 page-table monitor (SPRR W+X) and fTPM status in aurora-secboot.
@@ -307,14 +301,6 @@ fi
 * Tue Dec 22 2026 David Tal <95068538+tuxpepe1893@users.noreply.github.com> - 0.1.13-26
 - Include the Plasma notch adjustment alongside the owner and dracut changes.
 
-* Fri Dec 25 2026 Ryan Murray <ryan@aurorasilicon.org> - 0.1.13-26
-- Apple's own partitions on the built-in disk no longer show up as drives in
-  the file manager and the dock (aurora-platform#198).
-
-* Fri Dec 25 2026 Ryan Murray <ryan@aurorasilicon.org> - 0.1.13-25
-- Add opt-in aurora-attestation-client and aurora-attestation-verifier
-  subpackages from the pinned aurora-platform source. No change to default
-  images, presets, or boot hooks.
 * Tue Dec 22 2026 Ryan Murray <ryan@aurorasilicon.org> - 0.1.13-24
 - Do not hide the notch at login when 'aurora-control notch on' is saved, and
   leave a notch that is hidden already alone.
