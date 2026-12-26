@@ -36,9 +36,9 @@
 Name:           gstreamer1-plugins-good
 Version:        1.28.10
 %if 0%{?fedora} >= 45
-Release:        2%{?dist}.aurora4
+Release:        2%{?dist}.aurora5
 %else
-Release:        1%{?dist}.aurora4
+Release:        1%{?dist}.aurora5
 %endif
 Summary:        GStreamer plugins with good code and licensing
 
@@ -84,6 +84,8 @@ Patch908:       0008-v4l2proresenc-refresh-capture-size-after-output.patch
 # Aurora: v4l2proresdec packs planar 4:4:4 output from a row copy, because
 # sample loads from the uncached capture buffer take about 0.5 s per 1080p frame
 Patch909:       0009-v4l2-copy-ProRes-rows-out-of-the-capture-buffer-befo.patch
+# Preserve frame timing when the Matroska demuxer restores the ProRes header.
+Patch910:       0010-matroska-keep-prores-timing.patch
 
 BuildRequires:  meson >= 0.48.0
 BuildRequires:  gcc
@@ -411,6 +413,9 @@ find $RPM_BUILD_ROOT -name '*.la' -exec rm -fv {} ';'
 
 
 %changelog
+* Sat Dec 26 2026 ProRes remux backport - 1.28.10-2.aurora5
+- Preserve timestamps and flags when rebuilding ProRes frames from Matroska
+
 * Thu Dec 24 2026 David Tal <95068538+tuxpepe1893@users.noreply.github.com> - 1.28.10-2.aurora4
 - Refresh the ProRes capture buffer size after selecting the raw input format
 

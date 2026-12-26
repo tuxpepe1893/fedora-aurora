@@ -1,0 +1,15 @@
+--- a/gst/matroska/matroska-demux.c
++++ b/gst/matroska/matroska-demux.c
+@@ -4305,6 +4305,12 @@
+   map.data[7] = 'f';
+ 
+   gst_buffer_unmap (newbuf, &map);
++  /* gst_buffer_append retains metadata from its first buffer. */
++  if (!gst_buffer_copy_into (newbuf, *buf,
++          GST_BUFFER_COPY_TIMESTAMPS | GST_BUFFER_COPY_FLAGS, 0, -1)) {
++    gst_buffer_unref (newbuf);
++    return GST_FLOW_ERROR;
++  }
+   *buf = gst_buffer_append (newbuf, *buf);
+ 
+   return GST_FLOW_OK;
