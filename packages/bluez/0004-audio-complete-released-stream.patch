@@ -1,0 +1,37 @@
+Subject: [PATCH] audio: Fix service stuck connecting when stream is released
+Origin: https://github.com/bluez/bluez/commit/8d20a626626122bea2124b99e206e6adf5624301
+
+diff --git a/profiles/audio/sink.c b/profiles/audio/sink.c
+--- a/profiles/audio/sink.c
++++ b/profiles/audio/sink.c
+@@ -152,6 +152,13 @@ static void stream_state_changed(struct avdtp_stream *stream,
+ 		}
+ 		sink->stream = NULL;
+ 		sink->cb_id = 0;
++
++		/*
++		 * The stream may be released before reaching OPEN, e.g.
++		 * if its transport channel is never connected, in which
++		 * case nothing else completes the connection.
++		 */
++		btd_service_connecting_complete(sink->service, -EAGAIN);
+ 		break;
+ 	case AVDTP_STATE_OPEN:
+ 		btd_service_connecting_complete(sink->service, 0);
+diff --git a/profiles/audio/source.c b/profiles/audio/source.c
+--- a/profiles/audio/source.c
++++ b/profiles/audio/source.c
+@@ -149,6 +149,13 @@ static void stream_state_changed(struct avdtp_stream *stream,
+ 		}
+ 		source->stream = NULL;
+ 		source->cb_id = 0;
++
++		/*
++		 * The stream may be released before reaching OPEN, e.g.
++		 * if its transport channel is never connected, in which
++		 * case nothing else completes the connection.
++		 */
++		btd_service_connecting_complete(source->service, -EAGAIN);
+ 		break;
+ 	case AVDTP_STATE_OPEN:
+ 		btd_service_connecting_complete(source->service, 0);
