@@ -37,6 +37,8 @@ class ProResV4l2Tests(unittest.TestCase):
                 self.assertIn('    --enable-v4l2-m2m \\', spec)
                 self.assertIn('grep -q "#define CONFIG_PRORES_V4L2M2M_${i} 1" config_components.h', spec)
                 self.assertIn('grep -q "#define CONFIG_MJPEG_V4L2M2M_${i} 1" config_components.h', spec)
+                if fedora == 45:
+                    self.assertIn('grep -Fxq "#define CONFIG_MJPEG_V4L2M2M_${direction} 1" config_components.h', spec)
                 # The MJPEG patches build on the output colour patch, so they come after it.
                 order = re.findall(r'(?m)^Source2\d:\s+(ffmpeg-v4l2-\S+)$', spec)
                 self.assertEqual(order[-4:], ['ffmpeg-v4l2-output-color.patch', *MJPEG])

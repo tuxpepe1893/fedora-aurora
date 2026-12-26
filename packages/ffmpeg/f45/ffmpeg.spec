@@ -1005,6 +1005,7 @@ done
     done
     for direction in DECODER ENCODER; do
         grep -q "#define CONFIG_PRORES_V4L2M2M_${direction} 1" config_components.h
+        grep -Fxq "#define CONFIG_MJPEG_V4L2M2M_${direction} 1" config_components.h
     done
 )
 %endif
