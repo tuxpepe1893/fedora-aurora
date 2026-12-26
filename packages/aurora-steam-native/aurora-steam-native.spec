@@ -1,11 +1,11 @@
 # Aurora's Steam: the aurora-steam-native launcher for Valve's native ARM64
 # Linux client, plus `steam` so that `dnf install steam` installs it. Valve's
 # client is downloaded per user on the first start; nothing from Valve ships.
-%global commit eba36db5d8d1f7ed43a13aa0566f912fe7b5fd4a
+%global commit 6ef14deeeb138eed85cc2fef336ddbdecd71f7dd
 %global lib %{_libexecdir}/aurora-steam-native
 Name: aurora-steam-native
 Version: 0
-Release: 19.giteba36db%{?dist}
+Release: 20.git6ef14dee%{?dist}
 Summary: Valve's native ARM64 Steam client in a 4 KiB page process tree
 License: MIT
 URL: https://github.com/aurora-silicon/aurora-steam-native
@@ -169,6 +169,11 @@ fi
 %{_datadir}/applications/steam.desktop
 
 %changelog
+* Fri Dec 25 2026 DjDeveloperr <hey@djdev.me> - 0-20.git6ef14dee
+- Bump aurora-steam-native to 6ef14deeeb13: default PROTON_ENABLE_WAYLAND=1 in
+  steam-native4k launch loop (#85), sync GE-Proton11-9 ntdll patches (#63), and
+  add wine-arm64-fast-emulation-return.patch (#84).
+
 * Fri Dec 25 2026 DjDeveloperr <hey@djdev.me> - 0-19.giteba36db
 - Bump aurora-steam-native to eba36db5d8d1: ship libexec/aurora-cpu-topology for
   Cyberpunk 2077 single-cluster performance-core topology on >8-core Macs (#83)

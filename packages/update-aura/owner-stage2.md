@@ -26,7 +26,7 @@ compatibility changes. Neither mode changes the Stage 1 policy.
 - Aura tools with `sign_enforced_payloads` and `verify_enforced_payloads`.
   A packaged Stage 1 tools directory can be older than the Stage 2 sources.
 - An aurora-secboot hook that fills the UEFI seed before signing and
-  supports `stage2 verify --require-payloads`. Keep the Stage 2 signing key
+  supports `stage2 hook --require-payloads` and `stage2 verify --require-payloads`. Keep the Stage 2 signing key
   and the EFI signing key separate. Use a signed unified kernel image at
   `EFI/BOOT/BOOTAA64.EFI` that the seeded U-Boot authenticates.
 - An existing fallback and a measurement-capable trial loader. Keep a

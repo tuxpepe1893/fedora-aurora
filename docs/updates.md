@@ -175,7 +175,8 @@ generation, and rearms `aura-try` for one more boot. When `update-aura` finds th
 is the Stage 2 of the selected kernel, it removes the marker, candidate and receipt of a spent trial and
 keeps the attempt record. `--retry` then composes the Stage 2 of the selected kernel again. If that
 candidate has an uncommitted attempt record, it is staged with every check of a first trial and armed for one
-more boot. Otherwise `--retry` refuses. A retried candidate keeps its attempt record even if its trial is
+more boot. The same happens when the spent trial is for another Stage 2, for example with another aura.
+Otherwise `--retry` refuses. A retried candidate keeps its attempt record even if its trial is
 withdrawn before it boots. So does one armed by update-aura 20261124-31 or older, whose receipt does not say
 whether it was a retry. A boot that reports no trial support, such as a proxy boot, writes Stage 2
 directly and without a fallback, so there the updater keeps the live Stage 2 if the selected one has an

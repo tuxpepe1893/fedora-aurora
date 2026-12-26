@@ -3,7 +3,7 @@
 
 Name: aurora-platform
 Version: 44
-Release: 102%{?dist}
+Release: 103%{?dist}
 Summary: Aurora Apple Silicon hardware stack
 License: MIT
 URL: https://github.com/aurora-silicon/fedora-aurora
@@ -352,7 +352,8 @@ install -Dm644 %{SOURCE137} %{buildroot}%{_prefix}/lib/systemd/user/app.slice.d/
 install -Dm644 %{SOURCE138} %{buildroot}%{_unitdir}/user.slice.d/50-aurora-session-protect.conf
 install -Dm644 %{SOURCE138} %{buildroot}%{_unitdir}/user-.slice.d/50-aurora-session-protect.conf
 install -Dm644 %{SOURCE139} %{buildroot}%{_unitdir}/user@.service.d/50-aurora-session-protect.conf
-install -Dm644 %{SOURCE140} %{buildroot}%{_prefix}/lib/systemd/user/session.slice.d/50-aurora-session-protect.conf
+# Apply the session limits after the runtime 99-uresourced.conf.
+install -Dm644 %{SOURCE140} %{buildroot}%{_prefix}/lib/systemd/user/session.slice.d/99-zz-aurora-session-protect.conf
 install -Dm644 %{SOURCE160} %{buildroot}%{_tmpfilesdir}/99-aurora-mthp-2m.conf
 install -Dm644 %{SOURCE121} %{buildroot}%{_prefix}/lib/kdump/dracut.conf.d/99-zz-aurora.conf
 install -Dm644 %{SOURCE122} %{buildroot}%{_unitdir}/kdump.service.d/50-aurora-kdump.conf
@@ -494,7 +495,7 @@ fi
 %{_unitdir}/user.slice.d/50-aurora-session-protect.conf
 %{_unitdir}/user-.slice.d/50-aurora-session-protect.conf
 %{_unitdir}/user@.service.d/50-aurora-session-protect.conf
-%{_prefix}/lib/systemd/user/session.slice.d/50-aurora-session-protect.conf
+%{_prefix}/lib/systemd/user/session.slice.d/99-zz-aurora-session-protect.conf
 %{_tmpfilesdir}/99-aurora-mthp-2m.conf
 %{_prefix}/lib/dracut/modules.d/91aurora-usb4/
 %{_prefix}/lib/dracut/modules.d/91aurora-early-kms/
@@ -571,9 +572,11 @@ fi
 %dir %attr(0700,root,root) %{_sharedstatedir}/aurora/verified-root
 
 %changelog
-* Fri Dec 25 2026 David Tal <95068538+tuxpepe1893@users.noreply.github.com> - 44-102
+* Fri Dec 25 2026 David Tal <95068538+tuxpepe1893@users.noreply.github.com> - 44-103
 - Merge upstream release 44-101 (kdump 512 MiB) while retaining opt-in
   aurora-verified-root subpackage.
+* Fri Dec 25 2026 Dj <43033058+DjDeveloperr@users.noreply.github.com> - 44-102
+- Apply the session.slice memory limits after 99-uresourced.conf at login.
 
 * Thu Dec 24 2026 BL3IP <230514768+BL3IP@users.noreply.github.com> - 44-101
 - aurora-platform-kdump: keep the crash kernel at 512 MiB. kdump-utils wrote

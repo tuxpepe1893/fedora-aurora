@@ -461,10 +461,17 @@ class SpecTests(unittest.TestCase):
             '%{_unitdir}/user.slice.d/50-aurora-session-protect.conf',
             '%{_unitdir}/user-.slice.d/50-aurora-session-protect.conf',
             '%{_unitdir}/user@.service.d/50-aurora-session-protect.conf',
-            '%{_prefix}/lib/systemd/user/session.slice.d/50-aurora-session-protect.conf',
+            '%{_prefix}/lib/systemd/user/session.slice.d/99-zz-aurora-session-protect.conf',
         ):
             self.assertIn('%{buildroot}' + path, install)
             self.assertIn(path + '\n', core_files)
+
+        # uresourced writes the runtime drop-in on login. systemd sorts
+        # drop-ins by filename across the runtime and vendor directories.
+        name = re.search(r"(?m)^install .* %\{SOURCE140\} .*session\.slice\.d/(\S+)$", install)
+        self.assertIsNotNone(name)
+        self.assertGreater(name[1], '99-uresourced.conf')
+        self.assertIn('/session.slice.d/' + name[1] + '\n', core_files)
 
     def test_mthp_2m_tmpfiles_dropin(self):
         # 16 KiB Apple Silicon kernels: demote 32 MiB PMD THP to madvise,

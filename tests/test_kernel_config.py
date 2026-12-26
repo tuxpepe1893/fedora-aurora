@@ -53,5 +53,12 @@ class UniversalKernelConfig(unittest.TestCase):
             self.assertGreaterEqual(int(re.search(r'(?m)^Release: 0\.(\d+)\.', spec)[1]), 69)
 
 
+    def test_default_mmap_min_addr_matches_lsm_floor(self):
+        # Without CONFIG_COMPAT, CONFIG_LSM_MMAP_MIN_ADDR defaults to 65536.
+        # Keep DEFAULT_MMAP_MIN_ADDR at 65536 in both base config and fedora.config.
+        self.assertIn('CONFIG_DEFAULT_MMAP_MIN_ADDR=65536', (KERNEL / 'fedora.config').read_text().splitlines())
+        self.assertIn('CONFIG_DEFAULT_MMAP_MIN_ADDR=65536', (KERNEL / 'config').read_text().splitlines())
+
+
 if __name__ == '__main__':
     unittest.main()

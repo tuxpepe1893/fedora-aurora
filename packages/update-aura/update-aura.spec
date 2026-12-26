@@ -1,6 +1,6 @@
 Name: update-aura
 Version: 20261124
-Release: 44%{?dist}.aurora
+Release: 45%{?dist}.aurora
 Summary: Transactional Aurora Stage 2 updates with retained-kernel DTB checks
 License: MIT
 URL: https://github.com/aurora-silicon/fedora-aurora
@@ -258,7 +258,7 @@ AURORA_RPM_TRANSACTION_PID=$PPID %{_sbindir}/update-aura --transaction-begin || 
 %config(noreplace) %{_sysconfdir}/profile.d/aurora-upgrade-offer.sh
 
 %changelog
-* Fri Dec 25 2026 David Tal <95068538+tuxpepe1893@users.noreply.github.com> - 20261124-44
+* Fri Dec 25 2026 David Tal <95068538+tuxpepe1893@users.noreply.github.com> - 20261124-45
 - bootchain: account for PAYLOAD_RECORD when verifying an enforcing Stage 2
   update that overtakes an armed trial on the same kernel, and add a
   regression test.
@@ -267,6 +267,12 @@ AURORA_RPM_TRANSACTION_PID=$PPID %{_sbindir}/update-aura --transaction-begin || 
 - Merge upstream releases 39-42 (CTXR notice cleanup, spent-trial retirement,
   private Stage 2 commit mount, persistent repair marker) while retaining owner
   Stage 2 signing and verified fallback checks.
+* Fri Dec 25 2026 kaczordodgers <336236323+kaczordodgers@users.noreply.github.com> - 20261124-44
+- Keep the live Stage 2 when the attempt record of the selected one is JSON but
+  not an object, instead of stopping with an AttributeError.
+- update-aura --retry no longer arms a spent trial of another aura, U-Boot,
+  configuration or device tree set than the one selected now. It tries the
+  selected one again if that had its own trial, and refuses otherwise.
 
 * Fri Dec 25 2026 kaczordodgers <336236323+kaczordodgers@users.noreply.github.com> - 20261124-42
 - kernel-install-repair: keep the repair due when rpm cannot list the installed

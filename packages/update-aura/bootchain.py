@@ -1995,7 +1995,9 @@ class Update:
             raise Refused('invalid Stage 2 candidate sha256')
         path = self.attempts() / digest
         if path.exists():
-            return path, json.loads(path.read_text())
+            details = json.loads(path.read_text())
+            # Whatever it holds, the file says that this candidate was attempted.
+            return path, details if isinstance(details, dict) else {}
         if self.attempts().is_dir():
             for legacy in sorted(self.attempts().iterdir()):
                 if legacy.name.startswith('.') or re.fullmatch(r'[0-9a-f]{64}', legacy.name):
@@ -2224,10 +2226,9 @@ class Update:
                 retryable = retryable and not self.chosen('aurora,trial')
             else:
                 # retry_trial() rearms the spent trial, or stages this
-                # candidate again if that trial is for another kernel.
+                # candidate again if that trial is for another Stage 2.
                 spent = self.armed_trial(candidate, receipt, relative) if current == ('spent', relative) else None
-                retryable = retryable and spent is not None and (
-                    spent == recorded or spent.get('kernel') != selected)
+                retryable = retryable and spent is not None
             if retryable and same_kernel and refusal and refusal['reason'] == 'wrong-kernel':
                 note = (f'; {refusal["detail"]}; run {self.retry_command!r} '
                         f'once kernel {selected} is the one booting')
@@ -2325,8 +2326,8 @@ class Update:
 
         retire_spent_trial() removes the marker, candidate and receipt but
         keeps the attempt record, so nothing rearms that candidate on its own.
-        The spent trial can also be another kernel's. The record shows here
-        that `payload`, composed from the current selection, had its automatic
+        The spent trial can also be another kernel's or another aura's. The
+        record shows here that `payload`, composed from the current selection, had its automatic
         trial and did not commit. One without a record, or with a committed
         one, is stage_trial()'s to arm. The new trial passes the same checks
         as a first one and stays recorded as attempted, so each --retry gives
@@ -2382,13 +2383,15 @@ class Update:
             raise Refused('trial receipt does not match this updater')
         self.validate_version(details['kernel'])
         selected, _, _, composed = self.plan()
-        if restage and details['kernel'] != selected:
+        payload = candidate.read_bytes()
+        digest = hashlib.sha256(payload).hexdigest()
+        # The same kernel can have a spent trial with another aura or U-Boot.
+        other = digest == details['sha256'] and loaded_digest(payload) != hashlib.sha256(composed).hexdigest()
+        if restage and (other or details['kernel'] != selected):
             composed = self.sign(composed)
             if self.uncommitted_attempt(composed) is not None:
                 self.restage_trial(paths, selected, composed)
                 return
-        payload = candidate.read_bytes()
-        digest = hashlib.sha256(payload).hexdigest()
         if digest != details['sha256']:
             raise Refused('trial candidate changed since it was armed')
         _, recorded = self.attempt(digest)
@@ -2402,6 +2405,9 @@ class Update:
             self.verify_ctxr_selection(details, payload)
         elif details['kernel'] != selected:
             raise Refused(f'spent trial is for kernel {details["kernel"]}, not {selected}')
+        if other:
+            raise Refused(f'spent trial {relative} is not the selected Stage 2: aura, U-Boot, their '
+                          'configuration or the device trees changed since it was armed')
         hold = self.stage1_hold(target) or self.downgrade_hold(payload, target)
         if hold:
             raise Refused(hold)
@@ -3110,7 +3116,8 @@ class Update:
         with tempfile.TemporaryDirectory(prefix='aurora-stage2-sign.') as work:
             source, signed = Path(work) / 'stage2', Path(work) / 'stage2.signed'
             source.write_bytes(payload)
-            result = run('signing', 'stage2', 'hook', source, signed)
+            options = ['--require-payloads'] if self.require_payloads else []
+            result = run('signing', 'stage2', 'hook', source, signed, *options)
             output = signed.read_bytes()
             if self.ctxr_board() and len(output) > 16 * 1024 * 1024:
                 raise Refused('signed CTXR Stage 2 exceeds the 16 MiB slot; keeping the working images')
