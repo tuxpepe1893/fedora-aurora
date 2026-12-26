@@ -1,12 +1,15 @@
-%global commit 3e8792dd1c8042f0e2c314a45330b892f3b6f052
+%global commit f783f6916b753726221c7dc55e79c1adc1ac574d
 Name: aurora-camera-denoise
 Version: 0.1.0
-Release: 19%{?dist}
+Release: 19%{?dist}.j715msr20.1
 Summary: Noise filter for the built-in camera on Apple silicon
 License: MIT
 URL: https://github.com/aurora-silicon/camera-denoise
 Source0: https://github.com/aurora-silicon/camera-denoise/archive/%{commit}/%{name}-%{commit}.tar.gz
 Source1: 80-aurora-camera-denoise.preset
+Patch001: camera-low-light.patch
+Patch002: msr20.patch
+Patch003: mock.patch
 ExclusiveArch: aarch64
 BuildRequires: gcc gcc-c++ meson ninja-build pkgconf-pkg-config systemd-rpm-macros
 BuildRequires: pkgconfig(opencv4) >= 4.8
