@@ -2385,14 +2385,18 @@ class Update:
         selected, _, _, composed = self.plan()
         payload = candidate.read_bytes()
         digest = hashlib.sha256(payload).hexdigest()
-        # The same kernel can have a spent trial with another aura or U-Boot.
-        other = digest == details['sha256'] and loaded_digest(payload) != hashlib.sha256(composed).hexdigest()
-        if restage and (other or details['kernel'] != selected):
+        intact = digest == details['sha256']
+        new_kernel = details['kernel'] != selected
+        # The hook adds the owner's UEFI seed. Compare the loaded bodies
+        # after signing and reuse that verified image if we need to restage.
+        if intact or (restage and new_kernel):
             composed = self.sign(composed)
+        other = intact and loaded_digest(payload) != loaded_digest(composed)
+        if restage and (other or new_kernel):
             if self.uncommitted_attempt(composed) is not None:
                 self.restage_trial(paths, selected, composed)
                 return
-        if digest != details['sha256']:
+        if not intact:
             raise Refused('trial candidate changed since it was armed')
         _, recorded = self.attempt(digest)
         if recorded != details or recorded.get('result') is not None:
@@ -2403,7 +2407,7 @@ class Update:
             raise Refused('CTXR retry parent or backup changed')
         if self.pin_target(target):
             self.verify_ctxr_selection(details, payload)
-        elif details['kernel'] != selected:
+        elif new_kernel:
             raise Refused(f'spent trial is for kernel {details["kernel"]}, not {selected}')
         if other:
             raise Refused(f'spent trial {relative} is not the selected Stage 2: aura, U-Boot, their '

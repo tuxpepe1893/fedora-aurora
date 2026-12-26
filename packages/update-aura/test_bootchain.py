@@ -977,6 +977,46 @@ class TrialTests(unittest.TestCase):
     def commit(self):
         bootchain.Update(self.root, self.env).commit()
 
+    def arm_seeded_trial(self):
+        _, uboot, seed, _ = SigningTests.seeded_fixture(self)
+        update = bootchain.Update(self.root, self.env)
+        _, _, _, composed = update.plan()
+        start, end, _ = update.uboot_member
+        self.signing_hook(composed[:start] + gzip.compress(uboot, mtime=0) + composed[end:], seed)
+        self.apply()
+        armed = f'armed\nm1n1/{self.candidate.name}\n'.encode()
+        self.assertEqual(self.marker.read_bytes(), armed)
+        self.marker.write_bytes(armed.replace(b'armed\n', b'spent\n'))
+        return armed
+
+    def test_interrupted_seeded_trial_rearms(self):
+        self.trial_setup()
+        armed = self.arm_seeded_trial()
+        payload = self.candidate.read_bytes()
+        self.commit()
+        self.assertEqual(self.marker.read_bytes(), armed)
+        self.assertEqual(self.candidate.read_bytes(), payload)
+        self.assertEqual(self.target.read_bytes(), b'GOOD-STAGE2')
+
+    def test_interrupted_seeded_ctxr_trial_rearms(self):
+        self.ctxr_setup()
+        armed = self.arm_seeded_trial()
+        payload = self.candidate.read_bytes()
+        self.commit()
+        self.assertEqual(self.marker.read_bytes(), armed)
+        self.assertEqual(self.candidate.read_bytes(), payload)
+        self.assertEqual(self.ctxr.read_bytes(), b'GOOD-CTXR')
+
+    def test_interrupted_seeded_trial_refuses_failed_hook(self):
+        self.trial_setup()
+        self.arm_seeded_trial()
+        self.signer('raise SystemExit(1)')
+        with contextlib.redirect_stderr(io.StringIO()) as err:
+            self.commit()
+        self.assertIn('Stage 2 signing failed', err.getvalue())
+        self.assertEqual(self.marker.read_bytes(), b'spent\nm1n1/boot.bin.next\n')
+        self.assertEqual(self.target.read_bytes(), b'GOOD-STAGE2')
+
     def interrupted_twice(self):
         """Stage 1 spent the first trial and the automatic second one; neither reached the commit."""
         self.marker.write_bytes(b'spent\nm1n1/boot.bin.next\n')
@@ -2490,7 +2530,9 @@ output.write_bytes(data[:slot] + key.read_bytes() + data[slot + 32:])
         self.assertIn('(kernel 7.4); not rearming', out)
         self.assertIn("run 'sudo update-aura --retry'", out)
         self.assertEqual(self.marker.read_bytes(), b'spent\nm1n1/boot-ctxr.bin.next\n')
-        status, out = self.update_aura('--retry')
+        with patch.object(bootchain.Update, 'sign', autospec=True, side_effect=bootchain.Update.sign) as sign:
+            status, out = self.update_aura('--retry')
+        sign.assert_called_once()
         self.assertEqual(status, 0)
         self.assertIn('rearmed for kernel 7.5', out)
         self.assertEqual(self.marker.read_bytes(), b'armed\nm1n1/boot-ctxr.bin.next\n')
