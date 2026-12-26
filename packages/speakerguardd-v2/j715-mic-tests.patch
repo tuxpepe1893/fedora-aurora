@@ -1,0 +1,67 @@
+--- a/packaging/session/test_provision.py
++++ b/packaging/session/test_provision.py
+@@ -4754,5 +4754,64 @@
+         self.assertEqual(len(naps2), 2)
+ 
+ 
++class J715MicrophoneRules(unittest.TestCase):
++    def matches(self, hq=0, lp=1):
++        import gen
++
++        desc = dict(key="j715", card="AppleJ715Mic", dev=hq, lpmic_dev=lp)
++        text = gen.mic_wireplumber_conf(desc)
++        self.assertIn("node.disabled = true", text)
++        block = text.split("monitor.alsa.rules = [", 1)[1].split("actions =", 1)[0]
++        clauses = []
++        for body in re.findall(r"\{([^{}]+)\}", block):
++            items = re.findall(r'([a-z.]+)\s*=\s*(?:"([^"]*)"|([0-9]+))', body)
++            self.assertTrue(items)
++            clauses.append({key: quoted or number for key, quoted, number in items})
++        self.assertTrue(clauses)
++
++        def hidden(props, stream="capture"):
++            values = dict(props)
++            values["api.alsa.pcm.stream"] = stream
++            return any(all(re.search(pattern[1:], values.get(key, "")) if pattern.startswith("~")
++                           else values.get(key) == pattern for key, pattern in clause.items())
++                       for clause in clauses)
++        return hidden
++
++    def test_j715_busy_and_direct_capture(self):
++        card = "AppleJ715Mic"
++        for hq, lp in ((0, 1), (7, 11), (3, None)):
++            hidden = self.matches(hq, lp)
++            for dev in (hq, lp):
++                if dev is None:
++                    continue
++                for props in (
++                    {"api.alsa.path": f"hw:{card},{dev}"},
++                    {"alsa.id": card, "alsa.device": str(dev)},
++                    {"alsa.id": card, "api.alsa.path": f"hw:7,{dev}"},
++                    {"alsa.id": card, "api.alsa.path": f"hw:7,{dev},0"},
++                    {"api.alsa.card.id": card, "api.alsa.pcm.device": str(dev)},
++                ):
++                    with self.subTest(hq=hq, lp=lp, props=props):
++                        self.assertTrue(hidden(props))
++                        self.assertFalse(hidden(props, "playback"))
++
++    def test_j715_preserves_other_routes(self):
++        hidden = self.matches()
++        for props in (
++            {"api.alsa.path": "hw:CARD=AppleJ715Mic,DEV=0"},
++            {"api.alsa.path": "hw:AppleJack,0"},
++            {"api.alsa.path": "hw:AppleJ715,2"},
++            {"api.alsa.path": "hw:7,1"},
++            {"api.alsa.path": "hw:7,0", "alsa.id": "AppleJ713Mic"},
++            {"api.alsa.path": "hw:7,10", "alsa.id": "AppleJ715Mic"},
++            {"api.alsa.path": "hw:7,1,0,0", "alsa.id": "AppleJ715Mic"},
++            {"api.alsa.card.id": "USBMic", "api.alsa.pcm.device": "0"},
++        ):
++            with self.subTest(props=props):
++                self.assertFalse(hidden(props))
++        no_lp = self.matches(lp=None)
++        self.assertFalse(no_lp({"alsa.id": "AppleJ715Mic", "api.alsa.path": "hw:7,1"}))
++
++
+ if __name__ == "__main__":
+     unittest.main()
