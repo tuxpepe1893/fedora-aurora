@@ -19,7 +19,7 @@
 
 Name:    bluez
 Version: 5.88
-Release: 1%{?dist}.aurora3
+Release: 1%{?dist}.aurora3.j715a2dp1
 Summary: Bluetooth utilities
 License: GPL-2.0-or-later
 URL:     http://www.bluez.org/
@@ -29,6 +29,7 @@ Source1: test-bluez-set-protocol.c
 Patch0:  0001-input-request-report-protocol-for-Apple-Touch-ID-keyboards.patch
 Patch1:  0002-input-preserve-early-keyboard-reports.patch
 Patch2:  0003-input-detach-Touch-ID-keyboards-on-disconnect.patch
+Patch3:  0004-audio-complete-released-stream.patch
 
 BuildRequires: dbus-devel >= 1.6
 BuildRequires: glib2-devel
