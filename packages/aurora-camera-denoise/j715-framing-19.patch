@@ -1,0 +1,129 @@
+--- a/src/effects.c
++++ b/src/effects.c
+@@ -127,7 +127,8 @@
+ struct cdn_effects *cdn_effects_new(const struct ce_config *cfg, const struct ce_ops *ops)
+ {
+ 	if (!cfg || cfg->abi != CE_ABI || cfg->width < 2 || cfg->height < 2 ||
+-		cfg->width > 4096 || cfg->height > 2160 || ((cfg->width | cfg->height)&1)) return NULL;
++		cfg->width > CDN_MAX_FRAME_DIM || cfg->height > CDN_MAX_FRAME_DIM ||
++		((cfg->width | cfg->height) & 1)) return NULL;
+ 	const struct ce_ops *frame_ops = NULL;
+ 	int framing_alone = 0;
+ 	if (!ops) {
+--- a/src/framing/framing.c
++++ b/src/framing/framing.c
+@@ -111,6 +111,7 @@
+ {
+ 	const struct cdn_framing_params *p = &f->p;
+ 	double x0 = INFINITY, y0 = INFINITY, x1 = -INFINITY, y1 = -INFINITY;
++	double fy0 = INFINITY, fy1 = -INFINITY;
+ 	unsigned used = 0;
+ 	for (unsigned i = 0; i < n; i++) {
+ 		const struct cdn_face *c = &faces[i];
+@@ -124,6 +125,8 @@
+ 		x1 = fmax(x1, cx + c->w * p->hs_width / 2);
+ 		y0 = fmin(y0, c->y - c->h * p->hs_above);
+ 		y1 = fmax(y1, c->y + c->h * (1 + p->hs_below));
++		fy0 = fmin(fy0, c->y);
++		fy1 = fmax(fy1, c->y + c->h);
+ 		used++;
+ 	}
+ 	if (!used) {
+@@ -146,6 +149,12 @@
+ 	if (fabs(lz - f->lz.goal) > p->deadzone_zoom)
+ 		f->lz.goal = lz;
+ 	double zg = exp(f->lz.goal);
++	/* When the crop is shorter than the head-and-shoulders box (e.g. tight
++	 * manual zoom), preserve headroom above the face union first, then trim
++	 * headroom smoothly toward the face-union centre before clipping the chin. */
++	double half = 0.5 / zg;
++	double ty_cap = fmax(y0 + half, fmin(fy1 - half, (fy0 + fy1) / 2));
++	ty = fmin(ty, ty_cap);
+ 	tx = clamp_centre(tx, zg);
+ 	ty = clamp_centre(ty, zg);
+ 	if (fabs(tx - f->cx.goal) > p->deadzone_pan / zg)
+--- a/tests/test_effects.c
++++ b/tests/test_effects.c
+@@ -113,5 +113,19 @@
+ 	cdn_effects_free(a); cdn_effects_free(b);
+ 	assert(atomic_load(&resets)==before); /* Ordinary admission drops preserve crop history. */
+ 	assert(atomic_load(&calls)>=4);
++	/* Full-sensor tall modes (e.g. 2880x2880 and 3040x2880) are accepted up to
++	 * CDN_MAX_FRAME_DIM, while dimensions past CDN_MAX_FRAME_DIM are rejected. */
++	const struct ce_config tall_square = {.abi=CE_ABI,.width=2880,.height=2880,.framing=1};
++	struct cdn_effects *t1 = cdn_effects_new(&tall_square, &ops);
++	assert(t1 != NULL);
++	cdn_effects_free(t1);
++	const struct ce_config tall_wide = {.abi=CE_ABI,.width=3040,.height=2880,.framing=1};
++	struct cdn_effects *t2 = cdn_effects_new(&tall_wide, &ops);
++	assert(t2 != NULL);
++	cdn_effects_free(t2);
++	const struct ce_config too_tall = {.abi=CE_ABI,.width=64,.height=CDN_MAX_FRAME_DIM + 2,.framing=1};
++	assert(cdn_effects_new(&too_tall, &ops) == NULL);
++	const struct ce_config too_wide = {.abi=CE_ABI,.width=CDN_MAX_FRAME_DIM + 2,.height=64,.framing=1};
++	assert(cdn_effects_new(&too_wide, &ops) == NULL);
+ 	return 0;
+ }
+--- a/tests/test_framing.c
++++ b/tests/test_framing.c
+@@ -288,6 +288,52 @@
+ 	CHECK(fabs(cx(&r.w) - before) <= r.f.p.pan_speed * r.f.p.max_step * 1920 + 1e-6);
+ }
+ 
++/* Tight manual zoom must preserve headroom above the face rather than staying
++ * anchored on the head-and-shoulders midpoint below the chin, and at extreme
++ * zoom must trim headroom smoothly toward the face-union centre without
++ * clipping forehead or chin. */
++static void test_tight_zoom_headroom(void)
++{
++	struct run r;
++	const struct cdn_face face = { 0.40f, 0.30f, 0.14f, 0.25f, 0.95f };
++	const double fy0 = face.y * 1080.0;
++	const double fy1 = (face.y + face.h) * 1080.0;
++	const double y0 = (face.y - face.h * 0.6) * 1080.0;
++
++	/* 1.4x, 2.0x, 2.5x: crop height >= fy1 - y0, so full headroom y0 fits. */
++	const float fit_zooms[] = { 1.4f, 2.0f, 2.5f };
++	for (size_t k = 0; k < sizeof(fit_zooms) / sizeof(fit_zooms[0]); k++) {
++		run_init(&r, fit_zooms[k]);
++		for (unsigned i = 0; i < 180; i++) run_frame(&r, &face, 1, i);
++		CHECK(r.w.y <= y0 + 1.0);
++		CHECK(r.w.y + r.w.h >= fy1 - 1.0);
++	}
++
++	/* 3.0x: crop height (360 px) < fy1 - y0 (432 px) but > face height (270 px);
++	 * headroom shrinks smoothly while keeping both forehead and chin in view. */
++	run_init(&r, 3.0f);
++	for (unsigned i = 0; i < 180; i++) run_frame(&r, &face, 1, i);
++	CHECK(r.w.y < fy0 - 1.0);
++	CHECK(r.w.y + r.w.h >= fy1 - 1.0);
++
++	/* 5.0x: crop shorter than face height; centre on face union. */
++	cdn_framer_init(&r.f, NULL, 1920, 1080, 1.0f, 5.0f, 1.5f, 5.0f);
++	r.pts = 1000000000ull;
++	cdn_framer_step(&r.f, r.pts, &r.w);
++	for (unsigned i = 0; i < 180; i++) run_frame(&r, &face, 1, i);
++	CHECK(fabs(cy(&r.w) - (fy0 + fy1) / 2.0) < 1.0);
++
++	/* Two people at different heights under tight zoom: both faces stay in view. */
++	const struct cdn_face two[2] = {
++		{ 0.30f, 0.22f, 0.08f, 0.14f, 0.95f },
++		{ 0.55f, 0.42f, 0.08f, 0.14f, 0.95f },
++	};
++	run_init(&r, 2.4f);
++	for (unsigned i = 0; i < 180; i++) run_frame(&r, two, 2, i);
++	CHECK(r.w.y <= two[0].y * 1080.0 + 1.0);
++	CHECK(r.w.y + r.w.h >= (two[1].y + two[1].h) * 1080.0 - 1.0);
++}
++
+ static void test_nonfinite_and_bounds(void)
+ {
+ 	struct cdn_scaler s;
+@@ -345,6 +391,7 @@
+ 	test_overshoot();
+ 	test_lost();
+ 	test_manual_and_limits();
++	test_tight_zoom_headroom();
+ 	test_nonfinite_and_bounds();
+ 	if (failures) fprintf(stderr, "%d failures\n", failures);
+ 	return failures != 0;
