@@ -10,12 +10,33 @@ the Matroska timing fix. FFmpeg is an input check only.
 
 Use a private scratch directory in a disposable rootless container. Prepare
 inputs first, then disconnect networking. Run the tools as an unprivileged
-builder. Keep scratch paths simple and outside all checkouts. Use a reviewed
-checkout including the Fedora parent in `pins.json` (depth two for the
-integration commit). Put clean public companion checkouts under `$repos`
-in directories named `libva-v4l2_request`, `gstreamer` and `FFmpeg`.
-Use the same fork owner as the trial patch, branch `j715/cloud-build-20261227`
-for discovery and the manifest commits for detached checkout. Put the three
+builder. Keep scratch paths simple and outside all checkouts. For a fresh
+rebuild, set `repos` to the absolute path of a new directory. Fetch the reviewed
+tool snapshot and each source by full commit ID over managed HTTPS.
+The depth limit only reduces transfer size. Fetch the Fedora recipe commit
+separately because the tools need its tree but live in the newer snapshot.
+
+```sh
+set -eu
+mkdir "$repos"
+fork=https://github.com/tuxpepe1893
+fetch_snapshot() {
+    git init -q "$repos/$1"
+    git -C "$repos/$1" fetch --no-tags --depth=1 "$fork/$1.git" "$2"
+    git -C "$repos/$1" checkout --detach "$2"
+    test "$(git -C "$repos/$1" rev-parse HEAD)" = "$2"
+}
+fetch_snapshot fedora-aurora e83497361a0cc8cb2a63dc82b990a33b9393a1c0
+git -C "$repos/fedora-aurora" fetch --no-tags --depth=1 "$fork/fedora-aurora.git" \
+    915454c88be0c7686c0016825c235dc549c3da29
+fetch_snapshot FFmpeg 57ef9d0be565f1d177e137fbb454c942f393740b
+fetch_snapshot gstreamer 8072c1441c7a1748b4d8006d4f965cef35eead04
+fetch_snapshot libva-v4l2_request 1fac00eb3cc66f13db0e1d0fb3b2a1c3ac90151f
+cd "$repos/fedora-aurora/tools/j715-media"
+```
+
+Keep the Fedora checkout detached at the tool snapshot. The checks below
+verify the source trees against `pins.json`. Put the three
 upstream tar.xz files named in the manifest in `$archives` from the GStreamer
 release directories and FFmpeg releases. Use HTTPS. No downloads by the tools.
 
