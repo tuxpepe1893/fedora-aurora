@@ -8,7 +8,7 @@
 
 Name: speakerguardd-v2
 Version: 1.0.0~alpha.2
-Release: 0.96.%{snapdate}git%{shortcommit}%{?dist}.j715mic1.wake1
+Release: 0.97.%{snapdate}git%{shortcommit}%{?dist}
 Summary: In-graph speaker protection for Apple Silicon Macs (speakerguardd 1.0)
 # aurora-speaker-tuning is based on aurora-audio-dsp by saku, also MIT.
 License: MIT
@@ -280,6 +280,9 @@ fi
 %ghost %verify(not md5 size mode mtime) %{_sharedstatedir}/selinux/%{selinuxtype}/active/modules/200/%{modulename}
 
 %changelog
+* Sun Dec 27 2026 David Tal <95068538+tuxpepe1893@users.noreply.github.com> - 1.0.0~alpha.2-0.97.20261224git2be6c1831cd5
+- Keep the J715 capture and wake changes with a trackable snapshot counter.
+
 * Thu Dec 24 2026 Ryan Murray <ryan@aurorasilicon.org> - 1.0.0~alpha.2-0.96.20261224git2be6c1831cd5
 - The speakers are ready before the first desktop after setup appears
   (speakerguardd#498).
