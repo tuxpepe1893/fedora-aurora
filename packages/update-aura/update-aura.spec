@@ -1,6 +1,6 @@
 Name: update-aura
 Version: 20261124
-Release: 45%{?dist}.aurora
+Release: 46%{?dist}.aurora
 Summary: Transactional Aurora Stage 2 updates with retained-kernel DTB checks
 License: MIT
 URL: https://github.com/aurora-silicon/fedora-aurora
@@ -258,6 +258,9 @@ AURORA_RPM_TRANSACTION_PID=$PPID %{_sbindir}/update-aura --transaction-begin || 
 %config(noreplace) %{_sysconfdir}/profile.d/aurora-upgrade-offer.sh
 
 %changelog
+* Sun Dec 27 2026 David Tal <95068538+tuxpepe1893@users.noreply.github.com> - 20261124-46
+- Carry seeded Stage 2 retry checks on the measured owner path.
+
 * Fri Dec 25 2026 David Tal <95068538+tuxpepe1893@users.noreply.github.com> - 20261124-45
 - bootchain: account for PAYLOAD_RECORD when verifying an enforcing Stage 2
   update that overtakes an armed trial on the same kernel, and add a
