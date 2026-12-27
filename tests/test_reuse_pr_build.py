@@ -200,7 +200,7 @@ class ReuseTests(unittest.TestCase):
 class WorkflowTests(unittest.TestCase):
     def setUp(self):
         text = (ROOT / '.github/workflows/rpms.yml').read_text()
-        steps = text.split('    steps: &native-rpm-steps\n', 1)[1].split('\n  rpm-kernel:\n', 1)[0]
+        steps = text.split('    steps: &native-rpm-steps\n', 1)[1].split('\n  f44-candidate:\n', 1)[0]
         self.steps = ('\n' + steps).split('\n      - ')[1:]
 
     def step(self, marker):

@@ -48,7 +48,6 @@ jobs:
       packages: ${{ steps.plan.outputs.packages }}
       x86_packages: ${{ steps.plan.outputs.x86_packages }}
       builds: ${{ steps.matrix.outputs.builds }}
-      kernel-builds: ${{ steps.matrix.outputs.kernel-builds }}
       x86-builds: ${{ steps.matrix.outputs.x86-builds }}
       heavy-builds: ${{ steps.matrix.outputs.heavy-builds }}
       fedora45: ${{ steps.matrix.outputs.fedora45 }}
@@ -105,9 +104,6 @@ jobs:
               # A manual run may build one release only; Fedora 44 Edge needs no Fedora 45 row.
               rows = [row for row in rows if row['release'] in releases]
               if key == 'builds':
-                  kernels = [row for row in rows if row['package'] == 'kernel-aurora']
-                  print('kernel-builds=' + json.dumps(kernels))
-                  rows = [row for row in rows if row['package'] != 'kernel-aurora']
                   rows = group_native_rows(rows, set(all_names))
               print(key + '=' + json.dumps(rows))
           PYCODE
@@ -197,6 +193,18 @@ jobs:
           RELEASE: ${{ matrix.release }}
           PACKAGE: ${{ matrix.package }}
         run: python3 scripts/fetch-sources.py --fedora-release "$RELEASE" "$PACKAGE"
+      # aurora-silicon/linux compiles the kernel once for every distribution.
+      # fetch-sources.py checked the digest; this checks who built it.
+      - name: Verify the shared kernel build
+        if: matrix.package == 'kernel-aurora'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          release=$(jq -er '."kernel-aurora".payload_release' sources.json)
+          gh attestation verify "cache/sources/kernel-dist-$release.tar.xz" --repo aurora-silicon/linux \
+            --source-ref refs/heads/main --deny-self-hosted-runners \
+            --signer-workflow aurora-silicon/linux/.github/workflows/kernel-dist.yml
       - &source-save
         name: Save the verified source archives
         if: >-
@@ -213,7 +221,7 @@ jobs:
       # reuse-pr-build.py has the same list: main always builds these itself.
       - name: Restore compiler cache
         id: ccache
-        if: contains(fromJSON('["kernel-aurora","kwin","mesa-aurora","plasma-desktop"]'), matrix.package)
+        if: contains(fromJSON('["kwin","mesa-aurora","plasma-desktop"]'), matrix.package)
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: cache/ccache
@@ -260,7 +268,6 @@ jobs:
           ccache_args=()
           ccache_size=
           case '${{ matrix.package }}' in
-            kernel-aurora) ccache_size=4G ;;
             mesa-aurora) ccache_size=2G ;;
             kwin|plasma-desktop) ccache_size=1G ;;
           esac
@@ -286,10 +293,10 @@ jobs:
               if [[ -n ${CCACHE_DIR:-} ]]; then
                 dnf install -y ccache
                 ccache --zero-stats
-                # The kernel and Mesa recipes choose the compilers ccache wraps. For
-                # the others, Fedora has a directory of links to put first in PATH.
+                # The Mesa recipe chooses the compilers ccache wraps. For the
+                # others, Fedora has a directory of links to put first in PATH.
                 case $1 in
-                  kernel-aurora|mesa-aurora) ;;
+                  mesa-aurora) ;;
                   *) export PATH="$(rpm --eval "%{_libdir}")/ccache:$PATH" ;;
                 esac
               fi
@@ -404,31 +411,6 @@ jobs:
           name: failed-${{ matrix.release == '44' && 'rpm-' || 'rpm-f45-' }}${{ matrix.package }}-attempt-${{ github.run_attempt }}
           path: build.log
           retention-days: 14
-  rpm-kernel:
-    needs: plan
-    if: needs.plan.outputs.kernel-builds != '[]'
-    # Testing and Edge authenticate this display name in rpms.yml.
-    name: rpm (${{ matrix.release }}, ${{ matrix.package }})
-    runs-on: >-
-      ${{ vars.AURORA_UBICLOUD_ARM64 == 'on' && github.repository == 'aurora-silicon/fedora-aurora' &&
-          ((github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')) ||
-           (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.type == 'User' && github.actor != 'dependabot[bot]')) &&
-          'ubicloud-standard-30-arm' ||
-          vars.AURORA_NAMESPACE_CI == 'on' && github.repository == 'aurora-silicon/fedora-aurora' &&
-          ((github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')) ||
-           (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.type == 'User' && github.actor != 'dependabot[bot]')) &&
-          'nscloud-ubuntu-24.04-arm64-32x64' || 'ubuntu-24.04-arm' }}
-    timeout-minutes: 180
-    permissions:
-      contents: read
-      id-token: write
-      attestations: write
-    strategy:
-      fail-fast: false
-      matrix:
-        include: ${{ fromJSON(needs.plan.outputs.kernel-builds) }}
-    steps: *native-rpm-steps
-
   f44-candidate:
     if: >-
       inputs.f44_candidate &&
@@ -583,11 +565,10 @@ jobs:
     # that builds a subset leaves this to the push run on main. Heavy recipes
     # the run did not build come from the newest F45 snapshot, and only while
     # that snapshot's build matches the current recipe.
-    needs: [plan, rpm, rpm-kernel, rpm-x86, rpm-heavy]
+    needs: [plan, rpm, rpm-x86, rpm-heavy]
     if: >-
       !cancelled() && needs.plan.outputs.full == 'true' && needs.plan.outputs.fedora45 == 'true' &&
       needs.rpm.result == 'success' &&
-      needs.rpm-kernel.result == 'success' &&
       needs.rpm-x86.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.rpm-heavy.result)
     runs-on: >-
       ${{ vars.AURORA_NAMESPACE_CI == 'on' && github.repository == 'aurora-silicon/fedora-aurora' &&

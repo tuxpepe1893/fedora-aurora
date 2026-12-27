@@ -4,8 +4,7 @@
 `win32u.so`, the matching Aurora FEX Wine libraries (`libarm64ecfex.{dll,so}` and
 `libwow64fex.{dll,so}`) for GE-Proton11-9 built purely from the pinned
 `fex-emu` fork sources, and ARM64X `d3d12.dll` and `d3d12core.dll` built from
-`vkd3d-proton` with Aurora's Borealis patch stack, patched ARM64X and 32-bit
-x86 (`i386-windows`) DXVK built from `aurora-silicon/dxvk`,
+`vkd3d-proton` with Aurora's Borealis patch stack, patched ARM64X DXVK,
 alongside the attributed LGPL
 SVE/SME signal-record guard, licences and a manifest of the pinned GE release. The
 internal Steam compatibility-tool name is `Aurora-Proton11-9`. RPM version 11.9
@@ -23,18 +22,14 @@ The build checks that both ARM64X and ARM64EC views retain CHPE metadata
 and GE's exports, adding only `__wine_qpc_arm64_info`. It rejects imports,
 delay imports and new import thunks in `ntdll.dll`.
 
-DXVK is built from `aurora-silicon/dxvk` (`33b1a491a3cb`), which includes
-Aurora's Borealis optimizations (direct swapchain present, D3D11 event-query
-routing and `GetData` flush, explicit WAR barriers and TBDR render-pass
-load/store elision, storage allocation fixes) and GE's Wine-Wayland swapchain
-backpressure and HDR auto-detection patches, followed by GE's seven remaining
-DXVK patches, building both ARM64X (`aarch64-windows`) and 32-bit x86
-(`i386-windows`, with `-mstackrealign` via `dxvk-win32.txt`) DLL sets. The build
-checks PE machine type, exports including ordinal-only entries, and imports
-against GE's matching Wine directory before replacing `d3d8.dll`, `d3d9.dll`,
-`d3d10core.dll`, `d3d11.dll` and `dxgi.dll` under both
-`files/lib/wine/dxvk/aarch64-windows` and `files/lib/wine/dxvk/i386-windows`.
-GE's OpenVR bridge stays unchanged.
+DXVK is built at GE-Proton11-9's commit `71ec7b5be6c5`. After GE's ten
+patches, the build applies `dxvk-event-query-routing.patch` and
+`dxvk-storage-oom.patch` from `aurora-steam-native` in that order. These
+route D3D11 event queries and report storage allocation failures to games.
+The build checks PE machine type, exports including ordinal-only entries,
+and imports before replacing `d3d8.dll`, `d3d9.dll`, `d3d10core.dll`,
+`d3d11.dll` and `dxgi.dll` under `files/lib/wine/dxvk/aarch64-windows`.
+GE's i386 libraries and OpenVR bridge stay unchanged.
 
 `../../sources.json` pins the GE release archive, GE source, exact Wine commit,
 matching Wine-Staging snapshot, configure restoration patch, Vulkan XML inputs,

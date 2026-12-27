@@ -49,7 +49,7 @@ import fedoralib  # noqa: E402
 
 WORKFLOW = '.github/workflows/rpms.yml'
 # Keep in step with the "Restore compiler cache" step of rpms.yml.
-COMPILER_CACHE = frozenset({'kernel-aurora', 'kwin', 'mesa-aurora', 'plasma-desktop'})
+COMPILER_CACHE = frozenset({'kwin', 'mesa-aurora', 'plasma-desktop'})
 LIMIT = 2_000_000_000
 # The distribution's own packages, which a build also uses, are not in the tree.
 MAX_AGE = datetime.timedelta(days=1)

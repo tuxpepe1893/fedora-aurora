@@ -66,6 +66,7 @@
     "kernel-aurora": {
       "repository": "aurora-silicon/linux",
       "branch": "main",
+      "published": true,
       "merge": "auto-same-version"
     },
     "mesa-aurora": {

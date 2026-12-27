@@ -1,0 +1,97 @@
+From f9939cd423201bb1011af23fb8be1e38338fd360 Mon Sep 17 00:00:00 2001
+From: Ryan Murray <ryan@aurorasilicon.org>
+Date: Sun, 27 Dec 2026 16:09:47 +1100
+Subject: [PATCH] kboot: leave encoder 1 of the T8140 off
+
+An A18 Pro has one of its two video encoders. On a MacBook Neo with
+encoder 1 (ADT "ave1") and 27.2 system firmware, Linux dies 0.8 s into
+the boot with an asynchronous SError in apple_dart_probe(): the first
+writes to that encoder's DART are fatal there unless the encoder's
+cluster is power-cycled before its SYS state rises. Linux does that for
+encoder 0 only. The same Neo booted with 26.6.2 firmware.
+
+Leave encoder 1 and its two DARTs disabled until Linux powers it up in
+that order too. Such a Neo has no hardware video encoding until then.
+Encoder 0 and every other SoC are unchanged.
+
+Signed-off-by: Ryan Murray <ryan@aurorasilicon.org>
+---
+ src/kboot.c                           | 17 +++++++++++++++++
+ tests/python/test_t8140_ave_enable.py | 15 +++++++++++++--
+ 2 files changed, 30 insertions(+), 2 deletions(-)
+
+diff --git a/src/kboot.c b/src/kboot.c
+index 97ec72b6..2fe12ed1 100644
+--- a/src/kboot.c
++++ b/src/kboot.c
+@@ -5611,6 +5611,19 @@ static const char *dt_ave_adt_path(int node, char *buf, size_t size)
+     return NULL;
+ }
+ 
++/*
++ * Encoder 1 of the T8140 stays off. An A18 Pro has one of its two encoders; the ones with
++ * encoder 1 (ADT "ave1", 0x289100000) take a fatal SError on the first writes to that encoder's
++ * DART with 27.2 system firmware, unless its cluster is power-cycled before the encoder's SYS
++ * state rises. Linux does that for encoder 0 only, so with encoder 1 enabled the kernel dies in
++ * the DART's probe. Remove this once it powers up encoder 1 in that order too.
++ */
++static bool dt_ave_held_off(int node)
++{
++    return !fdt_node_check_compatible(dt, node, "apple,t8140-ave") &&
++           dt_get_address(dt, node) == 0x289100000ULL;
++}
++
+ static bool dt_ave_node_disabled(int node)
+ {
+     int len;
+@@ -5854,6 +5867,10 @@ static int dt_set_ave_node(int node, const char *compat, u32 phandle)
+         reason = "ADT node absent";
+         goto disable;
+     }
++    if (dt_ave_held_off(node)) {
++        reason = "encoder 1 has no safe power-up on 27.2 firmware yet";
++        goto disable;
++    }
+ 
+     u32 preloaded;
+     if (ADT_GETPROP(adt, anode, "pre-loaded", &preloaded) != sizeof(preloaded) || preloaded != 1) {
+diff --git a/tests/python/test_t8140_ave_enable.py b/tests/python/test_t8140_ave_enable.py
+index 202a27bf..220cbc19 100644
+--- a/tests/python/test_t8140_ave_enable.py
++++ b/tests/python/test_t8140_ave_enable.py
+@@ -13,7 +13,8 @@ stopped. Failure modes covered:
+   4. a cycle recurses forever or is enabled anyway;
+   5. a chain past the sanity bound is enabled, or refused without a log line;
+   6. a dangling provider phandle is enabled through, or refused without a log line;
+-  7. the other encoder (ave1, Dj's unit type) or the wrong encoder is enabled.
++  7. the other encoder (ave1, Dj's unit type) or the wrong encoder is enabled;
++  8. encoder 1 of the T8140 is handed over although Linux can't power it up on 27.2 firmware.
+ """
+ 
+ from pathlib import Path
+@@ -270,6 +271,16 @@ int main(void)
+     adt_encoder_addr = 0x285100000ULL;
+     puts("PASS: encoder 1 (ave1) chain enabled, encoder 0 untouched");
+ 
++    /* 8: encoder 1 is held off, encoder 0 and other SoCs' encoders at that address are not. */
++    j700();
++    assert(!fdt_setprop_string(dt, node("ave0"), "compatible", "apple,t8140-ave"));
++    assert(!fdt_setprop_string(dt, node("ave1"), "compatible", "apple,t8140-ave"));
++    assert(!dt_ave_held_off(node("ave0")));
++    assert(dt_ave_held_off(node("ave1")));
++    assert(!fdt_setprop_string(dt, node("ave1"), "compatible", "apple,t8132-ave"));
++    assert(!dt_ave_held_off(node("ave1")));
++    puts("PASS: only encoder 1 of the T8140 is held off");
++
+     /* 3: two providers on one node, one of them with a power-domain cell. */
+     reset();
+     u32 top = add("top", 0);
+@@ -381,4 +392,4 @@ def test_t8140_ave_enable_walk(tmp_path):
+     ], check=True)
+     run = subprocess.run([str(binary)], capture_output=True, text=True)
+     assert run.returncode == 0, run.stdout + run.stderr
+-    assert run.stdout.count("PASS:") == 7, run.stdout
++    assert run.stdout.count("PASS:") == 8, run.stdout
+-- 
+2.98.0
+

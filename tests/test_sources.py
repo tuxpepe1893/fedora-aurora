@@ -38,6 +38,22 @@ class SourceTests(unittest.TestCase):
             self.assertEqual(result.name, item['archive_file'])
             self.assertEqual(result.read_bytes(), content)
 
+    def test_the_shared_kernel_build_is_fetched_with_its_source(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            build, source = b"kernel build", b"kernel source"
+            item = {"commit": "a" * 40, "sha256": hashlib.sha256(source).hexdigest(),
+                    "payload_release": "7.4.0-aurora1", "payload_url": "https://example.org/kernel.tar.xz",
+                    "payload_sha256": hashlib.sha256(build).hexdigest()}
+            (root / "sources.json").write_text(json.dumps({"fixture": item}))
+            cache = root / "cache/sources"; cache.mkdir(parents=True)
+            (cache / "kernel-dist-7.4.0-aurora1.tar.xz").write_bytes(build)
+            (cache / f"fixture-{item['commit']}.tar.gz").write_bytes(source)
+            with patch.object(fetch, "ROOT", root):
+                result = fetch.fetch("fixture", root / "build")
+            self.assertEqual(result.read_bytes(), source)
+            self.assertEqual((root / "build/kernel-dist-7.4.0-aurora1.tar.xz").read_bytes(), build)
+
     def test_archive_filename_cannot_escape_the_source_directory(self):
         for name in ['../outside', '/absolute', '..', '.', '', 'dir\\outside']:
             with self.subTest(name=name), tempfile.TemporaryDirectory() as directory:

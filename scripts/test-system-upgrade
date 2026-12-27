@@ -134,8 +134,10 @@ PYCODE
 fi
 # The Fedora 45 kernel is installed, with its device trees, and the boot
 # chain was rebuilt from it.
-krel=$(rpm -q --qf '%{VERSION}-%{RELEASE}.%{ARCH}\n' kernel-aurora-core | sort -V | tail -1)
-[[ $krel == *.fc45.aurora.aarch64 ]]
+kernel=$(rpm -q kernel-aurora-core | sort -V | tail -1)
+[[ $kernel == *.fc45.* ]]
+# Its uname -r; the same kernel is packaged for both releases.
+krel=$(rpm -ql "$kernel" | sed -n 's@^/usr/lib/modules/\([^/]*\)/vmlinuz$@\1@p')
 [[ -s /usr/lib/modules/$krel/vmlinuz && -d /usr/lib/modules/$krel/dtb/apple ]]
 [[ $(readlink /boot/dtb) == "dtb-$krel" ]]
 [[ -s /boot/efi/m1n1/boot.bin ]]

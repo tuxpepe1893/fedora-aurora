@@ -23,38 +23,6 @@ def _spec_section(text, name, next_name):
 
 
 class KernelBuildCacheTests(unittest.TestCase):
-    def test_spec_uses_ccache_stable_dir_and_parallel_install_check(self):
-        text = SPEC.read_text()
-        header = text.split('\n%description\n', 1)[0]
-        build_reqs = ' '.join(re.findall(r'(?m)^BuildRequires:\s*(.*)$', header)).split()
-        self.assertIn('ccache', build_reqs)
-
-        prep = _spec_section(text, 'prep', 'build')
-        self.assertIn('%autosetup -p1 -n linux-%{commit}', prep)
-        self.assertIn('mv "linux-%{commit}" linux-aurora', prep)
-        self.assertIn('ln -sfn linux-aurora "linux-%{commit}"', prep)
-
-        build = _spec_section(text, 'build', 'install')
-        self.assertIn('cd "$(pwd -P)"', build)
-        self.assertIn('Kernel build parallelism: %{?_smp_mflags}', build)
-        self.assertIn('nproc=$(nproc)', build)
-        self.assertIn('ccache_bin="$PWD/.ccache-bin"', build)
-        self.assertIn('ln -sfn "$ccache_exe" "$ccache_bin/clang"', build)
-        self.assertIn('ln -sfn "$ccache_exe" "$ccache_bin/clang++"', build)
-        self.assertIn('"CC=$ccache_bin/clang" "HOSTCC=$ccache_bin/clang" "HOSTCXX=$ccache_bin/clang++"', build)
-        self.assertIn('ccache --zero-stats', build)
-        self.assertIn('ccache --show-stats', build)
-        self.assertIn('\nmake -C tools/aurora-userpages\n', build)
-
-        install = _spec_section(text, 'install', 'check')
-        self.assertIn('%{?_smp_mflags} INSTALL_MOD_PATH=%{buildroot}/usr INSTALL_MOD_STRIP=1 modules_install', install)
-        self.assertIn('%{?_smp_mflags} M="$PWD/apfs-%{apfs_commit}/kmod"', install)
-
-        check = _spec_section(text, 'check', 'posttrans core')
-        self.assertIn('-print0 | xargs -0', check)
-        self.assertIn('-P "%{?_smp_build_ncpus}', check)
-        self.assertNotIn('-exec sh -c', check)
-
     def test_spec_check_parallel_signature_verification_behavior(self):
         text = SPEC.read_text()
         check = _spec_section(text, 'check', 'posttrans core')
@@ -85,38 +53,6 @@ class KernelBuildCacheTests(unittest.TestCase):
             self.assertIn('kernel-aurora.spec: unsigned modules:', res_bad.stderr)
             self.assertIn(str(bad), res_bad.stderr)
 
-    def test_spec_build_ccache_wrapper_snippet_behavior(self):
-        text = SPEC.read_text()
-        build = _spec_section(text, 'build', 'install')
-        snippet = build.split('set --\n', 1)[1].split('\nmake LLVM=1', 1)[0]
-        snippet = 'set --\n' + snippet + '\nfor a in "$@"; do printf "%s\\n" "$a"; done\n'
-        with tempfile.TemporaryDirectory() as tmpdir:
-            root = Path(tmpdir)
-            fakebin = root / 'bin'
-            fakebin.mkdir()
-            ccache_log = root / 'ccache.log'
-            (fakebin / 'ccache').write_text(f'#!/bin/sh\necho "$@" >> "{ccache_log}"\n')
-            (fakebin / 'ccache').chmod(0o755)
-            workdir = root / 'linux-aurora'
-            workdir.mkdir()
-            env = {'PATH': f'{fakebin}:{os.environ["PATH"]}', 'CCACHE_DIR': str(root / 'ccache')}
-            res = subprocess.run(['sh', '-e', '-c', snippet], cwd=workdir, env=env, capture_output=True, text=True, check=True)
-            lines = res.stdout.splitlines()
-            expected_clang = str(workdir / '.ccache-bin/clang')
-            expected_clangxx = str(workdir / '.ccache-bin/clang++')
-            self.assertEqual(
-                lines,
-                [f'CC={expected_clang}', f'HOSTCC={expected_clang}', f'HOSTCXX={expected_clangxx}'],
-            )
-            self.assertTrue(Path(expected_clang).is_symlink())
-            self.assertTrue(Path(expected_clangxx).is_symlink())
-            self.assertEqual(ccache_log.read_text().strip(), '--zero-stats')
-
-            # Without CCACHE_DIR, no CC/HOSTCC/HOSTCXX args are emitted.
-            env.pop('CCACHE_DIR')
-            res_no_cache = subprocess.run(['sh', '-e', '-c', snippet], cwd=workdir, env=env, capture_output=True, text=True, check=True)
-            self.assertEqual(res_no_cache.stdout, '')
-
     def test_build_rpm_defaults_to_nproc_and_logs_parallelism(self):
         text = BUILD_RPM.read_text()
         self.assertNotIn('AURORA_BUILD_JOBS:-6', text)
@@ -135,7 +71,6 @@ class KernelBuildCacheTests(unittest.TestCase):
         self.assertIn('rpm-ccache-v1-${{ matrix.package }}-f${{ matrix.release }}-${{ runner.arch }}-\n', text)
         self.assertIn("steps.build.outputs.ccache-outdated == 'true'", text)
         self.assertIn("github.ref == 'refs/heads/main' && github.event_name != 'pull_request'", text)
-        self.assertIn('kernel-aurora) ccache_size=4G ;;', text)
         self.assertIn('mesa-aurora) ccache_size=2G ;;', text)
         self.assertIn('if [[ -n ${CCACHE_DIR:-} ]]; then\n                dnf install -y ccache\n', text)
         self.assertIn('Runner parallelism: nproc=$(nproc) AURORA_BUILD_JOBS=$(nproc)', text)
@@ -185,7 +120,7 @@ class KernelBuildCacheTests(unittest.TestCase):
         if yaml is None:
             self.skipTest('PyYAML not installed')
         data = yaml.safe_load(WORKFLOW.read_text())
-        for job_name in ('rpm-kernel', 'f44-candidate'):
+        for job_name in ('rpm', 'f44-candidate'):
             step_names = [s.get('name') for s in data['jobs'][job_name]['steps']]
             self.assertIn('Restore compiler cache', step_names, job_name)
             self.assertIn('Save compiler cache', step_names, job_name)

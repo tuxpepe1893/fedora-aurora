@@ -14,13 +14,13 @@ def output(*arguments):
     return subprocess.check_output(arguments, text=True, env={**os.environ, "LC_ALL": "C"})
 
 
-def properties(path, require_exports=True):
+def properties(path):
     header = output("readelf", "--file-header", "--wide", str(path))
     if not all(value in header for value in ("ELF64", "little endian", "AArch64")):
         raise ValueError(f"not a native little-endian AArch64 ELF64 library: {path}")
     symbols = {line.split()[0] for line in output(
         "nm", "-D", "--defined-only", "--format=posix", str(path)).splitlines() if line.strip()}
-    if require_exports and not symbols:
+    if not symbols:
         raise ValueError(f"no exported interface in {path}")
     dynamic = output("readelf", "--dynamic", "--wide", str(path))
     needed = set(re.findall(r"\(NEEDED\).*Shared library: \[(.*?)\]", dynamic))
@@ -50,10 +50,10 @@ def restore_rpath(original_paths, replacement, current_paths=None):
         subprocess.run(["patchelf", "--remove-rpath", str(replacement)], check=True)
 
 
-def verify(original, replacement, executable=False):
-    before = properties(original, require_exports=not executable)
-    after = properties(replacement, require_exports=not executable)
-    if not executable and before[0] != after[0]:
+def verify(original, replacement):
+    before = properties(original)
+    after = properties(replacement)
+    if before[0] != after[0]:
         raise ValueError(f"exported symbols differ: missing={sorted(before[0] - after[0])}, "
                          f"additional={sorted(after[0] - before[0])}")
     if not after[1] <= before[1]:
@@ -65,7 +65,7 @@ def verify(original, replacement, executable=False):
     if not special(after[2]) <= special(before[2]):
         raise ValueError(f"replacement adds GLIBC ABI requirements: {sorted(special(after[2]) - special(before[2]))}")
     restore_rpath(before[3], replacement, after[3])
-    final = properties(replacement, require_exports=not executable)
+    final = properties(replacement)
     if final[:3] != after[:3] or final[3] != before[3]:
         raise ValueError("runtime-path restoration changed the library interface")
     print(f"Verified {len(after[0])} exports, NEEDED={','.join(sorted(after[1]))}, "
@@ -215,9 +215,7 @@ def main():
                         help="Verify rebuilt d3d12/d3d12core DLLs against GE's vkd3d-proton directory; "
                              "imports must resolve against WINE_WINDOWS_DIR or each other.")
     mode.add_argument("--dxvk", metavar="WINE_WINDOWS_DIR", type=Path,
-                        help="Verify ARM64X or i386 DXVK DLLs against GE, including export ordinals.")
-    mode.add_argument("--executable", action="store_true",
-                        help="Verify a native AArch64 ELF64 executable (e.g. wineserver) without shared-library exports.")
+                        help="Verify ARM64X DXVK DLLs against GE, including export ordinals.")
     parser.add_argument("--ntdll", type=Path, help="Check that the replacement ntdll.dll needs no hotpatches.")
     parser.add_argument("original", type=Path)
     parser.add_argument("replacement", type=Path)
@@ -239,7 +237,7 @@ def main():
     if arguments.fex_wine:
         verify_fex_wine(arguments.original, arguments.replacement)
     else:
-        verify(arguments.original, arguments.replacement, executable=arguments.executable)
+        verify(arguments.original, arguments.replacement)
 
 
 if __name__ == "__main__":

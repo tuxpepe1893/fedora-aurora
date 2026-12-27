@@ -57,11 +57,10 @@ class GroupRowsTests(unittest.TestCase):
                     ])
                 self.assertEqual(pair.group_native_rows(rows, self.available), expected)
 
-    def test_the_workflow_groups_after_the_kernel_split(self):
+    def test_the_workflow_groups_the_producer_rows(self):
         workflow = (ROOT / '.github/workflows/rpms.yml').read_text()
         self.assertIn('from gstreamer_rpm_pair import group_native_rows', workflow)
-        kernel = workflow.index("rows = [row for row in rows if row['package'] != 'kernel-aurora']")
-        self.assertLess(kernel, workflow.index('rows = group_native_rows(rows, set(all_names))'))
+        self.assertIn('rows = group_native_rows(rows, set(all_names))', workflow)
         # The pool step cannot build the producer first; paired rows stay hosted.
         self.assertIn('!matrix.producer &&', workflow)
 

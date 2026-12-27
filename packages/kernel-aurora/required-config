@@ -1,0 +1,38 @@
+# Options of the shared kernel that Fedora relies on; %prep checks them.
+# aurora-silicon/linux keeps them in arch/arm64/configs/aurora-dist.config.
+
+# The targeted policy.
+CONFIG_SECURITY_SELINUX=y
+CONFIG_SECURITY_SELINUX_BOOTPARAM=y
+CONFIG_SECURITY_SELINUX_DEVELOP=y
+CONFIG_SECURITY_SELINUX_AVC_STATS=y
+
+# A quiet boot shows no text cursor between the bootloader's logo and the splash.
+CONFIG_FRAMEBUFFER_CONSOLE_DEFERRED_TAKEOVER=y
+
+# IMA needs the memory-mapped TPM before modules can load. It measures secure
+# EFI boots with the SHA-256 ima-ng policy and PCR 10.
+CONFIG_TCG_TPM=y
+CONFIG_TCG_TPM2_HMAC=y
+CONFIG_TCG_TIS=y
+CONFIG_INTEGRITY=y
+CONFIG_IMA=y
+CONFIG_IMA_MEASURE_PCR_IDX=10
+CONFIG_IMA_NG_TEMPLATE=y
+CONFIG_IMA_DEFAULT_HASH_SHA256=y
+CONFIG_IMA_READ_POLICY=y
+CONFIG_KEXEC_SIG=y
+CONFIG_IMA_ARCH_POLICY=y
+CONFIG_IMA_SECURE_AND_OR_TRUSTED_BOOT=y
+
+# dracut puts these in the initramfs: the USB4 router (91aurora-usb4) and USB
+# keyboards for the disk password prompt.
+CONFIG_USB4_APPLE_SOC=m
+CONFIG_USB_XHCI_HCD=m
+CONFIG_USB_XHCI_PCI=m
+CONFIG_USB_XHCI_PLATFORM=m
+
+# The initramfs leaves these out (90-aurora-egpu-initrd.conf).
+CONFIG_DRM_AMDGPU=m
+CONFIG_DRM_NOUVEAU=m
+CONFIG_DRM_RADEON=m

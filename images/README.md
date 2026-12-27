@@ -68,8 +68,9 @@ The signed development feed is live at [the Aurora Fedora repository](https://au
 The installer provisions the target Mac's firmware. The Neo's built-in
 MT7932 uses macOS-extracted firmware through `aurora-wifi-firmware`.
 All profiles include Fedora's `linux-firmware` for BCM57766 Ethernet on Mac
-mini and Thunderbolt adapters. Split wireless firmware packages remain
-optional. For an external Wi-Fi or Bluetooth adapter, install its firmware
-package or run
+mini and Thunderbolt adapters, and the firmware of USB Wi-Fi adapters with
+MediaTek and Realtek chips. The other wireless firmware packages remain
+optional. For another external Wi-Fi or Bluetooth adapter, install its
+firmware package or run
 `sudo dnf install aurora-extra-hardware-firmware` for the common adapter set.
 Existing installs can keep the Fedora firmware packages they already have.

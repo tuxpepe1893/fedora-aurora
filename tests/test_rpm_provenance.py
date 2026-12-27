@@ -48,9 +48,9 @@ class TestRpmProvenance(unittest.TestCase):
         self.assertTrue(provenance.gcp_build_invocations(
             META, REPO, 'mesa-aurora', 45, jobs=[big | {'name': 'rpm (45, mesa-aurora)'}]))
         workflow = (Path(__file__).resolve().parents[1] / provenance.WORKFLOW).read_text()
-        self.assertEqual(workflow.count(big['labels'][0]), 2)
+        # The kernel is no longer compiled here, so only Mesa builds on it; the kernels published from it still verify.
+        self.assertEqual(workflow.count(big['labels'][0]), 1)
         self.assertIn(f"(matrix.package == 'mesa-aurora' && '{big['labels'][0]}' || ", workflow)
-        self.assertIn(big['labels'][0], workflow.split('\n  rpm-kernel:\n', 1)[1].split('\n    steps:', 1)[0])
         ubicloud = JOB | {
             'runner_group_name': 'Default', 'runner_group_id': 1, 'runner_name': 'gr' + 'a1' * 12,
             'labels': ['ubicloud-standard-16-arm'],

@@ -1,9 +1,9 @@
 %global debug_package %{nil}
 %global commit c4de841f0bb7688824ddddbe892be85ed1edf91e
-# Stage 2 is b23.2 plus Patch0. aura commit 831207e2 (branch pkg/1.0.0b23.2-j614s-isp,
-# b23.2 + a cherry-pick of b63959a9) is that exact tree, so use its describe label.
+# Stage 2 is b23.2 plus Patch0 and Patch2. aura commit f9939cd4 (b23.2 + a
+# cherry-pick of b63959a9 + the Neo fix) is that exact tree, so use its describe label.
 # Installed update-aura versions can order it; they cannot order a +suffix.
-%global release_tag v1.0.0b23.2-1-g831207e2
+%global release_tag v1.0.0b23.2-2-gf9939cd4
 # Isolate the Stage 1 build and its tools even when the release pins match.
 %global stage1_commit 11f47bfdc777da4dbbc44524ffe83883099c4c5e
 # 1 once the pinned source has no monitor (aura#77); %%prep checks it. Such an aura
@@ -15,7 +15,7 @@
 %global monitor_free 1
 Name: aura
 Version: 1.0.0~b23.2
-Release: 6%{?dist}
+Release: 7%{?dist}
 Summary: Aurora bootloader for Apple Silicon
 License: MIT AND GPL-2.0-only
 URL: https://github.com/aurora-silicon/aura
@@ -23,6 +23,7 @@ Source0: aura-%{commit}.tar.gz
 Source1: aura-stage1-%{stage1_commit}.tar.gz
 Source2: aura-1.0.0b23-stage1.zip
 Patch0: 0001-kboot-j614s-isp-handoff.patch
+Patch2: 0002-kboot-t8140-encoder-1-off.patch
 # Apply only to the separately built, unprovisioned owner template.
 Patch1: 0002-owner-template.patch
 %global owner_release_tag v1.0.0b23.2-2-gb7dfa1bc
@@ -83,6 +84,8 @@ pushd ../aura-owner
 %patch -P 1 -p1
 popd
 %endif
+# Apply the Neo fix after copying the separately pinned owner tree.
+%patch -P 2 -p1
 mkdir -p ../stage1-src
 tar -xzf %{SOURCE1} --strip-components=1 -C ../stage1-src
 rm -rf ../stage1-release
@@ -186,6 +189,10 @@ install -Dm644 ../stage1-src/tools/recovery/enroll-stage1.sh %{buildroot}%{_data
 /usr/lib/aurora-boot/aura-owner-template.bin
 
 %changelog
+* Sun Dec 27 2026 J715 integration - 1.0.0~b23.2-7
+- Include the upstream Neo fix in the default Stage 2 only (Patch2).
+- Keep the separately labelled owner template and Stage 1 unchanged.
+
 * Fri Dec 25 2026 David Tal <95068538+tuxpepe1893@users.noreply.github.com> - 1.0.0~b23.2-6
 - Build opt-in gl2_ptmon owner template from b87186ef (GL2_PT_FEAT_DIAG_NO_EAGAIN
   bit 34 excluding benign GL2_PT_ERR_AGAIN retries from last_err_seq) with

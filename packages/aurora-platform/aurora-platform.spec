@@ -3,7 +3,7 @@
 
 Name: aurora-platform
 Version: 44
-Release: 103%{?dist}
+Release: 104%{?dist}
 Summary: Aurora Apple Silicon hardware stack
 License: MIT
 URL: https://github.com/aurora-silicon/fedora-aurora
@@ -572,6 +572,9 @@ fi
 %dir %attr(0700,root,root) %{_sharedstatedir}/aurora/verified-root
 
 %changelog
+* Sun Dec 27 2026 J715 integration - 44-104
+- Include the upstream xe initrd exclusion and keep the session and kdump settings.
+
 * Fri Dec 25 2026 David Tal <95068538+tuxpepe1893@users.noreply.github.com> - 44-103
 - Merge upstream release 44-101 (kdump 512 MiB) while retaining opt-in
   aurora-verified-root subpackage.

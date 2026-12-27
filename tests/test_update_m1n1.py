@@ -490,7 +490,7 @@ class Recipes(unittest.TestCase):
         for line, value, ok in (('CONFIG_ARM64_CTXR_EXECMEM=y', 1, True), ('', 0, True),
                                 ('CONFIG_ARM64_CTXR_EXECMEM=y', 0, False), ('', 1, False)):
             with self.subTest(line=line, value=value), tempfile.TemporaryDirectory() as temporary:
-                (Path(temporary) / '.config').write_text(line + '\n')
+                (Path(temporary) / 'config').write_text(line + '\n')
                 result = subprocess.run(['sh', '-ec', check.replace('%{ctxr_execmem}', str(value))],
                                         cwd=temporary, capture_output=True, text=True)
                 self.assertEqual(result.returncode == 0, ok, result.stderr)

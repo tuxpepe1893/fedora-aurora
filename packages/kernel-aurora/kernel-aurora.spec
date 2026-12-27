@@ -1,14 +1,295 @@
-%global commit 1ce5def3908e21552866975449f133e45f7e7183
-# APFS (aurora-silicon/apfs kmod/) is built with this kernel and installed
-# with its modules, so modules_install signs it with this build's key and
-# 'modprobe apfs' works on a stock install. Pinned in sources.json.
-%global apfs_commit ceffd9e0f3ac4c07498fd773531749d392705839
 %bcond_with sprr_eval
-%if %{with sprr_eval}
-%global commit 0e986a34ad06210395f66c863c37d58d7d0e58bb
-%global apfs_commit 869600616d014b875442df488d4f043343eaca31
+%if ! %{with sprr_eval}
+# aurora-silicon/linux compiles the kernel once for every distribution
+# (.github/workflows/kernel-dist.yml there). This recipe packages that build:
+# uname -r, the modules and their signatures are the same on each of them.
+# The published build of this commit, dist-release-7.4.0-aurora22:
+%global commit de3d42b76e4f3aaf6b47159955504a79853859b9
+%global krel 7.4.0-aurora22
+%global debug_package %{nil}
+# rpm's strip passes would rewrite each .ko and drop its signature, so they are
+# off; %%check verifies the signatures.
+%global __brp_strip %{nil}
+%global __brp_strip_comment_note %{nil}
+%global __brp_strip_lto %{nil}
+# The headers are the shared build's files, unchanged.
+%global __brp_mangle_shebangs_exclude_from ^/usr/src/kernels/
+# 1 with a kernel pin whose configuration resolves CONFIG_ARM64_CTXR_EXECMEM=y
+# (aurora-silicon/linux#985), which keeps every kernel code page inside the CTXR
+# window an aura without the monitor moves the kernel into. kernel-aurora-core
+# then provides aurora-ctxr-execmem, which that aura requires. %%prep checks it.
+%global ctxr_execmem 1
+# An RPM version holds one hyphen, so the name of a release candidate
+# (7.5.0-rc1-aurora1) cannot be a Provides.
+%global one_hyphen %{lua: print(select(2, rpm.expand("%{krel}"):gsub("%-", "")) == 1 and 1 or 0)}
+Name: kernel-aurora
+Version: 7.4.0
+# aurora<build>.<packaging>: the second number is this recipe's own.
+Release: aurora22.1%{?dist}
+Summary: Aurora kernel for Apple Silicon Macs
+License: GPL-2.0-only
+URL: https://github.com/aurora-silicon/linux
+Source0: kernel-dist-%{krel}.tar.xz
+# The source the kernel was built from, for the source RPM and its licence.
+Source1: kernel-aurora-%{commit}.tar.gz
+Source2: required-config
+Source6: dtb-abi
+ExclusiveArch: aarch64
+BuildRequires: make gcc tar xz
+Requires: kernel-aurora-core = %{version}-%{release}
+Requires: kernel-aurora-modules-extra = %{version}-%{release}
+# Not versioned: older installed kernels must not hold back its updates.
+Requires: aurora-userpages
+Provides: kernel-16k = %{version}-%{release}
+Provides: installonlypkg(kernel)
+
+%description
+The Aurora kernel source and shared configuration for supported Apple Silicon
+Macs, including MacBook Neo. Matching DTBs and modules are built together, once
+for every distribution.
+
+%package core
+Summary: Aurora kernel image and device trees
+Requires: coreutils kmod dracut grubby
+# Core runs kernel-install even if dnf skips the metapackage.
+Requires: kernel-aurora-modules-extra = %{version}-%{release}
+# A kernel-only upgrade must also restore the legacy speaker graphs.
+Requires: aurora-audio >= 4.1-12
+Requires: (aurora-platform-core >= 44-23 if aurora-platform-core)
+# 20261107-6 counts a kernel without a dtb-abi marker as generation 1. An older
+# update-m1n1 refuses it, and kernel-install then stops before this kernel's
+# initramfs and boot entry (#319).
+Requires: update-m1n1 >= 20261107-6
+# sep-key interfaces 3 and 4 (linux#1506, #1544): aurora-fido before 0.2.0-2
+# speaks only 1 and 2 and crash-loops against this kernel.
+Conflicts: aurora-fido < 0.2.0-2
+# linux#3212 refuses the first speaker grant after another file wrote the mux.
+# The self-check of speakerguardd-v2 before 0.69 (without speakerguardd#269)
+# writes it that way and fails, and the speakers stay at the kernel's floor.
+Conflicts: speakerguardd-v2 < 1.0.0~alpha.2-0.69
+# drm/aurora drives M3 and newer GPUs by default. Older Mesa does not support
+# it, so updating only the kernel would leave the desktop without the GPU.
+# Fedora 45's Mesa has an epoch; a floor without it never matches there.
+%if 0%{?fedora} >= 45
+Conflicts: mesa-aurora-dri-drivers < 1:27.0.0-10
+Conflicts: mesa-aurora-vulkan-drivers < 1:27.0.0-10
+%else
+Conflicts: mesa-aurora-dri-drivers < 27.0.0-10
+Conflicts: mesa-aurora-vulkan-drivers < 27.0.0-10
 %endif
-%global krel %{version}-%{release}.aarch64
+# HDR is offered only on built-in panels where it was seen to work. An older
+# KWin keeps a saved "HDR on" there, and the panel stays at full brightness.
+%if 0%{?fedora} >= 45
+Conflicts: kwin < 6.8.4-3%{?dist}.aurora7
+%endif
+# SN012776 amp settings come from the DT that aura 1.0.0b5 fills in
+# (https://github.com/aurora-silicon/linux/pull/981,
+# https://github.com/aurora-silicon/aura/pull/75); under an older Stage 2
+# the speakers stay off. This pin's J473 device tree runs HDMI from the
+# primary display processor (linux#3405), which needs aura 1.0.0b18
+# (aura#544). The M5 Ultra's device tree (linux#7682) needs b18 as well, or a
+# monitor port goes dark. Ask for the release this kernel is tested with.
+Requires: aura >= 1.0.0~b23.1
+# apple-avd loads apple/avd-fw-v*.bin from /usr/lib/firmware; without the
+# images the decoder does not probe. Its queued transport needs queue ABI 2
+# with per-image codec VP pools (avd-fw 6756ca99), and the T8122 (M3) device
+# tree maps the CM3 SRAM at +0x90000 (linux#2586), which only the 64 KiB v4
+# image of avd-fw ea8ae7c8 fits: the older 0x12000-byte image fails the probe
+# with -EINVAL. ea8ae7c8 is 0.1-4 on Fedora 44 but 0.1-5 on Fedora 45, whose
+# 0.1-4 is the older firmware rebuilt with LLVM 22.
+%if 0%{?fedora} >= 45
+Requires: avd-fw >= 0.1-5
+%else
+Requires: avd-fw >= 0.1-4
+%endif
+%if %{one_hyphen}
+Provides: kernel-uname-r = %{krel}
+%endif
+%if %{ctxr_execmem}
+Provides: aurora-ctxr-execmem
+%endif
+Provides: installonlypkg(kernel)
+Provides: kernel-16k-core = %{version}-%{release}
+
+%description core
+Aurora kernel image and device trees for Fedora's kernel-install boot pipeline.
+
+%package modules-extra
+Summary: Matching Aurora kernel modules
+Requires: kernel-aurora-core = %{version}-%{release}
+# USB Wi-Fi adapters with these chips do nothing without their firmware.
+# Recommends isn't enough: linux-firmware has long recommended both, and dnf
+# skips what an installed package already recommends in vain.
+Requires: mt7xxx-firmware realtek-firmware
+%if %{one_hyphen}
+Provides: kernel-modules-uname-r = %{krel}
+%endif
+Provides: installonlypkg(kernel)
+Provides: kernel-16k-modules-extra = %{version}-%{release}
+
+%description modules-extra
+Matching modules for the Aurora kernel.
+
+%package devel
+Summary: Headers and tools for building modules for the Aurora kernel
+# The kernel is built with clang, and DKMS calls clang for it: gcc rejects flags
+# of this configuration.
+Requires: clang lld llvm make dwarves elfutils-libelf openssl-libs zlib
+# Its scripts name interpreters and libraries that most module builds never use.
+AutoReqProv: no
+%if %{one_hyphen}
+Provides: kernel-devel-uname-r = %{krel}
+%endif
+Provides: installonlypkg(kernel)
+Provides: kernel-16k-devel = %{version}-%{release}
+
+%description devel
+Headers, configuration and build tools for compiling modules, for example with
+DKMS, against the Aurora kernel.
+
+%package -n aurora-userpages
+Summary: Run programs with 4K userspace pages on the Aurora kernel
+Requires: grubby
+
+%description -n aurora-userpages
+The userpages launcher runs a program and its descendants with another
+userspace page size, such as 4K pages on the 16K Aurora kernel:
+userpages 4k COMMAND. It is built from the kernel source, whose private
+prctl interface it uses. The kernel offers 4K userspace pages by default;
+user4k=off on the kernel command line turns them off.
+
+%prep
+%setup -q -n kernel-dist-%{krel}
+tar -xzf %{SOURCE1} --strip-components=1 linux-%{commit}/COPYING
+# The archive is the build of the pinned commit, under the name packaged here.
+if [ "$(cat source.commit) $(cat kernel.release)" != "%{commit} %{krel}" ]; then
+  echo "kernel-aurora.spec: the archive holds $(cat kernel.release) from $(cat source.commit)" >&2
+  exit 1
+fi
+# Options that Fedora's policy, initramfs and boot measurements rely on.
+missing=$(grep -vE '^(#|$)' %{SOURCE2} | grep -vxF -f config) || :
+if [ -n "$missing" ]; then
+  echo "kernel-aurora.spec: Fedora requires: $missing" >&2
+  exit 1
+fi
+ctxr=0
+if grep -qx 'CONFIG_ARM64_CTXR_EXECMEM=y' config; then ctxr=1; fi
+if [ "$ctxr" != %{ctxr_execmem} ]; then
+  echo "kernel-aurora.spec: set ctxr_execmem to $ctxr, which this build's configuration has" >&2
+  exit 1
+fi
+
+%build
+# The launcher includes the kernel's own prctl.h, so its numbers match.
+make -C aurora-userpages/tools/aurora-userpages
+
+%install
+modules=%{buildroot}/usr/lib/modules/%{krel}
+mkdir -p %{buildroot}/usr/lib/modules
+# The archive's modules.dep covers extra/apfs.ko. Running depmod here could
+# make it differ between two packages of one kernel, which then conflict.
+cp -a --no-preserve=ownership lib/modules/%{krel} "$modules"
+install -m644 Image "$modules/vmlinuz"
+install -m644 config System.map "$modules/"
+install -m644 %{SOURCE6} "$modules/dtb-abi"
+mkdir -p "$modules/dtb/apple" "$modules/packages"
+install -m644 dtb/apple/*.dtb "$modules/dtb/apple/"
+install -Dm644 COPYING %{buildroot}%{_defaultlicensedir}/kernel-aurora-%{krel}/COPYING
+# Two packages of one kernel share its files and boot entry; see %%preun.
+touch "$modules/packages/%{release}"
+rm -f "$modules/build" "$modules/source"
+# As in Fedora's kernel: the link is in core, and its target in devel.
+ln -s /usr/src/kernels/%{krel} "$modules/build"
+mkdir -p %{buildroot}/usr/src/kernels
+cp -a --no-preserve=ownership headers %{buildroot}/usr/src/kernels/%{krel}
+find "$modules" -type f -name '*.ko' | sed 's@^%{buildroot}@@' > modules.files
+# The package owns the folders too, or rpm leaves them behind when the kernel is removed.
+find "$modules/kernel" "$modules/extra" -type d | sed 's@^%{buildroot}@%%dir @' >> modules.files
+find "$modules" -maxdepth 1 -type f ! -name vmlinuz ! -name config ! -name System.map ! -name dtb-abi | sed 's@^%{buildroot}@@' > metadata.files
+install -Dm755 aurora-userpages/tools/aurora-userpages/userpages %{buildroot}%{_bindir}/userpages
+%{__strip} %{buildroot}%{_bindir}/userpages
+install -Dm644 aurora-userpages/tools/aurora-userpages/README.rst %{buildroot}%{_docdir}/aurora-userpages/README.rst
+
+%check
+test -f %{buildroot}/usr/lib/modules/%{krel}/extra/apfs.ko
+grep -qE '(^|/)extra/apfs\.ko:' %{buildroot}/usr/lib/modules/%{krel}/modules.dep
+# Every installed module must still carry its signature.
+unsigned=$(find %{buildroot}/usr/lib/modules/%{krel} -name '*.ko' -print0 | xargs -0 -r -n 32 -P "%{?_smp_build_ncpus}%{!?_smp_build_ncpus:1}" sh -c 'for f in "$@"; do tail -c 28 "$f" | grep -q "~Module signature appended~" || printf "%s\n" "$f"; done' _ | head -5)
+if [ -n "$unsigned" ]; then
+  echo "kernel-aurora.spec: unsigned modules: $unsigned" >&2
+  exit 1
+fi
+
+%posttrans core
+if [ -x /usr/bin/kernel-install ]; then
+  /usr/bin/kernel-install add %{krel} /usr/lib/modules/%{krel}/vmlinuz || exit 1
+fi
+
+%preun core
+# The name of a kernel does not tell Fedora releases or packaging revisions
+# apart, so a system upgrade can leave two packages of the same kernel. The
+# boot entry goes with the last of them.
+for package in /usr/lib/modules/%{krel}/packages/*; do
+  if [ -e "$package" ] && [ "${package##*/}" != "%{release}" ]; then exit 0; fi
+done
+if [ -x /usr/bin/kernel-install ]; then
+  /usr/bin/kernel-install remove %{krel} || :
+fi
+
+%posttrans -n aurora-userpages
+# The kernel offers 4K userspace pages without an argument now. Earlier
+# packages added user4k=on to every boot entry; take it out once. An owner's
+# user4k=off stays. The state file is written only after a checked read of
+# every boot entry shows the argument gone from them and from
+# /etc/kernel/cmdline, so a failed read or removal is retried next update.
+removed=/var/lib/aurora/user4k-arg-removed
+cmdline=/etc/kernel/cmdline
+carries() { grep -qE '(^|[[:space:]"])user4k=on([[:space:]"]|$)'; }
+if [ ! -e $removed ] && entries=$(grubby --info=ALL 2>/dev/null); then
+  present() {
+    { [ -f $cmdline ] && carries < $cmdline; } ||
+      echo "$entries" | grep -E '^args=' | carries
+  }
+  if present; then
+    grubby --update-kernel=ALL --remove-args=user4k=on || :
+    entries=$(grubby --info=ALL 2>/dev/null) || entries='args="user4k=on"'
+  fi
+  if ! present; then
+    mkdir -p "$(dirname $removed)" && touch $removed || :
+  fi
+fi
+
+%files
+# Kernels are installed side by side. A path without the release would make the
+# next kernel conflict with this one as soon as the file or its mode changes.
+%license %{_defaultlicensedir}/kernel-aurora-%{krel}
+
+%files core -f metadata.files
+%dir /usr/lib/modules/%{krel}
+/usr/lib/modules/%{krel}/vmlinuz
+/usr/lib/modules/%{krel}/config
+/usr/lib/modules/%{krel}/System.map
+/usr/lib/modules/%{krel}/dtb-abi
+/usr/lib/modules/%{krel}/build
+/usr/lib/modules/%{krel}/dtb/
+%dir /usr/lib/modules/%{krel}/packages
+/usr/lib/modules/%{krel}/packages/%{release}
+
+%files devel
+/usr/src/kernels/%{krel}
+
+%files modules-extra -f modules.files
+
+%files -n aurora-userpages
+%license COPYING
+%{_bindir}/userpages
+%{_docdir}/aurora-userpages/
+
+%else
+# The owner SPRR build needs a separately pinned kernel and APFS sources.
+%define commit 0e986a34ad06210395f66c863c37d58d7d0e58bb
+%define apfs_commit 869600616d014b875442df488d4f043343eaca31
+%define krel %{version}-%{release}.aarch64
 %global debug_package %{nil}
 # modules_install signs every module (CONFIG_MODULE_SIG_ALL) after
 # INSTALL_MOD_STRIP has stripped it. rpm's strip passes would rewrite each .ko
@@ -22,13 +303,8 @@
 # then provides aurora-ctxr-execmem, which that aura requires. %%build checks it.
 %global ctxr_execmem 1
 Name: kernel-aurora
-%if %{with sprr_eval}
 Version: 7.4.0
 Release: 95%{?dist}.aurora.sprr
-%else
-Version: 7.3.0
-Release: 96%{?dist}.aurora
-%endif
 Summary: Aurora kernel for Apple Silicon Macs
 License: GPL-2.0-only
 URL: https://github.com/aurora-silicon/linux
@@ -262,7 +538,23 @@ fi
 %{_bindir}/userpages
 %{_docdir}/aurora-userpages/
 
+%endif
+
 %changelog
+* Sat Dec 26 2026 Aurora Silicon <hey@djdev.me> - 7.4.0-aurora22.1
+- Linux 7.4, from aurora-silicon/linux at de3d42b.
+- Package the kernel that aurora-silicon/linux builds once for every
+  distribution, instead of compiling it here. uname -r is now
+  <version>-aurora<build>, the same on each of them.
+- Add kernel-aurora-devel, for modules built on the Mac.
+- Require aura 1.0.0b23.1, the Stage 2 this kernel is tested with.
+- Removing a kernel no longer leaves its empty module folders behind.
+- Add drivers for more USB Wi-Fi adapters, and require their firmware.
+
+* Sat Dec 26 2026 DjDeveloperr <hey@djdev.me> - 7.3.0-97.aurora
+- Bump Release for CONFIG_DEFAULT_MMAP_MIN_ADDR=65536 (#1213) so the
+  signed testing repository publishes cleanly with a fresh EVR.
+
 * Fri Dec 25 2026 David Tal <95068538+tuxpepe1893@users.noreply.github.com> - 7.4.0-95.aurora.sprr
 - Pin sprr_eval at 0e986a34ad06 (add GL2_PT_FEAT_DIAG_NO_EAGAIN bit 34 and
   cmpxchg_eagain_retries to exclude benign GL2 ptmon -EAGAIN from mon_errs,

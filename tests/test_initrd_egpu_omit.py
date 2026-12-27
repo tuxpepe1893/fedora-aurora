@@ -8,7 +8,7 @@ ROOT = Path(__file__).resolve().parents[1]
 PACKAGE = ROOT / 'packages/aurora-platform'
 CONF = PACKAGE / '90-aurora-egpu-initrd.conf'
 SPEC = PACKAGE / 'aurora-platform.spec'
-CONFIG = ROOT / 'packages/kernel-aurora/config'
+CONFIG = ROOT / 'packages/kernel-aurora/required-config'
 
 # Kconfig symbol -> module of a PCIe GPU driver (an eGPU on Apple Silicon).
 PCIE_GPU_DRIVERS = {

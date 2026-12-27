@@ -24,6 +24,11 @@ def fetch(name, destination, fedora=44):
     record = fedoralib.sources(ROOT, fedora)[name]
     for extra_name, extra in record.get("extra_sources", {}).items():
         fetch_record(extra_name, extra, destination)
+    if "payload_url" in record:
+        # The kernel that aurora-silicon/linux built from this commit.
+        fetch_record(name, {**record, "sha256": record["payload_sha256"], "source_url": record["payload_url"],
+                            "archive_file": f"kernel-dist-{record['payload_release']}.tar.xz",
+                            "redistribute_source": False}, destination)
     return fetch_record(name, record, destination)
 
 

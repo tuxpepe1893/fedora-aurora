@@ -503,8 +503,21 @@ class SpecTests(unittest.TestCase):
         self.assertIn('/lib/dracut/modules.d/91aurora-usb4/module-setup.sh', text)
         core_files = text.split('%files core', 1)[1].split('%changelog', 1)[0]
         self.assertIn('%{_prefix}/lib/dracut/modules.d/91aurora-usb4/', core_files)
-        config = (ROOT / 'packages' / 'kernel-aurora' / 'config').read_text()
+        config = (ROOT / 'packages' / 'kernel-aurora' / 'required-config').read_text()
         self.assertIn('CONFIG_USB4_APPLE_SOC=m', config.splitlines())
+    def test_kernel_mesa_floor_has_the_epoch_of_each_release(self):
+        # Fedora 45's Mesa has an epoch and Fedora 44's has none. Without it in
+        # the kernel's Conflicts, every Fedora 45 Mesa counts as newer.
+        kernel = (ROOT / 'packages/kernel-aurora/kernel-aurora.spec').read_text()
+        block = re.search(r'(?ms)^%if 0%\{\?fedora\} >= 45\n(Conflicts: mesa.*?)^%else\n(.*?)^%endif', kernel)
+        new, old = block.groups() if block else (kernel, kernel)
+        for floors, recipe in ((old, 'mesa-aurora.spec'), (new, 'f45/mesa-aurora.spec')):
+            mesa = (ROOT / 'packages/mesa-aurora' / recipe).read_text()
+            epoch = re.search(r'(?m)^Epoch: (\d+)$', mesa)
+            prefix = f'{epoch[1]}:' if epoch else ''
+            for package in ('dri', 'vulkan'):
+                with self.subTest(recipe=recipe, package=package):
+                    self.assertRegex(floors, rf'(?m)^Conflicts: mesa-aurora-{package}-drivers < {prefix}27\.0\.0-10$')
     def test_initramfs_coldplugs_the_display_first(self):
         # F45's initramfs pivots before udev reaches the display; a pre-trigger
         # hook queues it (and its suppliers) ahead of systemd-udev-trigger.
@@ -1662,11 +1675,22 @@ class SpecTests(unittest.TestCase):
         self.assertRegex(main, r'(?m)^Requires: aurora-userpages$')
         package = spec.split('%package -n aurora-userpages', 1)[1].split('%description -n aurora-userpages', 1)[0]
         self.assertNotIn('installonlypkg', package)
-        self.assertIn('\nmake -C tools/aurora-userpages\n', spec.split('%build', 1)[1].split('%install', 1)[0])
-        self.assertIn('install -Dm755 tools/aurora-userpages/userpages %{buildroot}%{_bindir}/userpages', spec)
+        self.assertIn('\nmake -C aurora-userpages/tools/aurora-userpages\n', spec.split('%build', 1)[1].split('%install', 1)[0])
+        self.assertIn('install -Dm755 aurora-userpages/tools/aurora-userpages/userpages %{buildroot}%{_bindir}/userpages', spec)
         files = spec.split('%files -n aurora-userpages', 1)[1].split('%changelog', 1)[0]
         self.assertIn('%{_bindir}/userpages\n', files)
         self.assertIn('%{_docdir}/aurora-userpages/\n', files)
+
+    def test_kernel_core_requires_its_matching_modules(self):
+        spec = (ROOT / 'packages' / 'kernel-aurora' / 'kernel-aurora.spec').read_text()
+        core = spec.split('%package core', 1)[1].split('%description core', 1)[0]
+        self.assertIn('Requires: kernel-aurora-modules-extra = %{version}-%{release}', core.splitlines())
+
+    def test_kernel_modules_require_the_usb_wifi_firmware(self):
+        # dnf never adds these for a Recommends: linux-firmware has one already.
+        spec = (ROOT / 'packages' / 'kernel-aurora' / 'kernel-aurora.spec').read_text()
+        package = spec.split('%package modules-extra', 1)[1].split('%description modules-extra', 1)[0]
+        self.assertRegex(package, r'(?m)^Requires: mt7xxx-firmware realtek-firmware$')
 
     def test_page_size_launcher_removes_the_old_user4k_argument_once(self):
         spec = (ROOT / 'packages' / 'kernel-aurora' / 'kernel-aurora.spec').read_text()
