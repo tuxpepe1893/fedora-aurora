@@ -587,7 +587,9 @@ jobs:
       - name: Carry unbuilt heavy recipes from the newest F45 snapshot
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 scripts/carry-heavy-f45.py --repository "$GITHUB_REPOSITORY" --candidates candidates --output carried
+          # This fork mirrors tags but has no release assets. Verify the official snapshot.
+          CARRY_REPOSITORY: ${{ github.repository == 'tuxpepe1893/fedora-aurora' && 'aurora-silicon/fedora-aurora' || github.repository }}
+        run: python3 scripts/carry-heavy-f45.py --repository "$CARRY_REPOSITORY" --candidates candidates --output carried
       - name: Sign the CI-built fc45 set and resolve the fleet upgrade
         run: |
           set -euo pipefail
