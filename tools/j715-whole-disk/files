@@ -1,0 +1,9 @@
+apfs_ro.py asahi_firmware/apfs_ro.py
+aurora-whole-disk-claim.service tools/whole-disk/aurora-whole-disk-claim.service
+aurora-whole-disk-grow-luks.service tools/whole-disk/aurora-whole-disk-grow-luks.service
+aurora-whole-disk-initramfs.sh tools/whole-disk/dracut/90aurora-whole-disk/aurora-whole-disk-initramfs.sh
+aurora-whole-disk-move.service tools/whole-disk/aurora-whole-disk-move.service
+aurora_whole_disk.py tools/whole-disk/aurora_whole_disk.py
+dracut-module-setup.sh tools/whole-disk/dracut/90aurora-whole-disk/module-setup.sh
+initramfs-runner.sh tools/whole-disk/initramfs-runner.sh
+j715-1tr-preflight.sh tools/whole-disk/j715-1tr-preflight.sh
