@@ -3,6 +3,7 @@ name: Auto-chain testing rollout
 #   publish.yml (testing deployed) -> 3x images.yml -> publish-payload.yml
 # Leaves dry-runs, unchanged publishes, legacy AUTO_IMAGES dispatches, and
 # non-testing (Edge / Stable) image runs untouched.
+# Forks may opt into the chain but do not inherit the nightly schedule.
 # Nightly channel: a daily schedule dispatches the testing image builds once a
 # day without the opt-in variable, for profiles with no payload since the
 # newest testing snapshot of the target Fedora release; their image runs then
@@ -70,7 +71,7 @@ jobs:
           echo "Dispatched Fedora $published testing images (fedora-minimal, fedora-kde, fedora-gnome) after publish run $RUN_ID." >> "$GITHUB_STEP_SUMMARY"
 
   nightly-images:
-    if: github.event_name == 'schedule' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'schedule' && github.ref == 'refs/heads/main' && github.repository == 'aurora-silicon/fedora-aurora'
     runs-on: ubuntu-24.04
     permissions:
       actions: write
@@ -111,7 +112,8 @@ jobs:
   dispatch-payload:
     if: >-
       (vars.AUTO_BUILD_IMAGES == 'true' ||
-       github.event.workflow_run.triggering_actor.login == 'github-actions[bot]') &&
+       (github.repository == 'aurora-silicon/fedora-aurora' &&
+        github.event.workflow_run.triggering_actor.login == 'github-actions[bot]')) &&
       github.event.workflow_run.name == 'Native Fedora Aurora images' &&
       github.event.workflow_run.head_repository.full_name == github.repository &&
       github.event.workflow_run.event != 'pull_request' &&

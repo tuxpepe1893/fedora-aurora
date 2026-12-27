@@ -12,6 +12,8 @@ name: Track Fedora Firefox
 # A failed proposal build fails this workflow until a newer import replaces it.
 # Disable with the repository variable TRACK_FIREFOX=false; keep proposals
 # unmerged with AUTO_MERGE_FIREFOX=false.
+# Fork schedules are dry unless TRACK_FIREFOX or FIREFOX_SECURITY_SLA is
+# explicitly true for the corresponding job. Manual dispatch is unchanged.
 # The security-sla job holds Aurora to the rebuild deadlines in
 # docs/firefox/security-updates.md: one firefox-security issue per Fedora
 # Firefox security update Aurora's served channels are behind, labelled
@@ -52,7 +54,9 @@ jobs:
       REPOSITORY: ${{ github.repository }}
       LIVE: >-
         ${{ github.ref == 'refs/heads/main' && vars.TRACK_FIREFOX != 'false' &&
-            (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.dry-run == false)) }}
+            ((github.event_name == 'schedule' &&
+              (github.repository == 'aurora-silicon/fedora-aurora' || vars.TRACK_FIREFOX == 'true')) ||
+             (github.event_name == 'workflow_dispatch' && inputs.dry-run == false)) }}
       AUTO_MERGE: ${{ vars.AUTO_MERGE_FIREFOX != 'false' }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -236,7 +240,9 @@ jobs:
       FIREFOX_SLA_MENTION: ${{ vars.FIREFOX_SLA_MENTION }}
       LIVE: >-
         ${{ github.ref == 'refs/heads/main' && vars.FIREFOX_SECURITY_SLA != 'false' &&
-            (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.dry-run == false)) }}
+            ((github.event_name == 'schedule' &&
+              (github.repository == 'aurora-silicon/fedora-aurora' || vars.FIREFOX_SECURITY_SLA == 'true')) ||
+             (github.event_name == 'workflow_dispatch' && inputs.dry-run == false)) }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - name: Check Aurora's Firefox against Fedora's security updates
