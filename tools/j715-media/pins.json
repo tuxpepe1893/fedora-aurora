@@ -1,0 +1,95 @@
+{
+  "archives": {
+    "ffmpeg-9.0.3.tar.xz": "ca9648b3add91f598ae8fecdddc18d8e58adc210efff22fd14a3ed39664aa7da",
+    "gst-plugins-base-1.28.10.tar.xz": "b8794b37bf24ab961444a32e4584d80718ef46f6172b5894a1cff472703520ab",
+    "gst-plugins-good-1.28.10.tar.xz": "1d5b4eadb355abebc73007431040802697331f50800b301369dcdbe1435ecd80",
+    "libva-v4l2-request-avd-1fac00eb3cc66f13db0e1d0fb3b2a1c3ac90151f.tar.gz": "2386847b45d53295026461e15b13b457a076947add60f7743cd238ef3e68dbd2"
+  },
+  "fedora45_lock": "1412f0f0d19f01bebeb15118ea284851204a8e4df9696241e8ce351bf4988b3c",
+  "flv_fixed": "b460da128c515f65029bbfde0aa5ff9e28841969e39fc1c9334690dbca22ff74",
+  "flv_original": "ca907ea97d55a4edf74c60e41150a536f9fe4beac39036849b6c596e533d50fe",
+  "git": {
+    "FFmpeg": {
+      "commit": "57ef9d0be565f1d177e137fbb454c942f393740b",
+      "tree": "f71836867435d2745ad84eb3a1a1638ee3283608"
+    },
+    "fedora-aurora": {
+      "commit": "915454c88be0c7686c0016825c235dc549c3da29",
+      "tree": "ff5e3d35d76de9d54653e982ea6c40f26373c5ab"
+    },
+    "gstreamer": {
+      "commit": "8072c1441c7a1748b4d8006d4f965cef35eead04",
+      "tree": "320205db073340489ab1965c0d63ce70d587945e"
+    },
+    "libva-v4l2_request": {
+      "commit": "1fac00eb3cc66f13db0e1d0fb3b2a1c3ac90151f",
+      "tree": "d1c96e211c1cf1e92a4f8a400f6a80bee173adea"
+    }
+  },
+  "patches": {
+    "flvmux-test-only.patch": "0cc639d3646b2f6a09dd3bc0a1097343e1595c2e252827cdfea09cb8f1ca9ba5",
+    "libva-trial.patch": "3ad15828444b24a8fb3d3c56a3daaa7f3f2013a150a765209a1e514c1fa40843"
+  },
+  "recipes": {
+    "packages/ffmpeg/0001-avcodec-v4l2_buffers-use-the-driver-s-strides-for-si.patch": "e0296f757f9a36df82634d510611773286235ed685feea50509576753f14d465",
+    "packages/ffmpeg/0002-avcodec-v4l2_context-pick-the-raw-V4L2-format-the-dr.patch": "4277e786c0e37ed762c00ff19ba6033256736b77b6e680c0b19c20e21794f47c",
+    "packages/ffmpeg/0003-avcodec-v4l2_m2m-add-ProRes-decoder-and-encoder.patch": "79455bfe5c8cf8d188e3fe4150ad992f2ba542a94a2a5885833952af52b04602",
+    "packages/ffmpeg/0004-avcodec-v4l2_m2m-pass-ProRes-encoder-colour-tags.patch": "7891b7ca5f0b676aec5ca84d2da9a6d23c495ad9bd17166daab91dadd79f8ee7",
+    "packages/ffmpeg/enable_decoders": "92b315a7bd18647c4c6b7b25472f38cf28498b8ed12e43dedee774c96846a443",
+    "packages/ffmpeg/enable_encoders": "a87242897fe3e23f97ab578a7f1cfdab3d08709087b919e4ff89e20191dcceaf",
+    "packages/ffmpeg/f45/0001-avcodec-v4l2_buffers-use-the-driver-s-strides-for-si.patch": "ed1485a9243ef4260ab38e94504eb91de45d156802d8f5460bbf170118f43e73",
+    "packages/ffmpeg/f45/0002-avcodec-v4l2_context-pick-the-raw-V4L2-format-the-dr.patch": "908c2bc4695b65faa84e94ac6f77cbdc1a3708d3afc8fa5529fa4ae85b397581",
+    "packages/ffmpeg/f45/0003-avcodec-v4l2_m2m-add-ProRes-decoder-and-encoder.patch": "724d3cb4b4a5d4cb631f640834f5a34ecb5536fcee7bf53fa445d34939315aff",
+    "packages/ffmpeg/f45/0004-avcodec-v4l2_m2m-pass-ProRes-encoder-colour-tags.patch": "7891b7ca5f0b676aec5ca84d2da9a6d23c495ad9bd17166daab91dadd79f8ee7",
+    "packages/ffmpeg/f45/ffmpeg-vapoursynth-lib-rename.patch": "ffd10506672d4cf0cdae315e3fcad2db30c7bc7b81e96e8f7f6c03cb058e5f22",
+    "packages/ffmpeg/f45/ffmpeg-vulkan-flip.patch": "1990d185041227586ab2c656d254b8416452510f3ca4bf1f8d1ca15bfde14c96",
+    "packages/ffmpeg/f45/ffmpeg-vulkan-legacy-directions.patch": "9c48717f3773d7206db07664847186e4577cf25baa04080acc1542d12c51e57d",
+    "packages/ffmpeg/f45/ffmpeg-vulkan-transpose.patch": "d2b2982049a3fa541a86dbbac3c400f5d9d80f7f018bb6bc6a59c9c6500acd0d",
+    "packages/ffmpeg/f45/ffmpeg.spec": "9eeac851b3d7e307c3b7a7ffdf9718ecec289f1dc2ea54b3a9299cc8edf68cdb",
+    "packages/ffmpeg/f45/sources": "03d6b0f374655ad6478694d2a9241d0cd9ae85e6ea365ab1b6d33e16989b36c4",
+    "packages/ffmpeg/ffmpeg-allow-decklink.patch": "d7c25fa28f026d226a7398989db8b8334dbcfa47b731f653ea938e58f87a1afb",
+    "packages/ffmpeg/ffmpeg-allow-fdk-aac-free.patch": "58fc0eb43dfac7c733c47e6f2bc08267b4f6431c643301661d65a107e7125833",
+    "packages/ffmpeg/ffmpeg-chromium.patch": "f79c0e3bd2faf7a9e78d267bd8ffc2829c7de5be3808e132c1467d94f027efdd",
+    "packages/ffmpeg/ffmpeg-codec-choice.patch": "703d15862fbfe1e0241ecc8a3d98c3c1fbf056b08e88b5a4051e7e69a9e8d498",
+    "packages/ffmpeg/ffmpeg-first-packet-headers.patch": "5f2688adf355b3a0a923bd98f1a35d18287b2734df7fba3901ef668442e8c90e",
+    "packages/ffmpeg/ffmpeg-fix-streamcopy-pts.patch": "b48e8d8e40a6640d39a7591eb3bea9759394daeb8ca674f2f4cc14381ef754e5",
+    "packages/ffmpeg/ffmpeg-openh264-flush-callback.patch": "c00c02d10e90fbf2c76dbff7883d18fccef1057f28be20317e0739a5ec88cfff",
+    "packages/ffmpeg/ffmpeg-v4l2-early-eof.patch": "8fa6dd7cb398c78f80a40ab94a18541be08a7cdfdd72f8e2a89fc1a9390ad8cb",
+    "packages/ffmpeg/ffmpeg-v4l2-mjpeg-decoder.patch": "eeff7982ad1a6e3a1795cc7b0fc09e0c366402f0972b7c5dd57a9f722f921334",
+    "packages/ffmpeg/ffmpeg-v4l2-mjpeg-encoder.patch": "0059516674db9c3e54340287c487540dd1992d310530816398a844a8c469cd64",
+    "packages/ffmpeg/ffmpeg-v4l2-mjpeg-size-change.patch": "2e55178e20532bcf4650d52aae42ad865c9628f6076b6dec3c2347e9ad35f0f2",
+    "packages/ffmpeg/ffmpeg-v4l2-output-color.patch": "e0370e43a7a248950e62a3ff3c45948c9567c3826851eff690ed0b26e21bb1a7",
+    "packages/ffmpeg/ffmpeg.spec": "46d77a22714a83250a9d66749a3197df99b082acd56c4bba9558cfde7657a3b6",
+    "packages/ffmpeg/sources": "2b4f5ef067f62bc7c9aad54760c3dc660685bbb3a718cd227954d725b8252e7d",
+    "packages/gstreamer1-plugins-base/0001-gstvideo-p210.diff": "15871d84d33b9afbb0e96ee43e849a11bc5ba776c2bdbf047ba264cf853ceea5",
+    "packages/gstreamer1-plugins-base/0001-missing-plugins-Remove-the-mpegaudioversion-field.patch": "4ad9a86d800aa8f529e0e5bdf3106e584b8033c8820f87699483cd82846505c6",
+    "packages/gstreamer1-plugins-base/gst-plugins-base-p216-p416.patch": "0cf96c087f5ab45ee218e39275451b0e4bcfd0dd0c31118bd50db5b9fab049dc",
+    "packages/gstreamer1-plugins-base/gstreamer1-plugins-base.spec": "50ef2d5b34cadf77d7f306deb3c680700dfc3e82caa350191507bb0edb4b11b1",
+    "packages/gstreamer1-plugins-base/sources": "c948dccb94c63f6ed150dd1738e880a2059982a21942025f4e845831dafdf469",
+    "packages/gstreamer1-plugins-good/0001-v4l2-add-ProRes-decoder-and-encoder.patch": "8f1cb50791f18fff8c636115797e7ba69330c3a286dd6bfd802ec1abe8a8100f",
+    "packages/gstreamer1-plugins-good/0002-v4l2videodec-switch-to-a-supported-capture-format-be.patch": "d4ac66f33375662712fd3303ade1add23143c868635714b54cee53f604117a43",
+    "packages/gstreamer1-plugins-good/0003-v4l2videoenc-offset-DTS-and-set-min-pts-when-B-frames.patch": "893ea938bbe98605062f77750932a2cafd50444394457e144872e20f5afe4c32",
+    "packages/gstreamer1-plugins-good/0004-v4l2videodec-register-JPEG-decoders-at-secondary-rank.patch": "6946271bac55871d211dce5771e5dc00ec738b9aaf07a87581cadb34c3d0ca80",
+    "packages/gstreamer1-plugins-good/0005-matroska-preserve-ProRes-profile-tags.patch": "962d3d8419e5a791c6e646cfca898be38bd8a143e4e6708939332541b468c271",
+    "packages/gstreamer1-plugins-good/0006-v4l2-decode-ProRes-alpha-planes.patch": "3589c37de642deeb1d613fb7f988683e42bd666bc02dd565a0dbd50630d61be1",
+    "packages/gstreamer1-plugins-good/0007-v4l2-preserve-mplane-output-plane-offsets.patch": "d73639fc0e2b053273d678ccf303cc9f466e5b319e65acdf646a7c900188fd6f",
+    "packages/gstreamer1-plugins-good/0008-v4l2proresenc-refresh-capture-size-after-output.patch": "1418194f8ee778610b6107d30aad06d8f21703b1eac458203ab9ad40aa9c5e86",
+    "packages/gstreamer1-plugins-good/0009-v4l2-copy-ProRes-rows-out-of-the-capture-buffer-befo.patch": "de09e099c2930c9bdfd030acfb97ac9d5ec8fd86141a6be2dae7b4fe3f796fc2",
+    "packages/gstreamer1-plugins-good/0010-matroska-keep-prores-timing.patch": "79d6a9b6f304b6d84ba6600b65202d614e9419e2c4b5f3c14e18841323925361",
+    "packages/gstreamer1-plugins-good/gst-plugins-good-p216-p416.patch": "d63383964bfeda0314c2962733c70f1344007cce2951802104fb6af88a19cabc",
+    "packages/gstreamer1-plugins-good/gstreamer-good.appdata.xml": "6d56f9a847e850ada288d653eae57b2516640761c10d179f274d054551d80a38",
+    "packages/gstreamer1-plugins-good/gstreamer1-plugins-good.spec": "62af4d8b27a31841e70977ec007ca4d4abf3c904d563bc9e6b62ba4f6378a721",
+    "packages/gstreamer1-plugins-good/sources": "b6ec6a98fd796537318cafa852c52aaaffb532bb4abaf073b9bdd33004dfcb97",
+    "packages/libva-v4l2-request-avd/60-aurora-vaapi.conf": "57561c64436f3de1f221e369f8761a457ebeecada101771b724ee45a7fcc5e2a",
+    "packages/libva-v4l2-request-avd/aurora-vaapi.sh": "59934048cc470e9e775399a77d062ff5af084293bf9c21139bfcbf52fb89acfd",
+    "packages/libva-v4l2-request-avd/libva-v4l2-request-avd.spec": "9df700d718b701f98eba33e3242c63c4e9e69dddfb072134ff178980ea493dd3",
+    "sources.json": "b0eb045b12747b4322bd4499be748e0e13800f40f215540fb55d462e7cb23cdd",
+    "tracking.json": "f4283afecf33994dbe48fb3b3d2bd43b24ba92a7aa24ac80b00afd875268d67c"
+  },
+  "runtime": {
+    "gstreamer1-plugins-base-1.28.10-1.fc45.aurora1.aarch64.rpm": "d168b45795ddb927ca09e3434fd671edc2646d5a7a4b675dc33e1688cbaec53d",
+    "qemu-user-static-aarch64-11.1.4-1.fc45.x86_64.rpm": "5520cea246d120d8f377e0f3d71665604312f875135dc6df37f7455462e37de5"
+  },
+  "sysroot_sha256": "c41da86f7a7ff5c97b5875911164036ffdda0e341d602862cfeda2f4d0c33e68",
+  "trial_spec": "475109f3076150737e4ca467db610e63a10a26f2259252154f0a3855c88e6f25"
+}
