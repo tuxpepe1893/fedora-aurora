@@ -3,9 +3,9 @@
 # aurora-silicon/linux compiles the kernel once for every distribution
 # (.github/workflows/kernel-dist.yml there). This recipe packages that build:
 # uname -r, the modules and their signatures are the same on each of them.
-# The published build of this commit, dist-release-7.4.0-aurora22:
-%global commit de3d42b76e4f3aaf6b47159955504a79853859b9
-%global krel 7.4.0-aurora22
+# The published build of this commit, dist-release-7.4.0-aurora24:
+%global commit 687a10678c403e57b4d6591b468db3b4397378e1
+%global krel 7.4.0-aurora24
 %global debug_package %{nil}
 # rpm's strip passes would rewrite each .ko and drop its signature, so they are
 # off; %%check verifies the signatures.
@@ -25,7 +25,7 @@
 Name: kernel-aurora
 Version: 7.4.0
 # aurora<build>.<packaging>: the second number is this recipe's own.
-Release: aurora22.1%{?dist}
+Release: aurora24.1%{?dist}
 Summary: Aurora kernel for Apple Silicon Macs
 License: GPL-2.0-only
 URL: https://github.com/aurora-silicon/linux
@@ -541,6 +541,10 @@ fi
 %endif
 
 %changelog
+* Sun Dec 27 2026 Aurora Silicon <hey@djdev.me> - 7.4.0-aurora24.1
+- Linux 7.4, from aurora-silicon/linux at 687a106.
+- Wi-Fi on the MacBook Neo no longer drops when a download starts.
+
 * Sat Dec 26 2026 Aurora Silicon <hey@djdev.me> - 7.4.0-aurora22.1
 - Linux 7.4, from aurora-silicon/linux at de3d42b.
 - Package the kernel that aurora-silicon/linux builds once for every
