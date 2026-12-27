@@ -287,7 +287,7 @@ fi
 
 %else
 # The owner SPRR build needs a separately pinned kernel and APFS sources.
-%define commit 0e986a34ad06210395f66c863c37d58d7d0e58bb
+%define commit 93c485495aef88b93b70aa1469074dd1d1f05a13
 %define apfs_commit 869600616d014b875442df488d4f043343eaca31
 %define krel %{version}-%{release}.aarch64
 %global debug_package %{nil}
@@ -304,7 +304,7 @@ fi
 %global ctxr_execmem 1
 Name: kernel-aurora
 Version: 7.4.0
-Release: 95%{?dist}.aurora.sprr
+Release: 96.j715trial1%{?dist}.aurora.sprr
 Summary: Aurora kernel for Apple Silicon Macs
 License: GPL-2.0-only
 URL: https://github.com/aurora-silicon/linux
@@ -541,6 +541,10 @@ fi
 %endif
 
 %changelog
+* Sun Dec 27 2026 David Tal <95068538+tuxpepe1893@users.noreply.github.com> - 7.4.0-96.j715trial1.aurora.sprr
+- Pin the opt-in J715 integration at 93c485495aef and keep the read-only
+  EFI snapshot in the owner profile. The standard build remains aurora24.
+
 * Sun Dec 27 2026 Aurora Silicon <hey@djdev.me> - 7.4.0-aurora24.1
 - Linux 7.4, from aurora-silicon/linux at 687a106.
 - Wi-Fi on the MacBook Neo no longer drops when a download starts.
