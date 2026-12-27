@@ -1,10 +1,14 @@
-# J715 Fedora 45 testing repository
+# Historical J715 Fedora 45 ProRes release
 
-This opt-in overlay publishes one GStreamer change for the Apple ProRes encoder. The driver finalizes the coded buffer size after the raw input format is selected. The patch refreshes that size before GStreamer allocates its pool. Only **gstreamer1-plugins-good** and **gstreamer1-plugins-good-qt6** are in the binary index. The Qt6 subpackage requires the exact main package release. All boot components stay outside the feed.
+**Do not publish or restore this snapshot over a newer package set.** The instructions below document the two-package release only. Its immutable `release.sha256` has SHA-256 `74504138d6e909d5686b2d78834721d4ea79aaa1e9072fff1c4eaed25ab39682`. Both aarch64 packages are version `1.28.10-2.fc45.aurora3~local1`. The manifest also lists one source RPM.
+
+The separately reviewed [public baseline](../j715-feed-audit/README.md) contains 27 signed binaries including kernel release 95 and no source RPM. Keep the releases separate. A mismatch with this historical pin is expected for that baseline. Never refresh the historical pin to silence a check.
+
+This historical overlay packaged one GStreamer change for the Apple ProRes encoder. The driver finalizes the coded buffer size after the raw input format is selected. The patch refreshes that size before GStreamer allocates its pool. Only **gstreamer1-plugins-good** and **gstreamer1-plugins-good-qt6** are in the binary index. The Qt6 subpackage requires the exact main package release. This snapshot excluded all boot components.
 
 The submitted recipe is [26e6ec5b](https://github.com/tuxpepe1893/fedora-aurora/commit/26e6ec5b963ea81834815e2c817db55b4374e8d7). The local source RPM adds `~local1` to the release so a subsequent official `.aurora3` sorts higher. The definition uses the same priority as Aurora on this Fedora 45 installation. It pins the package names and enables both package and metadata signature verification. Other installations must opt in. For a package rollback, disable this repository and reinstall the matching pair from the signed Aurora repository or a verified offline copy. Republishing older repository contents cannot revert installed software.
 
-The [public repository](https://j715-fedora-testing.tatikashvilid.workers.dev/) and its [disabled repository definition](https://j715-fedora-testing.tatikashvilid.workers.dev/j715-testing.repo) are served by Cloudflare. Compare release.sha256 with the signed manifest from the public service. The scheduled workflow runs check-live.py to compare the key, manifest, package inventory and signed repository index against the pinned release. After a reviewed publication or rollback, update release.sha256 and the input baseline together. Keep the previous manifest digest for recovery.
+The [scheduled readback](check-live.py) compares the public service's key, signed manifest and repository index with this historical release. Preserve the original manifest and its input baseline together. Review each later release against its own independently recorded digest and disabled repository definition.
 
 ## Verify the inputs
 
