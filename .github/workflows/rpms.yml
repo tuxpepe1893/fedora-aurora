@@ -122,13 +122,13 @@ jobs:
           !contains(fromJSON('["aurora-flatpak-gl","libva-v4l2-request-avd","mil-hwx-compiler"]'), matrix.package) &&
           ((github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')) ||
            (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.type == 'User' && github.actor != 'dependabot[bot]')) &&
-          matrix.package == 'mesa-aurora' && 'ubicloud-standard-30-arm' ||
+          (matrix.package == 'mesa-aurora' || matrix.package == 'kernel-aurora' && matrix.release == '44') && 'ubicloud-standard-30-arm' ||
           vars.AURORA_NAMESPACE_CI == 'on' && github.repository == 'aurora-silicon/fedora-aurora' &&
           !matrix.producer &&
           !contains(fromJSON('["aurora-flatpak-gl","libva-v4l2-request-avd","mil-hwx-compiler"]'), matrix.package) &&
           ((github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')) ||
            (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.type == 'User' && github.actor != 'dependabot[bot]')) &&
-          (matrix.package == 'mesa-aurora' && 'nscloud-ubuntu-24.04-arm64-32x64' || 'namespace-profile-linux-arm64-8x16') || 'ubuntu-24.04-arm' }}
+          ((matrix.package == 'mesa-aurora' || matrix.package == 'kernel-aurora' && matrix.release == '44') && 'nscloud-ubuntu-24.04-arm64-32x64' || 'namespace-profile-linux-arm64-8x16') || 'ubuntu-24.04-arm' }}
     timeout-minutes: 180
     permissions:
       contents: read
@@ -196,12 +196,22 @@ jobs:
       # aurora-silicon/linux compiles the kernel once for every distribution.
       # fetch-sources.py checked the digest; this checks who built it.
       - name: Verify the shared kernel build
-        if: matrix.package == 'kernel-aurora'
+        if: steps.reuse.outputs.reused != 'true' && matrix.package == 'kernel-aurora'
         env:
           GH_TOKEN: ${{ github.token }}
+          RELEASE: ${{ matrix.release }}
         run: |
           set -euo pipefail
-          release=$(jq -er '."kernel-aurora".payload_release' sources.json)
+          # Fedora 44 stays on 7.3, which its recipe compiles from source.
+          release=$(python3 - <<'PY'
+          import os, sys
+          sys.path.insert(0, 'scripts')
+          import fedoralib
+          pin = fedoralib.sources('.', int(os.environ['RELEASE']))['kernel-aurora']
+          print(pin['payload_release'] if os.environ['RELEASE'] != '44' else pin.get('payload_release', ''))
+          PY
+          )
+          if [[ -z $release && $RELEASE == 44 ]]; then exit 0; fi
           gh attestation verify "cache/sources/kernel-dist-$release.tar.xz" --repo aurora-silicon/linux \
             --source-ref refs/heads/main --deny-self-hosted-runners \
             --signer-workflow aurora-silicon/linux/.github/workflows/kernel-dist.yml

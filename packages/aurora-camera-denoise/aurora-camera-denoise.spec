@@ -1,7 +1,7 @@
 %global commit f783f6916b753726221c7dc55e79c1adc1ac574d
 Name: aurora-camera-denoise
 Version: 0.1.0
-Release: 19%{?dist}.j715msr20.2
+Release: 20%{?dist}.j715msr20.2
 Summary: Noise filter for the built-in camera on Apple silicon
 License: MIT
 URL: https://github.com/aurora-silicon/camera-denoise
@@ -13,6 +13,8 @@ Patch003: mock.patch
 # Framing is already in f783f691. Retain the variable-rate and retry changes.
 Patch004: variable-rate-19.patch
 Patch005: camera-retry-after-rate.patch
+# https://github.com/aurora-silicon/camera-denoise/pull/52
+Patch006: 0001-wireplumber-deny-hidden-raw-cameras-before-portal.patch
 ExclusiveArch: aarch64
 BuildRequires: gcc gcc-c++ meson ninja-build pkgconf-pkg-config systemd-rpm-macros
 BuildRequires: pkgconfig(opencv4) >= 4.8
@@ -91,6 +93,9 @@ install -Dm644 %{SOURCE1} %{buildroot}%{_userpresetdir}/80-aurora-camera-denoise
 %{_datadir}/aurora-camera-denoise/framing/
 
 %changelog
+* Mon Dec 28 2026 Ryan Murray <ryan@aurorasilicon.org> - 0.1.0-20
+- Keep Firefox from crashing when the user allows the camera (camera-denoise#52).
+
 * Mon Dec 21 2026 Ryan Murray <ryan@aurorasilicon.org> - 0.1.0-19
 - Update to 3e8792dd for low-light filtering and WirePlumber portal isolation.
 

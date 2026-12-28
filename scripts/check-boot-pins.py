@@ -60,7 +60,7 @@ def recipe_spec(name, release, repo=ROOT):
     """The spec build-rpm builds NAME from for Fedora RELEASE."""
     spec = repo / 'packages' / name / f'{name}.spec'
     overlay = repo / 'packages' / name / f'f{release}' / f'{name}.spec'
-    return overlay if str(release) != '44' and overlay.is_file() else spec
+    return overlay if overlay.is_file() else spec
 
 
 def recipe_evr(name, release, repo=ROOT):

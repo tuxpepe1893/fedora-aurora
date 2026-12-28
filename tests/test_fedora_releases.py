@@ -163,9 +163,23 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(updatelib.next_snapshot_tag(tags, fedoralib.prefix(44), '20261102'), 'testing-20261102.8')
         self.assertEqual(updatelib.next_snapshot_tag(tags, fedoralib.prefix(45), '20261102'), 'testing-f45-20261102.100')
 
+    def test_fedora_44_keeps_the_kernel_series_it_was_frozen_with(self):
+        old, new = (fedoralib.sources(ROOT, release)['kernel-aurora'] for release in (44, 45))
+        self.assertEqual(old['version'], '7.3.0')
+        self.assertNotIn('payload_release', old)
+        self.assertIn('payload_release', new)
+        for release, pin in ((44, old), (45, new)):
+            spec = fedoralib.recipe_files(ROOT, 'kernel-aurora', release)['kernel-aurora.spec'].read_text()
+            self.assertIn(f"%global commit {pin['commit']}\n", spec)
+            self.assertIn(f"\nVersion: {pin['version']}\n", spec)
+        # The newer recipe must not pick up anything from the older one.
+        self.assertFalse([path for path in fedoralib.recipe_files(ROOT, 'kernel-aurora', 45).values()
+                          if path.parent.name == 'f44'])
+
     def test_fedora45_uses_existing_graphics_and_mutter_sources_without_changing_44(self):
         old, new = fedoralib.sources(ROOT, 44), fedoralib.sources(ROOT, 45)
-        self.assertEqual(old, json.loads((ROOT / 'sources.json').read_text()))
+        root = json.loads((ROOT / 'sources.json').read_text())
+        self.assertEqual({name for name in root if old[name] != root[name]}, {'kernel-aurora'})
         # Fedora 45 Mesa tracks the same aurora-wip pin as Fedora 44.
         self.assertEqual(new['mesa-aurora'], old['mesa-aurora'])
         self.assertEqual(new['mesa-aurora'], new['mesa-aurora-fex-guest'])

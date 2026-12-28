@@ -131,11 +131,10 @@ def changed_snapshot_recipes(root, snapshot, fedora):
     base = f'refs/tags/{snapshot}'
     previous = lib.json_at(root, base, 'sources.json')
     overlay = f'f{fedora}'
-    if fedora != 44:
-        base_files = lib.git(root, 'ls-tree', '-r', '--name-only', '-z', base, '--', 'packages')
-        for path in base_files.split('\0'):
-            if re.fullmatch(rf'packages/[^/]+/{overlay}/sources\.json', path):
-                previous.update(lib.json_at(root, base, path))
+    base_files = lib.git(root, 'ls-tree', '-r', '--name-only', '-z', base, '--', 'packages')
+    for path in base_files.split('\0'):
+        if re.fullmatch(rf'packages/[^/]+/{overlay}/sources\.json', path):
+            previous.update(lib.json_at(root, base, path))
     current = fedoralib.sources(root, fedora)
     changed = {name for name in previous.keys() | current.keys() if previous.get(name) != current.get(name)}
     if 'mesa-aurora' in changed:
@@ -145,9 +144,9 @@ def changed_snapshot_recipes(root, snapshot, fedora):
         parts = path.split('/')
         if len(parts) == 3:
             _, name, filename = parts
-            if fedora == 44 or not (root / 'packages' / name / overlay / filename).is_file():
+            if not (root / 'packages' / name / overlay / filename).is_file():
                 changed.add(name)
-        elif fedora != 44 and len(parts) == 4 and parts[2] == overlay:
+        elif len(parts) == 4 and parts[2] == overlay:
             changed.add(parts[1])
     return changed
 

@@ -48,7 +48,7 @@ def recipe_files(root, name, fedora=44):
     directory = Path(root) / 'packages' / name
     files = {p.name: p for p in directory.iterdir() if p.is_file()}
     overlay = directory / f'f{release(fedora)}'
-    if fedora != 44 and overlay.is_dir():
+    if overlay.is_dir():
         files.update({p.name: p for p in overlay.iterdir() if p.is_file()})
     return files
 
@@ -62,7 +62,6 @@ def recipe_inputs(root, name, fedora=44):
 def sources(root, fedora=44):
     fedora = release(fedora)
     pins = json.loads((Path(root) / 'sources.json').read_text())
-    if release(fedora) != 44:
-        for path in sorted((Path(root) / 'packages').glob(f'*/f{fedora}/sources.json')):
-            pins.update(json.loads(path.read_text()))
+    for path in sorted((Path(root) / 'packages').glob(f'*/f{fedora}/sources.json')):
+        pins.update(json.loads(path.read_text()))
     return pins

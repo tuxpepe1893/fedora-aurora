@@ -176,7 +176,7 @@ def main():
                 continue
             # build-rpm builds a release from packages/<name>/f<release>/ when that overlay has the spec.
             spec = specs[name].parent / f'f{release}' / specs[name].name
-            ours = spec_evr(spec if release != '44' and spec.is_file() else specs[name], release)
+            ours = spec_evr(spec if spec.is_file() else specs[name], release)
             if not ours[1] or not ours[2] or '%' in ''.join(ours):
                 # Version taken from another package at build time (for example
                 # mesa-aurora's); that package is checked itself.

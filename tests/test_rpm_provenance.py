@@ -50,7 +50,7 @@ class TestRpmProvenance(unittest.TestCase):
         workflow = (Path(__file__).resolve().parents[1] / provenance.WORKFLOW).read_text()
         # The kernel is no longer compiled here, so only Mesa builds on it; the kernels published from it still verify.
         self.assertEqual(workflow.count(big['labels'][0]), 1)
-        self.assertIn(f"(matrix.package == 'mesa-aurora' && '{big['labels'][0]}' || ", workflow)
+        self.assertIn(f"((matrix.package == 'mesa-aurora' || matrix.package == 'kernel-aurora' && matrix.release == '44') && '{big['labels'][0]}' || ", workflow)
         ubicloud = JOB | {
             'runner_group_name': 'Default', 'runner_group_id': 1, 'runner_name': 'gr' + 'a1' * 12,
             'labels': ['ubicloud-standard-16-arm'],

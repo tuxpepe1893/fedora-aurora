@@ -216,6 +216,13 @@ class WorkflowTests(unittest.TestCase):
     def test_the_build_runs_unless_the_reuse_succeeded(self):
         self.assertIn("if: steps.reuse.outputs.reused != 'true'\n", self.step('RPMs natively\n'))
 
+    def test_no_step_needs_a_source_archive_after_a_reuse(self):
+        # The fetch steps don't run then, so nothing is in cache/sources.
+        for step in self.steps:
+            if re.search(r'run:.*cache/sources', step, re.S):
+                with self.subTest(step=step.splitlines()[0]):
+                    self.assertRegex(step, r"if: .*steps\.reuse\.outputs\.reused != 'true'")
+
     def test_every_package_with_a_compiler_cache_is_excluded(self):
         condition, = [line for line in self.step('id: ccache\n').splitlines() if line.strip().startswith('if:')]
         cached = json.loads(re.search(r"fromJSON\('(\[[^']+\])'\), matrix\.package", condition).group(1))
