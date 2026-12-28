@@ -1,7 +1,7 @@
-%global commit 7539339d63775dad4ef89108244961bd386d8e6d
+%global commit 30dc92782e53c094a1cd8851ea542b3d4adb8c69
 Name: aurora-audio
 Version: 4.1
-Release: 37%{?dist}
+Release: 38%{?dist}
 Summary: Aurora Apple Silicon audio profiles
 License: MIT
 URL: https://github.com/aurora-silicon/asahi-audio
@@ -152,6 +152,9 @@ cp -a legacy-speakers/. %{buildroot}/
 %{_datadir}/aurora-audio/
 
 %changelog
+* Mon Dec 28 2026 David Tal <95068538+tuxpepe1893@users.noreply.github.com> - 4.1-38
+- Update to asahi-audio 30dc92782e53 (no raw speaker node in Pro Audio, asahi-audio#80).
+
 * Wed Dec 23 2026 Ryan Murray <ryan@aurorasilicon.org> - 4.1-37
 - Move to asahi-audio 7539339d: a stored speaker volume of 0 stays silent after
   an audio restart instead of coming back at half volume (asahi-audio#77), and

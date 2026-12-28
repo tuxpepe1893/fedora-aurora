@@ -143,19 +143,19 @@
   },
   "aurora-audio": {
     "repository": "https://github.com/aurora-silicon/asahi-audio",
-    "commit": "7539339d63775dad4ef89108244961bd386d8e6d",
+    "commit": "30dc92782e53c094a1cd8851ea542b3d4adb8c69",
     "version": "4.1",
-    "source_url": "https://codeload.github.com/aurora-silicon/asahi-audio/tar.gz/7539339d63775dad4ef89108244961bd386d8e6d",
-    "archive_root": "asahi-audio-7539339d63775dad4ef89108244961bd386d8e6d",
-    "sha256": "8ebfbb5949a8acc97d1e2aaebb8532aaf2d88efa24b96bacad99daf4bb8a9cee"
+    "source_url": "https://codeload.github.com/aurora-silicon/asahi-audio/tar.gz/30dc92782e53c094a1cd8851ea542b3d4adb8c69",
+    "archive_root": "asahi-audio-30dc92782e53c094a1cd8851ea542b3d4adb8c69",
+    "sha256": "39f58978dc806b72223b8e07e10713e88fc43371cd1eea87cc6be8e903e4ec4c"
   },
   "aurora-bless": {
     "repository": "https://github.com/aurora-silicon/aurora-bless",
-    "commit": "d395240bc16a6ca38567036e0f5ad2829763c6e8",
+    "commit": "cb3f0c2e666f7e99a36afaa5485ecc7082a8af7f",
     "version": "0.4.4",
-    "source_url": "https://codeload.github.com/aurora-silicon/aurora-bless/tar.gz/d395240bc16a6ca38567036e0f5ad2829763c6e8",
-    "archive_root": "aurora-bless-d395240bc16a6ca38567036e0f5ad2829763c6e8",
-    "sha256": "287607381c36cb9253a144a1178b9e96c4fa17b27c97c6ae79b501b456f279a6"
+    "source_url": "https://codeload.github.com/aurora-silicon/aurora-bless/tar.gz/cb3f0c2e666f7e99a36afaa5485ecc7082a8af7f",
+    "archive_root": "aurora-bless-cb3f0c2e666f7e99a36afaa5485ecc7082a8af7f",
+    "sha256": "353e6b7a36e7267874e536fee82247fbdf7de6f8400ce3946cce4bdd7976fe72"
   },
   "aurora-neo-platform-config": {
     "repository": "https://github.com/aurora-silicon/aurora-neo-platform-config",
@@ -414,19 +414,19 @@
   },
   "aurora-kbd-light": {
     "repository": "https://github.com/aurora-silicon/kbd-light",
-    "commit": "527fb60857adc461c24db355fc0f6934c88ff019",
+    "commit": "4770718307f2ecc74996eee00407b2d80aab0702",
     "version": "0.1.0",
-    "source_url": "https://codeload.github.com/aurora-silicon/kbd-light/tar.gz/527fb60857adc461c24db355fc0f6934c88ff019",
-    "archive_root": "kbd-light-527fb60857adc461c24db355fc0f6934c88ff019",
-    "sha256": "d574bf07f3bb51250c43ec41a41c85e2fea9dfaf584c59a01983d7ccb1f2c06e"
+    "source_url": "https://codeload.github.com/aurora-silicon/kbd-light/tar.gz/4770718307f2ecc74996eee00407b2d80aab0702",
+    "archive_root": "kbd-light-4770718307f2ecc74996eee00407b2d80aab0702",
+    "sha256": "b083b476f3ca5bfba7979745bc063cf6c7b5c18778540a17ac0e64df1ef73fbb"
   },
   "aurora-xart": {
     "repository": "https://github.com/aurora-silicon/aurora-xart",
-    "commit": "62075a898a1cbf44a6de28a6c561a82421c84870",
+    "commit": "d36becb954d5a5dae431ae32fb8bfe49db772ed0",
     "version": "0.2.0",
-    "source_url": "https://codeload.github.com/aurora-silicon/aurora-xart/tar.gz/62075a898a1cbf44a6de28a6c561a82421c84870",
-    "archive_root": "aurora-xart-62075a898a1cbf44a6de28a6c561a82421c84870",
-    "sha256": "aca38a9f3c3b9a9d85654090932ad2367eacbe1f7f9e0fdf7d5351328acb8085"
+    "source_url": "https://codeload.github.com/aurora-silicon/aurora-xart/tar.gz/d36becb954d5a5dae431ae32fb8bfe49db772ed0",
+    "archive_root": "aurora-xart-d36becb954d5a5dae431ae32fb8bfe49db772ed0",
+    "sha256": "d18b1eb858bd3c016a0715505c74da77a0e6ba65fa5340ab9e85887e9ee90b80"
   },
   "plymouth": {
     "repository": "https://gitlab.freedesktop.org/plymouth/plymouth",

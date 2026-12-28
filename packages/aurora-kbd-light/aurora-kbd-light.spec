@@ -1,7 +1,7 @@
-%global commit 527fb60857adc461c24db355fc0f6934c88ff019
+%global commit 4770718307f2ecc74996eee00407b2d80aab0702
 Name: aurora-kbd-light
 Version: 0.1.0
-Release: 9%{?dist}
+Release: 10%{?dist}
 Summary: Keyboard backlight and display brightness that follow the ambient light sensor
 License: MIT
 URL: https://github.com/aurora-silicon/kbd-light
@@ -64,10 +64,14 @@ systemctl --no-reload --global --preset-mode=enable-only preset aurora-display-l
 %{_presetdir}/80-aurora-kbd-light.preset
 %{_userpresetdir}/80-aurora-display-light.preset
 %{_udevrulesdir}/90-aurora-kbd-light.rules
+%{_datadir}/polkit-1/actions/org.aurorasilicon.kbd-light.policy
 %{_prefix}/lib/aurora-kbd-light/unlock-light
 %{_prefix}/lib/dracut/modules.d/95aurora-kbd-light/
 
 %changelog
+* Mon Dec 28 2026 David Tal <95068538+tuxpepe1893@users.noreply.github.com> - 0.1.0-10
+- Update to kbd-light 4770718307f2 (+11 commits incl. display-light lid settle) and ship polkit policy file.
+
 * Thu Dec 24 2026 Ryan Murray <ryan@aurorasilicon.org> - 0.1.0-9
 - Set the right brightness in Plasma with a KWin whose brightness steps look even
 

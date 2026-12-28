@@ -607,13 +607,13 @@ strings "$vulkan_driver" | grep -F "Mesa " | grep -F "(git-$(echo %{commit} | cu
   requires, so mesa-aurora-filesystem can replace Fedora's package in the
   KDE and GNOME images.
 
+* Sun Nov 01 2026 Aurora Silicon <hey@djdev.me> - 26.3.0-15
+- Own the Mesa driver filesystem and replace Fedora's stock mesa-filesystem.
+
 * Sat Oct 31 2026 Ryan Murray <ryan@aurorasilicon.org> - 26.3.0-14
 - Track aurora-silicon/mesa aurora-wip at c208afc.
 - Upstream head: Merge pull request #126 from aurora-silicon/aurora/kernel-identity
 - Accept the "aurora" kernel DRM name next to "asahi" and ship aurora_dri.so.
-
-* Sun Nov 01 2026 Aurora Silicon <hey@djdev.me> - 26.3.0-15
-- Own the Mesa driver filesystem and replace Fedora's stock mesa-filesystem.
 
 * Sat Oct 31 2026 Ryan Murray <ryan@aurorasilicon.org> - 26.3.0-13
 - Rebuild in lockstep with the mesa-aurora-fex-guest upgrade fix.

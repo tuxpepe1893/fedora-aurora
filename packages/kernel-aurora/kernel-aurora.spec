@@ -287,8 +287,8 @@ fi
 
 %else
 # The owner SPRR build needs a separately pinned kernel and APFS sources.
-%define commit ee35748841861b76c47181e8ebe386cd45755ae7
-%define apfs_commit 869600616d014b875442df488d4f043343eaca31
+%define commit 225b0f6f0bac39e53aae031013cafc9abd447480
+%define apfs_commit aa804d0d89a93cdd6937ebf0e5dc0c6322e55884
 %define krel %{version}-%{release}.aarch64
 %global debug_package %{nil}
 # modules_install signs every module (CONFIG_MODULE_SIG_ALL) after
@@ -304,7 +304,7 @@ fi
 %global ctxr_execmem 1
 Name: kernel-aurora
 Version: 7.4.0
-Release: 97.j715trial1%{?dist}.aurora.sprr
+Release: 98.j715trial1%{?dist}.aurora.sprr
 Summary: Aurora kernel for Apple Silicon Macs
 License: GPL-2.0-only
 URL: https://github.com/aurora-silicon/linux
@@ -421,7 +421,9 @@ export ARCH=arm64 RUSTC_BOOTSTRAP=1
 export RUST_LIB_SRC=/usr/lib/rustlib/src/rust/library
 echo "Kernel build parallelism: %{?_smp_mflags} (smp_build_ncpus=%{?_smp_build_ncpus}, nproc=$(nproc))"
 # Build the pinned, corrected generator. It independently compiles its fixtures.
-python3 tools/aurora-bindgen/build.py --output-dir "$PWD/private-bindgen"
+if [ ! -x "$PWD/private-bindgen/rust-bindgen-0.73.2/target/release/bindgen" ]; then
+  python3 tools/aurora-bindgen/build.py --output-dir "$PWD/private-bindgen" --jobs "%{?_smp_build_ncpus}%{!?_smp_build_ncpus:1}"
+fi
 export BINDGEN="$PWD/private-bindgen/rust-bindgen-0.73.2/target/release/bindgen"
 # When CCACHE_DIR is set, use single-word ccache symlinks so rust/Makefile's
 # -Clinker=$(HOSTCC) does not split a multi-word "ccache clang" command.
@@ -541,6 +543,11 @@ fi
 %endif
 
 %changelog
+* Mon Dec 28 2026 David Tal <95068538+tuxpepe1893@users.noreply.github.com> - 7.4.0-98.j715trial1.aurora.sprr
+- Pin the opt-in J715 SPRR kernel to linux 225b0f6f0bac (includes DART
+  skip_wake fix 93c485495aef for apple_gl2_ptmon RETYPE busy panics) and
+  apfs aa804d0d89a9; pass --jobs to aurora-bindgen build.
+
 * Sun Dec 27 2026 J715 integration <integration@j715.invalid> - 7.4.0-97.j715trial1.aurora.sprr
 - Pin the opt-in J715 SPRR kernel to the ee3574884186 checkpoint.
 

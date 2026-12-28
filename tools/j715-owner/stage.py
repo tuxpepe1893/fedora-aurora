@@ -11,8 +11,8 @@ import tarfile
 
 ROOT = Path(__file__).resolve().parents[2]
 AURA = 'e64e651316b3a4ac20b172d1881151340b9e6d18'
-PLATFORM = '11ba20ac05ac4525920ab60761b7246132ebaa32'
-UBOOT = 'd417229fb23c9c8a24a634a62eeb4876ae5e4547'
+PLATFORM = '6776b9415fb31cb40644d80a1045dd8d1bd4ee5a'
+UBOOT = '487974e105e4c045f2bc0b966c81620621deb32e'
 TREES = {
     'update-aura':'dfd4dde994a7af0fbd87bb8b8e6f7b7253ef4a81',
     'aura':'05a8053fc7ab9c8fc3e67674375166077145d05a',
@@ -25,7 +25,7 @@ VERSIONS = {
     'aura':'1.0.0~b23.2-7.j715owner1%{?dist}',
     'aurora-secboot':'0.1.13-31.j715owner1%{?dist}',
     'update-aura':'20261124-46.j715owner1%{?dist}.aurora',
-    'uboot-aurora':'2026.07-37.j715owner1%{?dist}',
+    'uboot-aurora':'2026.07-38.j715owner1%{?dist}',
 }
 VERSIONS['aura-owner-stage2'] = VERSIONS['aura']
 

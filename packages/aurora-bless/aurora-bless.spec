@@ -1,7 +1,7 @@
-%global commit d395240bc16a6ca38567036e0f5ad2829763c6e8
+%global commit cb3f0c2e666f7e99a36afaa5485ecc7082a8af7f
 Name: aurora-bless
 Version: 0.4.4
-Release: 15%{?dist}
+Release: 16%{?dist}
 Summary: Apple Silicon startup volume selector with Neo NVRAM support
 License: MIT
 URL: https://github.com/aurora-silicon/aurora-bless
@@ -147,6 +147,9 @@ install -Dm644 aurora-wifisync/etc/udev/rules.d/96-aurora-wifisync.rules %{build
 %{_udevrulesdir}/90-aurora-panel-nits.rules
 
 %changelog
+* Mon Dec 28 2026 David Tal <95068538+tuxpepe1893@users.noreply.github.com> - 0.4.4-16
+- Update to aurora-bless cb3f0c2e666f (PR #34 nvram v3 interrupted-write & PR #35 wifisync fixes).
+
 * Mon Dec 21 2026 Ryan Murray <ryan@aurorasilicon.org> - 0.4.4-15
 - Update to d395240b. Set missing priorities on previously imported
   Wi-Fi profiles once and preserve later user changes.
