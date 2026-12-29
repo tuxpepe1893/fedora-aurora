@@ -287,7 +287,7 @@ fi
 
 %else
 # The owner SPRR build needs a separately pinned kernel and APFS sources.
-%define commit 8dc50524d1c7599379140f2b2c66245de9a52661
+%define commit 68bbf2afc50d83cce1a4edcc74c47e49a139ebd6
 %define apfs_commit f4209e3c95c6f212f50946d189b94f158d4fd14f
 %define krel %{version}-%{release}.aarch64
 %global debug_package %{nil}
@@ -304,7 +304,7 @@ fi
 %global ctxr_execmem 1
 Name: kernel-aurora
 Version: 7.4.0
-Release: 99.j715trial1%{?dist}.aurora.sprr
+Release: 100%{?dist}.aurora.sprr
 Summary: Aurora kernel for Apple Silicon Macs
 License: GPL-2.0-only
 URL: https://github.com/aurora-silicon/linux
@@ -543,6 +543,12 @@ fi
 %endif
 
 %changelog
+* Tue Dec 29 2026 David Tal <95068538+tuxpepe1893@users.noreply.github.com> - 7.4.0-100.aurora.sprr
+- Update the J715 SPRR kernel pin to 68bbf2afc50d (includes upstream #9043
+  fanless die-temperature limits and SMC thermal-pressure sleep power cut,
+  #7115 T8132 USB3/USB4, #8993 CLPC low-power GPU cap, and #9040 Asahi GC
+  stall fix) with APFS f4209e3c95c6.
+
 * Tue Dec 29 2026 J715 integration <integration@j715.invalid> - 7.4.0-99.j715trial1.aurora.sprr
 - Build the opt-in J715 kernel from 8dc50524d1c7 with APFS f4209e3c95c6.
 

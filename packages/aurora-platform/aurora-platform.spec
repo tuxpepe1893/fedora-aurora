@@ -3,7 +3,7 @@
 
 Name: aurora-platform
 Version: 44
-Release: 105%{?dist}
+Release: 106%{?dist}
 Summary: Aurora Apple Silicon hardware stack
 License: MIT
 URL: https://github.com/aurora-silicon/fedora-aurora
@@ -109,6 +109,7 @@ Source199: aurora-precheck.conf
 Source200: aurora-sysroot.conf
 Source201: aurora-unlock.conf
 Source202: aurora-mounted.conf
+Source203: 90-aurora-verified-root.preset
 
 %description
 Aurora Apple Silicon hardware stack.
@@ -382,6 +383,7 @@ install -Dm755 %{SOURCE125} %{buildroot}%{_prefix}/lib/dracut/modules.d/99aurora
 # aurora-verified-root (opt-in verified read-only dm-verity A/B root)
 install -Dm755 %{SOURCE190} %{buildroot}%{_bindir}/aurora-verified-root
 install -Dm644 %{SOURCE191} %{buildroot}%{_unitdir}/aurora-verified-root-commit.service
+install -Dm644 %{SOURCE203} %{buildroot}%{_presetdir}/90-aurora-verified-root.preset
 install -Dm644 %{SOURCE192} %{buildroot}%{_docdir}/aurora-verified-root/README.md
 install -Dm755 %{SOURCE193} %{buildroot}%{_prefix}/lib/dracut/modules.d/95aurora-verified-root/module-setup.sh
 install -Dm755 %{SOURCE194} %{buildroot}%{_prefix}/lib/dracut/modules.d/95aurora-verified-root/aurora-verified-root-select
@@ -590,6 +592,7 @@ fi
 %files -n aurora-verified-root
 %{_bindir}/aurora-verified-root
 %{_unitdir}/aurora-verified-root-commit.service
+%{_presetdir}/90-aurora-verified-root.preset
 %dir %{_docdir}/aurora-verified-root
 %{_docdir}/aurora-verified-root/README.md
 %dir %{_prefix}/lib/dracut/modules.d/95aurora-verified-root
@@ -607,6 +610,10 @@ fi
 %dir %attr(0700,root,root) %{_sharedstatedir}/aurora/verified-root
 
 %changelog
+* Tue Dec 29 2026 David Tal <95068538+tuxpepe1893@users.noreply.github.com> - 44-106
+- Sync hardened aurora-verified-root CLI, dracut module, and systemd preset
+  from aurora-platform 2113e8c8 (PR #247).
+
 * Tue Dec 29 2026 J715 integration <integration@j715.invalid> - 44-105
 - Merge upstream 44-102 memory defaults alongside the optional verified-root
   files, session protection and kdump configuration.

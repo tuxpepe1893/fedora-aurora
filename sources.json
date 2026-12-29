@@ -473,12 +473,12 @@
     "sha256": "4d03518d694df39e427bc8ed1137621edf53507f9442044350fdf19657d0599b"
   },
   "aurora-kbd-light": {
-    "repository": "https://github.com/aurora-silicon/kbd-light",
-    "commit": "8091852810ecc60f979eafefcf902a92bf5ab74a",
+    "repository": "https://github.com/tuxpepe1893/kbd-light",
+    "commit": "baf09f50c16c4d2f4d7bc41f829012b3b2b1362f",
     "version": "0.1.0",
-    "source_url": "https://codeload.github.com/aurora-silicon/kbd-light/tar.gz/8091852810ecc60f979eafefcf902a92bf5ab74a",
-    "archive_root": "kbd-light-8091852810ecc60f979eafefcf902a92bf5ab74a",
-    "sha256": "854771a5d2e4e642e034dfe21fcaf9f303b16b7724905b69b1f2d5025967e4eb"
+    "source_url": "https://codeload.github.com/tuxpepe1893/kbd-light/tar.gz/baf09f50c16c4d2f4d7bc41f829012b3b2b1362f",
+    "archive_root": "kbd-light-baf09f50c16c4d2f4d7bc41f829012b3b2b1362f",
+    "sha256": "89fcc2b4de4e073904acc07d98dbd68dba8a50dee0bb0516c2e1517f20f571b7"
   },
   "aurora-thermal-guard": {
     "repository": "https://github.com/tuxpepe1893/aurora-thermal-guard",
