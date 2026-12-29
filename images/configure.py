@@ -41,6 +41,8 @@ PACKAGES = {
         "aurora-firstboot", "aurora-secboot", "aurora-sep",
         # First boot needs Wi-Fi sync even when weak dependencies are disabled.
         "aurora-wifisync",
+        # The service detects fanless laptops at boot.
+        "aurora-thermal-guard",
         # Secure Enclave disk passwords: first boot seals an encrypted root to
         # the owner's password where the enclave can open it at boot.
         "aurora-sep-luks",
@@ -347,7 +349,7 @@ exit 0
     if text.count("\nexit 0\n") != 1:
         raise ValueError("upstream image configuration exit changed; review the integration")
     # Check the RPM's preset result inside the assembled image. A build must
-    # fail before exporting an image that will omit peripheral admission.
+    # fail before exporting an image with required services disabled.
     checks = '''
 # systemd applies every preset on the first boot, before / is writable, and
 # can change nothing then. Bring the image to its preset state now; the
@@ -451,6 +453,11 @@ done
 
 if [[ "$(systemctl is-enabled aurora-peripherals.service)" != enabled ]]; then
     echo 'Aurora peripheral admission must be enabled in the image' >&2
+    exit 1
+fi
+
+if [[ "$(systemctl is-enabled aurora-thermal-guard.service)" != enabled ]]; then
+    echo 'Aurora thermal guard must be enabled in the image' >&2
     exit 1
 fi
 

@@ -174,17 +174,18 @@ class ConfigureTests(unittest.TestCase):
                 self.assertEqual(json.loads((out / "aurora-image.json").read_text()), receipt)
         self.assertEqual(configure.git(self.source, "status", "--porcelain"), "")
 
-    def test_first_boot_wifi_is_required_in_every_image(self):
+    def test_first_boot_wifi_and_thermal_guard_are_required_in_every_image(self):
         for release in ("44", "45"):
             for profile in configure.PROFILES:
                 with self.subTest(release=release, profile=profile):
-                    output = self.root / f"wifi-{release}-{profile}"
+                    output = self.root / f"common-{release}-{profile}"
                     self.prepare(output, profile=profile,
                                  lock={**self.lock, "fedora_release": release})
                     base = ET.parse(output / "components/base.xml")
-                    packages = base.findall(".//packages[@profiles='Common'][@type='image']"
-                                            "/package[@name='aurora-wifisync']")
-                    self.assertEqual(len(packages), 1)
+                    for name in ("aurora-wifisync", "aurora-thermal-guard"):
+                        packages = base.findall(".//packages[@profiles='Common'][@type='image']"
+                                                f"/package[@name='{name}']")
+                        self.assertEqual(len(packages), 1, name)
 
     def test_boot_is_quiet_by_default(self):
         out = self.root / "quiet"
@@ -378,7 +379,7 @@ class ConfigureTests(unittest.TestCase):
             self.prepare(destination)
         self.assertEqual((destination / "keep").read_text(), "preserve")
 
-    def test_image_configuration_rejects_inactive_peripheral_presets(self):
+    def test_image_configuration_rejects_inactive_service_presets(self):
         output = self.root / "peripheral-preset"
         self.prepare(output)
         image_root = self.root / "peripheral-image-root"
@@ -387,14 +388,16 @@ class ConfigureTests(unittest.TestCase):
         kernel.parent.mkdir(parents=True)
         kernel.write_text("CONFIG_SECURITY_SELINUX=y\nCONFIG_SND_SOC_MAX98357A=m\n")
         commands = self.root / "mock-commands"
-        self.mock_image_commands(commands, 'printf "%s\\n" "$AURORA_TEST_UNIT_STATE"\n')
-        for state in ("enabled", "disabled", "masked", "static"):
-            with self.subTest(state=state):
-                result = subprocess.run(["bash", str(config)],
-                                        env={**os.environ, "PATH": str(commands) + ":" + os.environ["PATH"],
-                                             "AURORA_TEST_UNIT_STATE": state},
-                                        stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-                self.assertEqual(result.returncode == 0, state == "enabled")
+        self.mock_image_commands(commands,
+                                 'if [[ "$2" == "$TEST_UNIT" ]]; then echo "$TEST_STATE"; else echo enabled; fi\n')
+        for unit in ("aurora-peripherals.service", "aurora-thermal-guard.service"):
+            for state in ("enabled", "disabled", "masked", "static", "not-found"):
+                with self.subTest(unit=unit, state=state):
+                    result = subprocess.run(["bash", str(config)],
+                                            env={**os.environ, "PATH": str(commands) + ":" + os.environ["PATH"],
+                                                 "TEST_UNIT": unit, "TEST_STATE": state},
+                                            capture_output=True, text=True)
+                    self.assertEqual(result.returncode == 0, state == "enabled", result.stderr)
 
     def test_kde_image_requires_both_setup_ordering_and_login_cleanup(self):
         output = self.root / "plasma-setup-contract"
@@ -703,7 +706,7 @@ class ConfigureTests(unittest.TestCase):
                 self.assertIn(f'"$(systemctl get-default)" != {target} ]]', script)
                 preset = script.index("\nsystemctl preset-all\n")
                 for check in ("is-enabled plasma-setup.service", "is-enabled aurora-peripherals.service",
-                              'is-enabled "$unit"'):
+                              'is-enabled aurora-thermal-guard.service', 'is-enabled "$unit"'):
                     self.assertLess(preset, script.index(check), check)
         image = self.root / "presets-image-root"
         config = self.image_config(self.root / "presets-fedora-minimal", image)
