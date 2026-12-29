@@ -287,8 +287,8 @@ fi
 
 %else
 # The owner SPRR build needs a separately pinned kernel and APFS sources.
-%define commit 225b0f6f0bac39e53aae031013cafc9abd447480
-%define apfs_commit aa804d0d89a93cdd6937ebf0e5dc0c6322e55884
+%define commit 8dc50524d1c7599379140f2b2c66245de9a52661
+%define apfs_commit f4209e3c95c6f212f50946d189b94f158d4fd14f
 %define krel %{version}-%{release}.aarch64
 %global debug_package %{nil}
 # modules_install signs every module (CONFIG_MODULE_SIG_ALL) after
@@ -304,7 +304,7 @@ fi
 %global ctxr_execmem 1
 Name: kernel-aurora
 Version: 7.4.0
-Release: 98.j715trial1%{?dist}.aurora.sprr
+Release: 99.j715trial1%{?dist}.aurora.sprr
 Summary: Aurora kernel for Apple Silicon Macs
 License: GPL-2.0-only
 URL: https://github.com/aurora-silicon/linux
@@ -543,6 +543,9 @@ fi
 %endif
 
 %changelog
+* Tue Dec 29 2026 J715 integration <integration@j715.invalid> - 7.4.0-99.j715trial1.aurora.sprr
+- Build the opt-in J715 kernel from 8dc50524d1c7 with APFS f4209e3c95c6.
+
 * Tue Dec 29 2026 Aurora Silicon <hey@djdev.me> - 7.4.0-aurora27.1
 - Linux 7.4, from aurora-silicon/linux at ec75a78.
 - MacBook Air with M4: no more restart when signing in to KDE Plasma with
