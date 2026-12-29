@@ -2,7 +2,7 @@
 
 This opt-in source staging tool prepares four RPM specs in a new directory. It leaves shared-release specs, kernel settings and the feed untouched. The regular aurora-firstboot source at 062c96e accepts strict verification but rejects the strict Stage 2 hook argument. The owner updater needs **both**. Keep the payload requirement enabled.
 
-The staged inputs select Platform 11ba20ac for aurora-secboot, Aura e64e6513 for the unprovisioned enforcing template and its matching userspace tool, and U-Boot d417229f for Fedora 45. The updater is the reviewed Fedora tree identified by TREES in stage.py. The owner label increments the local owner sequence from 7 to 8. The shared ESP build, Stage 1 sources and three published Stage 1 binaries keep their existing pins. The owner package releases contain j715owner1 and require matching EVRs of the other owner components. The template already requires its exact parent. Other subpackages produced by the firstboot spec are outside this matched set.
+The staged inputs select Platform d7225e45 for aurora-secboot, Aura 2ff1f762 for the unprovisioned enforcing template and its matching userspace tool, and U-Boot 487974e1 for Fedora 45. The updater is the reviewed Fedora tree identified by TREES in stage.py. The owner label increments the local owner sequence from 8 to 9. The shared ESP build, Stage 1 sources and three published Stage 1 binaries keep their existing pins. The owner package releases contain j715owner1 and require matching EVRs of the other owner components. The template already requires its exact parent. Other subpackages produced by the firstboot spec are outside this matched set.
 
 ## Offline staging and checks
 

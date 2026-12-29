@@ -10,8 +10,8 @@ import subprocess
 import tarfile
 
 ROOT = Path(__file__).resolve().parents[2]
-AURA = 'e64e651316b3a4ac20b172d1881151340b9e6d18'
-PLATFORM = '6776b9415fb31cb40644d80a1045dd8d1bd4ee5a'
+AURA = '2ff1f762ad6e85ffdefa594a36bfd2e7bfb36449'
+PLATFORM = 'd7225e45021a83b788b3484f0551283a08cbdf23'
 UBOOT = '487974e105e4c045f2bc0b966c81620621deb32e'
 TREES = {
     'update-aura':'dfd4dde994a7af0fbd87bb8b8e6f7b7253ef4a81',
@@ -22,10 +22,10 @@ TREES = {
 # Lock the four runtime packages and owner template together, not unrelated
 # packages produced by aurora-firstboot.spec.
 VERSIONS = {
-    'aura':'1.0.0~b23.2-7.j715owner1%{?dist}',
-    'aurora-secboot':'0.1.13-31.j715owner1%{?dist}',
-    'update-aura':'20261124-46.j715owner1%{?dist}.aurora',
-    'uboot-aurora':'2026.07-38.j715owner1%{?dist}',
+    'aura':'1.0.0~b23.2-8.j715owner1%{?dist}',
+    'aurora-secboot':'0.1.13-32.j715owner1%{?dist}',
+    'update-aura':'20261124-47.j715owner1%{?dist}.aurora',
+    'uboot-aurora':'2026.07-39.j715owner1%{?dist}',
 }
 VERSIONS['aura-owner-stage2'] = VERSIONS['aura']
 
@@ -52,7 +52,7 @@ def render(pkg, text):
         text = replace(text,'%{?owner_tarball:Source3: %{owner_tarball}}',
                        'Source3: aura-owner-'+AURA+'.tar.gz')
         text = replace(text,'%define owner_release_tag v1.0.0b23.2-7-gb87186ef',
-                       '%define owner_release_tag v1.0.0b23.2-8-g'+AURA[:8])
+                       '%define owner_release_tag v1.0.0b23.2-9-g'+AURA[:8])
         start=text.index('%if %{with gl2_ptmon} && %{defined owner_tarball}')
         end=text.index('# Apply the Neo fix',start)
         text=text[:start]+"""mkdir ../aura-owner
