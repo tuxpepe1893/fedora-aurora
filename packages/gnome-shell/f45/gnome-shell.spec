@@ -23,7 +23,7 @@
 
 Name:           gnome-shell
 Version:        51.2
-Release:        1%{?dist}.aurora3
+Release:        1%{?dist}.aurora4
 Summary:        Window management and application launching for GNOME
 
 License:        GPL-2.0-or-later
@@ -51,6 +51,9 @@ Patch: 0005-status-Leave-capture-icons-to-the-kernel-s-indicator.patch
 # loop reauthentication channels into "Authentication error" (gnome-shell#9485).
 Patch: 0006-userVerifier-Dont-let-a-superseded-begin-keep-calling-itself.patch
 Patch: 0007-userVerifier-Dont-run-onMechanismsChanged-twice-at-once.patch
+# Aurora: do not write into freed memory when PipeWire stops before the shell
+# (crash of the login screen while it closes)
+Patch: 0008-camera-monitor-Dont-disconnect-from-PipeWire-twice.patch
 
 BuildRequires:  pkgconfig(bash-completion)
 BuildRequires:  gcc
@@ -277,6 +280,10 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/org.gnome.Shell.Porta
 %{_datadir}/glib-2.0/schemas/*.xml
 
 %changelog
+* Tue Dec 29 2026 Ryan Murray <ryan@aurorasilicon.org> - 51.2-1.aurora4
+- Do not disconnect the camera monitor from PipeWire twice; the login
+  screen could crash while it closed.
+
 * Fri Dec 25 2026 Ryan Murray <ryan@aurorasilicon.org> - 51.2-1.aurora3
 - Carry upstream GNOME Shell MR !4502 (09b84cfd4d64, 6733d29bc685) on
   js/gdm/userVerifier.js so fingerprint/idle lock screen authentication does

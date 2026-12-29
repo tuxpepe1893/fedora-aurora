@@ -292,12 +292,18 @@ jobs:
       - name: Refuse a fork exclude whose package the set does not ship
         # aurora-repos hides Fedora's build of every package it lists, so a
         # listed package missing from the set would have no build at all.
+        # The list that counts is the one in the set's own aurora-repos package.
+        # Fedora 44 is frozen: a kernel update keeps its older aurora-repos,
+        # while main's list already names forks that only Fedora 45 has.
         if: steps.assemble.outputs.status == 'complete'
         run: |
           set -euo pipefail
           docker run --rm -v "$PWD:/src:ro" -w /src "$FEDORA_IMAGE" bash -euo pipefail -c '
-              dnf install -y -q --setopt=fastestmirror=1 --setopt=timeout=15 --setopt=minrate=100000 python3 >/dev/null
-              python3 -I scripts/check-fork-excludes check packages/aurora-repos/aurora-forks.repo complete-rpms
+              dnf install -y -q --setopt=fastestmirror=1 --setopt=timeout=15 --setopt=minrate=100000 python3 cpio >/dev/null
+              repos=(complete-rpms/aurora-repos-[0-9]*.noarch.rpm)
+              [[ ${#repos[@]} == 1 && -f ${repos[0]} ]] || { echo "::error::expected one aurora-repos package, found: ${repos[*]}"; exit 1; }
+              rpm2cpio "${repos[0]}" | cpio -i --quiet --to-stdout ./usr/share/dnf5/repos.override.d/60-aurora-forks.repo > /tmp/aurora-forks.repo
+              python3 -I scripts/check-fork-excludes check /tmp/aurora-forks.repo complete-rpms
             ' | tee -a "$GITHUB_STEP_SUMMARY"
       - id: bundle
         if: steps.assemble.outputs.status == 'complete'

@@ -1,0 +1,40 @@
+From: Ryan Murray <ryan@aurorasilicon.org>
+Date: Tue, 29 Dec 2026 16:15:00 +1100
+Subject: [PATCH] camera-monitor: Don't disconnect from PipeWire twice
+
+When PipeWire goes away, on_core_error() calls disconnect_core(). If the
+monitor is finalized before the reconnect timer has run, finalize() calls
+it again. The registry and core listeners are then unlinked a second time
+from lists that were freed with the proxies, which writes into freed
+memory. The login screen does this when its own PipeWire stops before
+gnome-shell does, and then crashes in g_source_remove().
+
+Only unlink a listener while the object it listens to still exists.
+---
+ src/shell-camera-monitor.c | 11 +++++++----
+ 1 file changed, 7 insertions(+), 4 deletions(-)
+
+diff --git a/src/shell-camera-monitor.c b/src/shell-camera-monitor.c
+--- a/src/shell-camera-monitor.c
++++ b/src/shell-camera-monitor.c
+@@ -724,14 +724,17 @@
+     g_hash_table_remove_all (monitor->v4l2_devices);
+   g_clear_handle_id (&monitor->delayed_disable_id, g_source_remove);
+ 
+-  spa_hook_remove (&monitor->registry_listener);
+   if (monitor->registry != NULL)
+     {
++      spa_hook_remove (&monitor->registry_listener);
+       pw_proxy_destroy ((struct pw_proxy *) monitor->registry);
+       monitor->registry = NULL;
+     }
+-  spa_hook_remove (&monitor->core_listener);
+-  g_clear_pointer (&monitor->core, pw_core_disconnect);
++  if (monitor->core != NULL)
++    {
++      spa_hook_remove (&monitor->core_listener);
++      g_clear_pointer (&monitor->core, pw_core_disconnect);
++    }
+ }
+ 
+ static gboolean
