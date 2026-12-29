@@ -20,7 +20,7 @@
 
 Name:          mutter
 Version:       51.2
-Release:       7%{?dist}.aurora
+Release:       9%{?dist}.aurora
 Summary:       Window and compositing manager based on Clutter
 
 # Automatically converted from old format: GPLv2+ - review is highly recommended.
@@ -125,6 +125,12 @@ Patch70:       0070-compositor-Add-drop-shadows-to-floating-Wayland-SSD-.patch
 
 # Match dark SSD outer border pixel to libadwaita.
 Patch71:       0071-compositor-Match-dark-SSD-outer-border-pixel-to-liba.patch
+
+# Aurora: fix YCbCr COLOR_RANGE property table index lookup in meta_kms_plane_update_set_color_range()
+Patch72:       0072-kms-plane-fix-ycbcr-color-range-prop-index.patch
+
+# Do not lock Wayland SSD title width across relayouts.
+Patch73:       0073-compositor-Do-not-lock-Wayland-SSD-title-width-acros.patch
 
 BuildRequires: cvt
 BuildRequires: desktop-file-utils
@@ -371,6 +377,14 @@ xvfb-run -a meson test -C %{_vpath_builddir} --no-rebuild --print-errorlogs --nu
 %{_libexecdir}/mutter-devkit
 
 %changelog
+* Mon Dec 28 2026 Cameron VanNatta <33290963+Noremacam@users.noreply.github.com> - 51.2-9.aurora
+- Stop locking Wayland SSD title width across relayouts so titles re-measure
+  instead of staying ellipsized after a shorter title or narrower window.
+
+* Sat Dec 26 2026 AxxzyWasTaken <axxzytte@gmail.com> - 51.2-8.aurora
+- Fix YCbCr COLOR_RANGE property index lookup in
+  meta_kms_plane_update_set_color_range() so LIMITED range is programmed.
+
 * Tue Dec 22 2026 Ryan Murray <ryan@aurorasilicon.org> - 51.2-7.aurora
 - Don't redraw without a pause while an external VRR display is off and an
   animation runs.

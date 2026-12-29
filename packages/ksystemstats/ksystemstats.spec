@@ -3,9 +3,9 @@ ExcludeArch: %{ix86}
 Name:    ksystemstats
 Version: 6.8.4
 %if 0%{?fedora} >= 45
-Release: 3%{?dist}.aurora
+Release: 4%{?dist}.aurora
 %else
-Release: 2%{?dist}.aurora
+Release: 3%{?dist}.aurora
 %endif
 Summary: KSystemStats is a daemon that collects statistics about the running system.
 
@@ -83,6 +83,10 @@ Requires: %{name}%{?_isa} = %{version}-%{release}
 %caps(cap_perfmon=ep) %{_libexecdir}/ksystemstats_xe_helper
 
 %changelog
+* Sun Dec 27 2026 Nick <nekreshen@yandex.ru> - 6.8.4-4.aurora
+- Name the M5, M6 and M3 Ultra GPUs (6.8.4-3.fc44.aurora on Fedora 44,
+  6.8.4-4.fc45.aurora on Fedora 45).
+
 * Sat Dec 19 2026 DjDeveloperr <hey@djdev.me> - 6.8.4-3.aurora
 - Match the M3+ drm_aurora platform driver in LinuxBackend alongside aurora
   and asahi (6.8.4-2.fc44.aurora on Fedora 44, 6.8.4-3.fc45.aurora on Fedora 45).

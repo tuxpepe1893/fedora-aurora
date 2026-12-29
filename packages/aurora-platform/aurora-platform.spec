@@ -3,7 +3,7 @@
 
 Name: aurora-platform
 Version: 44
-Release: 104%{?dist}
+Release: 105%{?dist}
 Summary: Aurora Apple Silicon hardware stack
 License: MIT
 URL: https://github.com/aurora-silicon/fedora-aurora
@@ -90,19 +90,25 @@ Source166: 90-aurora-egpu-initrd.conf
 Source167: 04-iscsi
 Source168: aurora-install-keys
 Source169: aurora-install-keys.service
-Source170: aurora-verified-root
-Source171: aurora-verified-root-commit.service
-Source172: aurora-verified-root-README.md
-Source173: verified-root-module-setup.sh
-Source174: aurora-verified-root-select
-Source175: aurora-verified-root-verity
-Source176: aurora-verified-root-state
-Source177: aurora-verified-root-select.service
-Source178: aurora-verified-root-verify.service
-Source179: aurora-precheck.conf
-Source180: aurora-sysroot.conf
-Source181: aurora-unlock.conf
-Source182: aurora-mounted.conf
+Source170: mthp-8gb.conf
+Source171: journald-8gb.conf
+Source172: aurora-mem-8gb.service
+Source173: aurora-mem-8gb.conf
+Source174: 50-aurora-mem-8gb
+Source175: aurora-indexer-8gb.conf
+Source190: aurora-verified-root
+Source191: aurora-verified-root-commit.service
+Source192: aurora-verified-root-README.md
+Source193: verified-root-module-setup.sh
+Source194: aurora-verified-root-select
+Source195: aurora-verified-root-verity
+Source196: aurora-verified-root-state
+Source197: aurora-verified-root-select.service
+Source198: aurora-verified-root-verify.service
+Source199: aurora-precheck.conf
+Source200: aurora-sysroot.conf
+Source201: aurora-unlock.conf
+Source202: aurora-mounted.conf
 
 %description
 Aurora Apple Silicon hardware stack.
@@ -355,25 +361,38 @@ install -Dm644 %{SOURCE139} %{buildroot}%{_unitdir}/user@.service.d/50-aurora-se
 # Apply the session limits after the runtime 99-uresourced.conf.
 install -Dm644 %{SOURCE140} %{buildroot}%{_prefix}/lib/systemd/user/session.slice.d/99-zz-aurora-session-protect.conf
 install -Dm644 %{SOURCE160} %{buildroot}%{_tmpfilesdir}/99-aurora-mthp-2m.conf
+# Macs with <= 9 GiB RAM (aurora-platform#230): switch 2 MiB mTHP to madvise
+# with khugepaged/max_ptes_none=0, trim glibc malloc arenas/THP, cap volatile
+# journald tmpfs at 32 MiB, and gate background content indexers to > 9 GiB.
+install -Dm644 %{SOURCE170} %{buildroot}%{_prefix}/lib/aurora/mthp-8gb.conf
+install -Dm644 %{SOURCE171} %{buildroot}%{_prefix}/lib/aurora/journald-8gb.conf
+install -Dm644 %{SOURCE172} %{buildroot}%{_unitdir}/aurora-mem-8gb.service
+install -Dm644 %{SOURCE173} %{buildroot}%{_unitdir}/systemd-tmpfiles-setup.service.d/50-aurora-mem-8gb.conf
+install -Dm644 %{SOURCE173} %{buildroot}%{_unitdir}/systemd-journald.service.d/50-aurora-mem-8gb.conf
+install -Dm755 %{SOURCE174} %{buildroot}%{_prefix}/lib/systemd/system-environment-generators/50-aurora-mem-8gb
+install -Dm755 %{SOURCE174} %{buildroot}%{_prefix}/lib/systemd/user-environment-generators/50-aurora-mem-8gb
+for unit in kde-baloo.service localsearch-3.service tracker-miner-fs-3.service; do
+  install -Dm644 %{SOURCE175} %{buildroot}%{_prefix}/lib/systemd/user/${unit}.d/50-aurora-mem-8gb.conf
+done
 install -Dm644 %{SOURCE121} %{buildroot}%{_prefix}/lib/kdump/dracut.conf.d/99-zz-aurora.conf
 install -Dm644 %{SOURCE122} %{buildroot}%{_unitdir}/kdump.service.d/50-aurora-kdump.conf
 install -Dm755 %{SOURCE123} %{buildroot}%{_libexecdir}/aurora/aurora-kdump-setup
 install -Dm755 %{SOURCE124} %{buildroot}%{_prefix}/lib/dracut/modules.d/99aurora-kdump-clock/module-setup.sh
 install -Dm755 %{SOURCE125} %{buildroot}%{_prefix}/lib/dracut/modules.d/99aurora-kdump-clock/aurora-kdump-clock.sh
 # aurora-verified-root (opt-in verified read-only dm-verity A/B root)
-install -Dm755 %{SOURCE170} %{buildroot}%{_bindir}/aurora-verified-root
-install -Dm644 %{SOURCE171} %{buildroot}%{_unitdir}/aurora-verified-root-commit.service
-install -Dm644 %{SOURCE172} %{buildroot}%{_docdir}/aurora-verified-root/README.md
-install -Dm755 %{SOURCE173} %{buildroot}%{_prefix}/lib/dracut/modules.d/95aurora-verified-root/module-setup.sh
-install -Dm755 %{SOURCE174} %{buildroot}%{_prefix}/lib/dracut/modules.d/95aurora-verified-root/aurora-verified-root-select
-install -Dm755 %{SOURCE175} %{buildroot}%{_prefix}/lib/dracut/modules.d/95aurora-verified-root/aurora-verified-root-verity
-install -Dm755 %{SOURCE176} %{buildroot}%{_prefix}/lib/dracut/modules.d/95aurora-verified-root/aurora-verified-root-state
-install -Dm644 %{SOURCE177} %{buildroot}%{_prefix}/lib/dracut/modules.d/95aurora-verified-root/aurora-verified-root-select.service
-install -Dm644 %{SOURCE178} %{buildroot}%{_prefix}/lib/dracut/modules.d/95aurora-verified-root/aurora-verified-root-verify.service
-install -Dm644 %{SOURCE179} %{buildroot}%{_prefix}/lib/dracut/modules.d/95aurora-verified-root/aurora-precheck.conf
-install -Dm644 %{SOURCE180} %{buildroot}%{_prefix}/lib/dracut/modules.d/95aurora-verified-root/aurora-sysroot.conf
-install -Dm644 %{SOURCE181} %{buildroot}%{_prefix}/lib/dracut/modules.d/95aurora-verified-root/aurora-unlock.conf
-install -Dm644 %{SOURCE182} %{buildroot}%{_prefix}/lib/dracut/modules.d/95aurora-verified-root/aurora-mounted.conf
+install -Dm755 %{SOURCE190} %{buildroot}%{_bindir}/aurora-verified-root
+install -Dm644 %{SOURCE191} %{buildroot}%{_unitdir}/aurora-verified-root-commit.service
+install -Dm644 %{SOURCE192} %{buildroot}%{_docdir}/aurora-verified-root/README.md
+install -Dm755 %{SOURCE193} %{buildroot}%{_prefix}/lib/dracut/modules.d/95aurora-verified-root/module-setup.sh
+install -Dm755 %{SOURCE194} %{buildroot}%{_prefix}/lib/dracut/modules.d/95aurora-verified-root/aurora-verified-root-select
+install -Dm755 %{SOURCE195} %{buildroot}%{_prefix}/lib/dracut/modules.d/95aurora-verified-root/aurora-verified-root-verity
+install -Dm755 %{SOURCE196} %{buildroot}%{_prefix}/lib/dracut/modules.d/95aurora-verified-root/aurora-verified-root-state
+install -Dm644 %{SOURCE197} %{buildroot}%{_prefix}/lib/dracut/modules.d/95aurora-verified-root/aurora-verified-root-select.service
+install -Dm644 %{SOURCE198} %{buildroot}%{_prefix}/lib/dracut/modules.d/95aurora-verified-root/aurora-verified-root-verify.service
+install -Dm644 %{SOURCE199} %{buildroot}%{_prefix}/lib/dracut/modules.d/95aurora-verified-root/aurora-precheck.conf
+install -Dm644 %{SOURCE200} %{buildroot}%{_prefix}/lib/dracut/modules.d/95aurora-verified-root/aurora-sysroot.conf
+install -Dm644 %{SOURCE201} %{buildroot}%{_prefix}/lib/dracut/modules.d/95aurora-verified-root/aurora-unlock.conf
+install -Dm644 %{SOURCE202} %{buildroot}%{_prefix}/lib/dracut/modules.d/95aurora-verified-root/aurora-mounted.conf
 install -d -m 0755 %{buildroot}%{_sysconfdir}/aurora/verified-root
 install -d -m 0700 %{buildroot}%{_sharedstatedir}/aurora/verified-root
 
@@ -497,6 +516,22 @@ fi
 %{_unitdir}/user@.service.d/50-aurora-session-protect.conf
 %{_prefix}/lib/systemd/user/session.slice.d/99-zz-aurora-session-protect.conf
 %{_tmpfilesdir}/99-aurora-mthp-2m.conf
+%dir %{_prefix}/lib/aurora
+%{_prefix}/lib/aurora/mthp-8gb.conf
+%{_prefix}/lib/aurora/journald-8gb.conf
+%{_unitdir}/aurora-mem-8gb.service
+%dir %{_unitdir}/systemd-tmpfiles-setup.service.d
+%{_unitdir}/systemd-tmpfiles-setup.service.d/50-aurora-mem-8gb.conf
+%dir %{_unitdir}/systemd-journald.service.d
+%{_unitdir}/systemd-journald.service.d/50-aurora-mem-8gb.conf
+%{_prefix}/lib/systemd/system-environment-generators/50-aurora-mem-8gb
+%{_prefix}/lib/systemd/user-environment-generators/50-aurora-mem-8gb
+%dir %{_prefix}/lib/systemd/user/kde-baloo.service.d
+%{_prefix}/lib/systemd/user/kde-baloo.service.d/50-aurora-mem-8gb.conf
+%dir %{_prefix}/lib/systemd/user/localsearch-3.service.d
+%{_prefix}/lib/systemd/user/localsearch-3.service.d/50-aurora-mem-8gb.conf
+%dir %{_prefix}/lib/systemd/user/tracker-miner-fs-3.service.d
+%{_prefix}/lib/systemd/user/tracker-miner-fs-3.service.d/50-aurora-mem-8gb.conf
 %{_prefix}/lib/dracut/modules.d/91aurora-usb4/
 %{_prefix}/lib/dracut/modules.d/91aurora-early-kms/
 %{_prefix}/lib/dracut/dracut.conf.d/90-aurora-ane.conf
@@ -572,6 +607,10 @@ fi
 %dir %attr(0700,root,root) %{_sharedstatedir}/aurora/verified-root
 
 %changelog
+* Tue Dec 29 2026 J715 integration <integration@j715.invalid> - 44-105
+- Merge upstream 44-102 memory defaults alongside the optional verified-root
+  files, session protection and kdump configuration.
+
 * Sun Dec 27 2026 J715 integration - 44-104
 - Include the upstream xe initrd exclusion and keep the session and kdump settings.
 

@@ -1,4 +1,4 @@
-%global commit ecade607cd56e743f4e6bb733fad46c7d9b37754
+%global commit e5cabc0dab7bac040d7c16d7d98eda3f22e8aa28
 # APFS (aurora-silicon/apfs kmod/) is built with this kernel and installed
 # with its modules, so modules_install signs it with this build's key and
 # 'modprobe apfs' works on a stock install. Pinned in sources.json.
@@ -18,7 +18,7 @@
 %global ctxr_execmem 1
 Name: kernel-aurora
 Version: 7.3.0
-Release: 88%{?dist}.aurora
+Release: 90%{?dist}.aurora
 Summary: Aurora kernel for Apple Silicon Macs
 License: GPL-2.0-only
 URL: https://github.com/aurora-silicon/linux
@@ -249,6 +249,35 @@ fi
 %{_docdir}/aurora-userpages/
 
 %changelog
+* Tue Dec 29 2026 Aurora Silicon <hey@djdev.me> - 7.3.0-90
+- MacBook Air with M4: no more restart when signing in to KDE Plasma with
+  the display set to "Prefer color accuracy".
+- Virtual machines start on Macs with M3.
+- Macs with M5, M5 Pro or M5 Max no longer freeze when Center Stage or
+  another program uses the image scaler.
+- Wi-Fi and Bluetooth come back without errors after sleep on Macs with
+  M2 Pro, M2 Max, M2 Ultra or M3.
+- Wi-Fi reconnects faster after its driver was reloaded.
+- Virtual machines no longer stall at the start on the M4 Max.
+- When the Wi-Fi port doesn't come back after a deep sleep, it no longer
+  keeps the Mac busy.
+- M1 Macs whose power controller failed in a deep sleep now sleep lightly
+  instead of staying awake with the lid closed.
+- Show the memory speed on Macs with M3.
+
+* Mon Dec 28 2026 Aurora Silicon <hey@djdev.me> - 7.3.0-89
+- Wi-Fi fix for the MacBook Neo.
+- MacBook Neo on macOS 27.2 firmware: colours without red, such as pure
+  green and blue, no longer appear black in Omarchy and Sway. Reported by
+  3looolyyy.
+- Don't lose the answer to the Secure Enclave's first request while the
+  driver starts; in a test this led to a restart in deep sleep.
+- Sleep lightly instead of restarting when the driver notices that the
+  Secure Enclave has stopped answering.
+- MacBook Neo on macOS 27.2 firmware: the built-in screen no longer goes
+  black while the optional capture indicator is shown.
+- One small fix for the camera.
+
 * Mon Dec 28 2026 Aurora Silicon <hey@djdev.me> - 7.3.0-88
 - Build from this release's own recipe folder; the kernel source is unchanged.
 

@@ -13,3 +13,4 @@ awk '/^Patch[0-9]+:/ {print $2}' "$spec" | while read -r file; do
     patch --batch --fuzz=0 -Np1 -i "$pkg/$file"
 done
 grep -q '^void DrmTest::testPresentationRepair()' autotests/drm/mockDrmTest.cpp
+grep -q '^void OutputChangesTest::testDefaultAutoBrightness()' autotests/integration/outputchanges_test.cpp

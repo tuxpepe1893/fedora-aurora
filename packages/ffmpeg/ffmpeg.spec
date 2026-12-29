@@ -108,7 +108,7 @@ Name:           ffmpeg
 %global pkg_name %{name}%{?pkg_suffix}
 
 Version:        8.1.4
-Release:        1%{?dist}.aurora2
+Release:        1%{?dist}.aurora6
 Summary:        A complete solution to record, convert and stream audio and video
 License:        GPL-3.0-or-later
 URL:            https://ffmpeg.org/
@@ -125,6 +125,7 @@ Source24:       ffmpeg-v4l2-output-color.patch
 Source25:       ffmpeg-v4l2-mjpeg-decoder.patch
 Source26:       ffmpeg-v4l2-mjpeg-encoder.patch
 Source27:       ffmpeg-v4l2-mjpeg-size-change.patch
+Source28:       ffmpeg-v4l2-hevc-p010.patch
 
 # Fixes for reduced codec selection on free build
 Patch1:         ffmpeg-codec-choice.patch
@@ -720,6 +721,7 @@ This build includes native H.264 and HEVC decoding and Aurora's V4L2 codecs.
 %{__patch} -p1 --fuzz=0 --no-backup-if-mismatch < %{SOURCE25}
 %{__patch} -p1 --fuzz=0 --no-backup-if-mismatch < %{SOURCE26}
 %{__patch} -p1 --fuzz=0 --no-backup-if-mismatch < %{SOURCE27}
+%{__patch} -p1 --fuzz=0 --no-backup-if-mismatch < %{SOURCE28}
 install -m 0644 %{SOURCE20} enable_decoders
 install -m 0644 %{SOURCE21} enable_encoders
 # fix -O3 -g in host_cflags
@@ -1005,6 +1007,7 @@ done
     done
     for direction in DECODER ENCODER; do
         grep -q "#define CONFIG_PRORES_V4L2M2M_${direction} 1" config_components.h
+        grep -Fxq "#define CONFIG_MJPEG_V4L2M2M_${direction} 1" config_components.h
     done
 )
 %endif
@@ -1048,6 +1051,19 @@ rm -rf %{buildroot}%{_datadir}
 
 
 %changelog
+* Mon Dec 28 2026 Ben Gubler <git@bgub.dev> - 8.1.4-1.aurora6
+- Fix MJPEG size-change SOF parsing, failed-restart cleanup, and drain edge cases.
+
+* Mon Dec 28 2026 Ben Gubler <git@bgub.dev> - 8.1.4-1.aurora5
+- Clamp v4l2_buffers plane copy height to frame->height to prevent heap over-read.
+
+* Mon Dec 28 2026 Ben Gubler <git@bgub.dev> - 8.1.4-1.aurora4
+- Add 10-bit P010 input and HEVC Main 10 profile support for hevc_v4l2m2m.
+
+* Mon Dec 28 2026 David Tal <95068538+tuxpepe1893@users.noreply.github.com> - 8.1.4-1.aurora3
+- Require both CONFIG_MJPEG_V4L2M2M_DECODER and CONFIG_MJPEG_V4L2M2M_ENCODER
+  in the secondary freeworld/codec_source verification check.
+
 * Thu Dec 24 2026 BL3IP <230514768+BL3IP@users.noreply.github.com> - 8.1.4-1.aurora2
 - Add the mjpeg_v4l2m2m decoder and encoder for the JPEG engines.
 

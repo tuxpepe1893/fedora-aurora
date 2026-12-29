@@ -19,7 +19,7 @@
 
 Name:    bluez
 Version: 5.88
-Release: 1%{?dist}.aurora3.j715a2dp1
+Release: 1%{?dist}.aurora4
 Summary: Bluetooth utilities
 License: GPL-2.0-or-later
 URL:     http://www.bluez.org/
@@ -361,6 +361,10 @@ fi
 %{_userunitdir}/obex.service
 
 %changelog
+* Mon Dec 28 2026 David Tal <95068538+tuxpepe1893@users.noreply.github.com> - 5.88-1.aurora4
+- Backport upstream BlueZ 8d20a6266261 to complete A2DP sink and source
+  service connection setup with -EAGAIN when a stream is released before OPEN.
+
 * Sat Dec 19 2026 DjDeveloperr <43033058+DjDeveloperr@users.noreply.github.com> - 5.88-1.aurora3
 - End outstanding reports and detach Touch ID keyboards on disconnect (#828).
 

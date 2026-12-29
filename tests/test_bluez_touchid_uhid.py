@@ -25,7 +25,7 @@ class BluezTouchIdUhidTests(unittest.TestCase):
         spec = (BLUEZ_DIR / "bluez.spec").read_text()
         self.assertRegex(spec, r"(?m)^Name:\s+bluez$")
         self.assertRegex(spec, r"(?m)^Version:\s+5\.88$")
-        self.assertRegex(spec, r"(?m)^Release:\s+1%\{\?dist\}\.aurora3\.j715a2dp1$")
+        self.assertRegex(spec, r"(?m)^Release:\s+1%\{\?dist\}\.aurora4$")
         self.assertRegex(spec, rf"(?m)^Patch0:\s+{re.escape(PATCH_NAME)}$")
         self.assertRegex(spec, r"(?m)^Source1:\s+test-bluez-set-protocol\.c$")
         early = "0002-input-preserve-early-keyboard-reports.patch"

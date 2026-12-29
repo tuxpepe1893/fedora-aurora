@@ -1,6 +1,6 @@
 Name: aurora-repos
 Version: 44
-Release: 13%{?dist}
+Release: 14%{?dist}
 Summary: Aurora Silicon package repository, signing key and dnf vendor policies
 License: MIT
 URL: https://github.com/aurora-silicon/fedora-aurora
@@ -54,6 +54,10 @@ install -Dm644 %{SOURCE106} %{buildroot}/usr/share/dnf5/repos.override.d/60-auro
 /usr/share/dnf5/repos.override.d/60-aurora-forks.repo
 
 %changelog
+* Sun Dec 27 2026 DjDeveloperr <hey@djdev.me> - 44-14
+- Hide Fedora's builds of waydroid and waydroid-selinux so dnf5daemon and
+  GNOME Software keep Aurora's Apple Silicon Waydroid fork.
+
 * Thu Dec 24 2026 Ryan Murray <ryan@aurorasilicon.org> - 44-13
 - Hide Fedora's builds of plasma-desktop, sddm-breeze and the lsp-plugins
   audio libraries too. The list missed these forks, so GNOME Software could

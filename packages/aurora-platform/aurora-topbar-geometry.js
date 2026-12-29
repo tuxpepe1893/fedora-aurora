@@ -606,6 +606,36 @@ export function projectTopBarInsets(panelGeometry, monitorWidth, monitorHeight,
 }
 
 /**
+ * Return 'left', 'right', or null when a stage-coordinate pointer event at @x
+ * lands inside an applied outer top-bar corner inset gap between the edge of
+ * the panel and the outermost visible button on that side.
+ */
+export function resolveCornerEdgeTarget({
+    x,
+    panelX = 0,
+    panelWidth = 0,
+    leftInset = 0,
+    rightInset = 0,
+    leftEdge = null,
+    rightEdge = null,
+} = {}) {
+    if (!Number.isFinite(x) || !Number.isFinite(panelX) ||
+        !Number.isFinite(panelWidth) || panelWidth <= 0)
+        return null;
+
+    if (leftInset > 0 && Number.isFinite(leftEdge) &&
+        leftEdge > panelX && x >= panelX && x < leftEdge)
+        return 'left';
+
+    const panelRight = panelX + panelWidth;
+    if (rightInset > 0 && Number.isFinite(rightEdge) &&
+        rightEdge < panelRight && x >= rightEdge && x <= panelRight)
+        return 'right';
+
+    return null;
+}
+
+/**
  * Determine whether Main.panel needs an explicit height override to enclose
  * the display cutout/notch band in logical stage pixels. Returns the integer
  * target height when the cutout band exceeds the panel's natural height, or

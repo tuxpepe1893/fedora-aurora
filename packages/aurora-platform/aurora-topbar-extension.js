@@ -32,6 +32,7 @@ import {
     readCutouts,
     readPanelGeometry,
     readPreferredPanelWidth,
+    resolveCornerEdgeTarget,
     splitClockText,
 } from './geometry.js';
 
@@ -242,6 +243,8 @@ export default class AuroraTopBar extends Extension {
         this._appliedPanelHeight = null;
         this._appliedCornerInsets = null;
         this._origCornerStyles = null;
+        this._edgeCaptureId = 0;
+        this._edgeCaptureActor = null;
         this._panelStyleChangedId = 0;
         this._splitBox = null;
         this._origBox = null;
@@ -457,10 +460,156 @@ export default class AuroraTopBar extends Extension {
         leftBox.set_style(appendStyle(this._origCornerStyles.left, leftExtra));
         rightBox.set_style(appendStyle(this._origCornerStyles.right, rightExtra));
         this._appliedCornerInsets = {left: cssLeft, right: cssRight, rtl};
+        this._ensureCornerEdgeHandler();
         Main.panel.queue_relayout();
     }
 
+    _ensureCornerEdgeHandler() {
+        const panel = Main.panel;
+        if (this._edgeCaptureId && this._edgeCaptureActor === panel)
+            return;
+        this._removeCornerEdgeHandler();
+        if (!panel)
+            return;
+
+        // Intercept in capture phase because Panel handles button presses before
+        // bubble-phase ClickGestures attached to Main.panel can recognize them.
+        this._edgeCaptureActor = panel;
+        this._edgeCaptureId = panel.connect('captured-event', (_actor, event) => {
+            if (!this._appliedCornerInsets || !panel.visible || !panel.mapped)
+                return Clutter.EVENT_PROPAGATE;
+            const type = event.type();
+            if (type !== Clutter.EventType.BUTTON_PRESS &&
+                type !== Clutter.EventType.TOUCH_BEGIN)
+                return Clutter.EVENT_PROPAGATE;
+            if (type === Clutter.EventType.BUTTON_PRESS &&
+                event.get_button() !== Clutter.BUTTON_PRIMARY)
+                return Clutter.EVENT_PROPAGATE;
+
+            const actor = global.stage.get_event_actor(event);
+            if (actor !== panel &&
+                actor !== panel._leftBox &&
+                actor !== panel._rightBox)
+                return Clutter.EVENT_PROPAGATE;
+
+            const [x, y] = event.get_coords();
+            const [, panelY] = panel.get_transformed_position();
+            const [, panelHeight] = panel.get_transformed_size();
+            if (y < panelY || y >= panelY + panelHeight)
+                return Clutter.EVENT_PROPAGATE;
+
+            const hit = this._resolveCornerClick(x);
+            if (!hit)
+                return Clutter.EVENT_PROPAGATE;
+
+            this._activateEdgeButton(hit.target, x);
+            return Clutter.EVENT_STOP;
+        });
+    }
+
+    _removeCornerEdgeHandler() {
+        const id = this._edgeCaptureId;
+        const actor = this._edgeCaptureActor;
+        this._edgeCaptureId = 0;
+        this._edgeCaptureActor = null;
+        if (id && actor) {
+            try {
+                actor.disconnect(id);
+            } catch {
+                // Ignore if Main.panel was already disposed during shell teardown.
+            }
+        }
+    }
+
+    _findEdgeButton(side) {
+        const rtl = Main.panel.get_text_direction() === Clutter.TextDirection.RTL;
+        const isLeftBox = side === 'left' ? !rtl : rtl;
+        const box = isLeftBox ? Main.panel._leftBox : Main.panel._rightBox;
+        if (!box)
+            return null;
+
+        const children = box.get_children().filter(c => c.visible);
+        if (children.length === 0)
+            return null;
+
+        const child = isLeftBox ? children[0] : children[children.length - 1];
+        const {activities, quickSettings} = Main.panel.statusArea;
+
+        if (isLeftBox) {
+            if (!activities || child !== activities.container)
+                return null;
+            if (!activities.visible || !activities.reactive)
+                return null;
+            return {actor: child, kind: 'activities', button: activities};
+        }
+
+        if (this._rightGroup && child === this._rightGroup) {
+            if (!this._rightGroup.visible)
+                return null;
+            return {actor: child, kind: 'right-group', button: this._rightGroup};
+        }
+
+        if (!quickSettings || child !== quickSettings.container)
+            return null;
+        if (!quickSettings.visible || !quickSettings.reactive)
+            return null;
+        return {actor: child, kind: 'quick-settings', button: quickSettings};
+    }
+
+    _resolveCornerClick(x) {
+        if (!this._appliedCornerInsets || !Main.panel)
+            return null;
+
+        const leftTarget = this._appliedCornerInsets.left > 0
+            ? this._findEdgeButton('left')
+            : null;
+        const rightTarget = this._appliedCornerInsets.right > 0
+            ? this._findEdgeButton('right')
+            : null;
+        if (!leftTarget && !rightTarget)
+            return null;
+
+        const [panelX] = Main.panel.get_transformed_position();
+        const [panelWidth] = Main.panel.get_transformed_size();
+        const leftEdge = leftTarget
+            ? leftTarget.actor.get_transformed_position()[0]
+            : null;
+        const rightEdge = rightTarget
+            ? rightTarget.actor.get_transformed_position()[0] +
+              rightTarget.actor.get_transformed_size()[0]
+            : null;
+
+        const side = resolveCornerEdgeTarget({
+            x,
+            panelX,
+            panelWidth,
+            leftInset: this._appliedCornerInsets.left,
+            rightInset: this._appliedCornerInsets.right,
+            leftEdge,
+            rightEdge,
+        });
+        if (!side)
+            return null;
+        return {side, target: side === 'left' ? leftTarget : rightTarget};
+    }
+
+    _activateEdgeButton(target, x) {
+        if (!target)
+            return;
+        if (target.kind === 'activities') {
+            if (typeof Main.overview.shouldToggleByCornerOrButton === 'function'
+                ? Main.overview.shouldToggleByCornerOrButton()
+                : true)
+                Main.overview.toggle();
+        } else if (target.kind === 'right-group') {
+            this._rightButtonAt(x)?.menu?.toggle();
+        } else if (target.kind === 'quick-settings') {
+            target.button.menu?.toggle();
+        }
+    }
+
     _resetCornerInsets() {
+        this._removeCornerEdgeHandler();
         if (!this._origCornerStyles) {
             this._appliedCornerInsets = null;
             return;

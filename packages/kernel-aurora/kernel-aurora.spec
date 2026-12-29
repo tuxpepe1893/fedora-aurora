@@ -3,9 +3,9 @@
 # aurora-silicon/linux compiles the kernel once for every distribution
 # (.github/workflows/kernel-dist.yml there). This recipe packages that build:
 # uname -r, the modules and their signatures are the same on each of them.
-# The published build of this commit, dist-release-7.4.0-aurora24:
-%global commit 687a10678c403e57b4d6591b468db3b4397378e1
-%global krel 7.4.0-aurora24
+# The published build of this commit, dist-release-7.4.0-aurora27:
+%global commit ec75a78e48849ad98960676830301ac0a168686d
+%global krel 7.4.0-aurora27
 %global debug_package %{nil}
 # rpm's strip passes would rewrite each .ko and drop its signature, so they are
 # off; %%check verifies the signatures.
@@ -25,7 +25,7 @@
 Name: kernel-aurora
 Version: 7.4.0
 # aurora<build>.<packaging>: the second number is this recipe's own.
-Release: aurora24.1%{?dist}
+Release: aurora27.1%{?dist}
 Summary: Aurora kernel for Apple Silicon Macs
 License: GPL-2.0-only
 URL: https://github.com/aurora-silicon/linux
@@ -543,6 +543,39 @@ fi
 %endif
 
 %changelog
+* Tue Dec 29 2026 Aurora Silicon <hey@djdev.me> - 7.4.0-aurora27.1
+- Linux 7.4, from aurora-silicon/linux at ec75a78.
+- MacBook Air with M4: no more restart when signing in to KDE Plasma with
+  the display set to "Prefer color accuracy".
+- Macs with M5, M5 Pro or M5 Max no longer freeze when Center Stage or
+  another program uses the image scaler.
+- Wi-Fi and Bluetooth come back without errors after sleep on Macs with
+  M2 Pro, M2 Max, M2 Ultra or M3.
+- Wi-Fi reconnects faster after its driver was reloaded.
+- Virtual machines no longer stall at the start on the M4 Max.
+- Long HEVC recordings and streams without B-frames decode to the end.
+- The graphics chip leaves its heat limit even when a sensor reading
+  fails.
+
+* Mon Dec 28 2026 Aurora Silicon <hey@djdev.me> - 7.4.0-aurora26.1
+- Linux 7.4, from aurora-silicon/linux at 19fb5b8.
+- The fans of the 14-inch MacBook Pro with M2 Pro start in time under
+  heavy load, and both M2 Pro models use their own temperature sensors.
+- MacBook Neo on macOS 27.2 firmware: the built-in screen no longer goes
+  black while the optional capture indicator is shown.
+- USB devices in a dock stay connected when a display fails to start.
+- Wi-Fi on Macs with M5 Pro, M5 Max or M5 Ultra stalls less often.
+- One more Wi-Fi fix for the MacBook Neo.
+- MacBook Neo on macOS 27.2 firmware: colours without red, such as pure
+  green and blue, no longer appear black in Omarchy and Sway. Reported by
+  3looolyyy.
+- Don't lose the answer to the Secure Enclave's first request while the
+  driver starts; in a test this led to a restart in deep sleep.
+- Sleep lightly instead of restarting when the driver notices that the
+  Secure Enclave has stopped answering.
+- Many fixes for sleep, graphics, displays and Wi-Fi.
+- Add drivers for more USB, Thunderbolt and SD devices.
+
 * Mon Dec 28 2026 David Tal <95068538+tuxpepe1893@users.noreply.github.com> - 7.4.0-98.j715trial1.aurora.sprr
 - Pin the opt-in J715 SPRR kernel to linux 225b0f6f0bac (includes DART
   skip_wake fix 93c485495aef for apple_gl2_ptmon RETYPE busy panics) and

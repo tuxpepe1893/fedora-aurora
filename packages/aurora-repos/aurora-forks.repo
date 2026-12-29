@@ -236,6 +236,8 @@ excludepkgs=
   virglrenderer
   virglrenderer-devel
   virglrenderer-test-server
+  waydroid
+  waydroid-selinux
 
 [updates*]
 excludepkgs=
@@ -466,3 +468,5 @@ excludepkgs=
   virglrenderer
   virglrenderer-devel
   virglrenderer-test-server
+  waydroid
+  waydroid-selinux

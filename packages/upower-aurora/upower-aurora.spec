@@ -2,7 +2,7 @@
 Name: upower
 Epoch: 1
 Version: 1.91.5
-Release: 9%{?dist}.aurora
+Release: 10%{?dist}.aurora
 Summary: Power management service with Aurora macsmc battery estimates
 License: GPL-2.0-or-later
 URL: https://github.com/aurora-silicon/upower
@@ -13,6 +13,10 @@ Source2: upower-charge-limit-migrate.service
 Patch1: 0001-kbd-backlight-clamp-brightness.patch
 Patch2: 0002-kbd-backlight-external-changes.patch
 Patch3: 0003-kbd-backlight-init-fd.patch
+# aurora-silicon/upower#11 and #13. The pin stays: its next commit after them
+# (#12) also changes what happens at 2 %.
+Patch4: 0004-linux-use-the-capacity-of-macsmc-battery-on-MacBooks.patch
+Patch5: 0005-linux-battery-keep-the-last-values-when-the-kernel-cannot-read-the-charge.patch
 ExclusiveArch: aarch64
 BuildRequires: gcc redhat-rpm-config meson ninja-build gettext libxslt docbook-style-xsl
 BuildRequires: pkgconfig(glib-2.0) pkgconfig(gobject-2.0) pkgconfig(gio-unix-2.0)
@@ -133,6 +137,12 @@ ln -s ../upower-charge-limit-migrate.service %{buildroot}%{_unitdir}/upower.serv
 %{_datadir}/dbus-1/interfaces/org.freedesktop.UPower*.xml
 
 %changelog
+* Sun Dec 27 2026 Ryan Murray <ryan@aurorasilicon.org> - 1:1.91.5-10.aurora
+- Show the battery percentage of the Mac's own controller
+  (aurora-silicon/upower#11). It was up to 5 points too low.
+- Keep the last battery values when the kernel cannot read the charge for a moment
+  (aurora-silicon/upower#13), instead of reporting an empty battery.
+
 * Mon Dec 21 2026 Ryan Murray <81541646+RyanTheTide@users.noreply.github.com> - 1:1.91.5-9.aurora
 - Leave out test_wacom_dongle on Fedora 44 too: it fails there at random for
   the same reason as on Fedora 45.

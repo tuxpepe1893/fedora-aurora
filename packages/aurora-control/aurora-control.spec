@@ -1,7 +1,7 @@
-%global commit 3f043377f356aea704b4f393d6e276401c6e2da9
+%global commit 96749564d3cf0ee6a7e1dcbba0e7a3a51ceff2cd
 
 Name: aurora-control
-Version: 1.2
+Version: 1.3
 Release: 1%{?dist}
 Summary: Change Aurora settings of this Mac, such as the notch area
 License: MIT
@@ -43,6 +43,11 @@ make install-control DESTDIR=%{buildroot} PREFIX=%{_prefix}
 %{_datadir}/doc/aurora-control/
 
 %changelog
+* Tue Dec 29 2026 Ryan Murray <ryan@aurorasilicon.org> - 1.3-1
+- Add two choices to "aurora-control privacy": show the indicator for a camera
+  with its own light too (camera on|auto), and end recordings when the screen
+  goes dark (strict on|off).
+
 * Thu Dec 24 2026 Ryan Murray <ryan@aurorasilicon.org> - 1.2-1
 - Restore the saved settings on systems without a desktop too, and say there
   that the text console always stays below the notch.

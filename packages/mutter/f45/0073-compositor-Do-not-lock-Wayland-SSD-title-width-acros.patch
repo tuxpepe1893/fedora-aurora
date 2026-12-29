@@ -1,0 +1,85 @@
+From f78f1611676fb84e51d89e4b6c94a98febe1fc13 Mon Sep 17 00:00:00 2001
+From: Cameron VanNatta <33290963+Noremacam@users.noreply.github.com>
+Date: Mon, 28 Dec 2026 05:32:45 -0500
+Subject: [PATCH] compositor: Do not lock Wayland SSD title width across
+ relayouts
+
+In relayout(), MetaWindowDecoration calls clutter_actor_set_size() on
+self->title using the last measured (or clamped) width and height.
+ClutterActor treats that as a fixed size (min_width_set and
+natural_width_set), so clutter_actor_get_preferred_width() short-circuits
+on subsequent relayouts and returns the old fixed width instead of
+re-measuring the text.
+
+As a result, once a window is laid out with a shorter title or a narrow
+width, the title width can only shrink and never grow again, leaving
+titles ellipsized (e.g. "Bee..." instead of "Beeper") even when the
+titlebar has plenty of room. The fixed height can likewise go stale if
+the titlebar font or resource scale changes.
+
+Clear any fixed width before measuring, query preferred height directly
+instead of clutter_actor_get_height(), and only set a fixed width when
+the title actually needs to be clamped to the available space between
+the buttons.
+
+Signed-off-by: Cameron VanNatta <33290963+Noremacam@users.noreply.github.com>
+---
+ src/compositor/meta-window-decoration.c | 21 +++++++++++++--------
+ 1 file changed, 13 insertions(+), 8 deletions(-)
+
+diff --git a/src/compositor/meta-window-decoration.c b/src/compositor/meta-window-decoration.c
+index 087ade2..2fde507 100644
+--- a/src/compositor/meta-window-decoration.c
++++ b/src/compositor/meta-window-decoration.c
+@@ -807,7 +807,7 @@ relayout (MetaWindowDecoration *self)
+   float m = self->margin;
+   float titlebar_x, titlebar_y, titlebar_width, titlebar_height;
+   float left_x, right_x, button_y;
+-  float title_width, title_x, title_space;
++  float title_width, title_height, title_x, title_space, max_title_width;
+   gboolean rounded = should_round_corners (self);
+   int i;
+ 
+@@ -939,27 +939,32 @@ relayout (MetaWindowDecoration *self)
+     }
+ 
+   /* Center the title on the window if it fits between the buttons, else
+-   * in the space left. */
++   * in the space left. Clear any previously clamped width first so Clutter
++   * re-measures the natural text width instead of returning the old fixed
++   * size. */
++  clutter_actor_set_width (self->title, -1);
+   clutter_actor_get_preferred_width (self->title, -1, NULL, &title_width);
++  clutter_actor_get_preferred_height (self->title, -1, NULL, &title_height);
+   title_space = MAX (MIN (titlebar_x + titlebar_width / 2 - left_x,
+                           right_x - (titlebar_x + titlebar_width / 2)) -
+                      TITLE_PADDING, 0) * 2;
++  max_title_width = MAX (right_x - left_x - 2 * TITLE_PADDING, 0);
+   if (title_width <= title_space)
+     {
+       title_x = titlebar_x + floorf ((titlebar_width - title_width) / 2);
+     }
+   else
+     {
+-      title_width = MIN (title_width,
+-                         MAX (right_x - left_x - 2 * TITLE_PADDING, 0));
+       title_x = left_x + TITLE_PADDING;
++      if (title_width > max_title_width)
++        {
++          title_width = max_title_width;
++          clutter_actor_set_width (self->title, title_width);
++        }
+     }
+-  clutter_actor_set_size (self->title, title_width,
+-                          clutter_actor_get_height (self->title));
+   clutter_actor_set_position (self->title, title_x,
+                               titlebar_y +
+-                              floorf ((titlebar_height -
+-                                       clutter_actor_get_height (self->title)) / 2));
++                              floorf ((titlebar_height - title_height) / 2));
+ 
+   /* Resize edges: the margin outside the frame plus its border line, and
+    * larger corners. */
+-- 
+2.98.0
+

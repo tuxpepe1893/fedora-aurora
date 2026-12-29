@@ -5,7 +5,7 @@
 %global lib %{_libexecdir}/aurora-steam-native
 Name: aurora-steam-native
 Version: 0
-Release: 18.git7bec4f5%{?dist}
+Release: 19.git7bec4f5%{?dist}
 Summary: Valve's native ARM64 Steam client in a 4 KiB page process tree
 License: MIT
 URL: https://github.com/aurora-silicon/aurora-steam-native
@@ -31,7 +31,11 @@ Recommends: aurora-proton
 Recommends: aurora-avd-codecs
 Requires: python3-gobject gtk4 libadwaita
 # Steam's UI modules link against GTK 2 and OpenAL (vgui2_s.so -> libopenal.so.1).
+# steamrtarm64/steam and steamui.so also dlopen libappindicator.so.1 (GTK 2) for
+# the StatusNotifierItem system tray icon and menu; Valve's runtime bundles it,
+# so the host supplies it here.
 Requires: gtk2
+Requires: libappindicator
 Requires: openal-soft
 # Valve's runtime carries libibus and lsof for x86 only; the ARM64 client takes
 # them from the host (steamwebhelper links libibus-1.0.so.5, the client runs
@@ -167,6 +171,11 @@ fi
 %{_datadir}/applications/steam.desktop
 
 %changelog
+* Sun Dec 27 2026 DjDeveloperr <hey@djdev.me> - 0-19.git7bec4f5
+- Require libappindicator: steamrtarm64/steam and steamui.so dlopen
+  libappindicator.so.1 (GTK 2) to register Steam's StatusNotifierItem tray icon
+  and menu when the main window is closed.
+
 * Tue Dec 22 2026 DjDeveloperr <hey@djdev.me> - 0-18.git7bec4f5
 - Use Aurora Proton for Windows games unless another tool is chosen in Steam.
 - Link the x86 Steam SDK directories before each start, for native x86 games.

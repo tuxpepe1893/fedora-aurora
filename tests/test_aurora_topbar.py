@@ -121,6 +121,7 @@ import {{
     projectCutout,
     projectTopBarInsets,
     readPanelGeometry,
+    resolveCornerEdgeTarget,
     splitClockText,
 }} from {json.dumps(geom_url)};
 
@@ -452,6 +453,58 @@ assert.equal(readPanelGeometry(makeMockGio({{
     'card0-eDP-1': 'panel_width 3024\\npanel_height 1986\\nsafe_area_top_insets 62 62\\n',
     'card1-eDP-1': 'panel_width 2560\\npanel_height 1664\\nsafe_area_top_insets 34 34\\n',
 }}), 'eDP-1'), null);
+
+// Outer corner click-target hit resolution without moving items:
+assert.equal(resolveCornerEdgeTarget({{
+    x: 0, panelX: 0, panelWidth: 1512, leftInset: 4, rightInset: 4, leftEdge: 8, rightEdge: 1504,
+}}), 'left');
+assert.equal(resolveCornerEdgeTarget({{
+    x: 7.9, panelX: 0, panelWidth: 1512, leftInset: 4, rightInset: 4, leftEdge: 8, rightEdge: 1504,
+}}), 'left');
+assert.equal(resolveCornerEdgeTarget({{
+    x: 8, panelX: 0, panelWidth: 1512, leftInset: 4, rightInset: 4, leftEdge: 8, rightEdge: 1504,
+}}), null);
+assert.equal(resolveCornerEdgeTarget({{
+    x: 756, panelX: 0, panelWidth: 1512, leftInset: 4, rightInset: 4, leftEdge: 8, rightEdge: 1504,
+}}), null);
+assert.equal(resolveCornerEdgeTarget({{
+    x: 1503.9, panelX: 0, panelWidth: 1512, leftInset: 4, rightInset: 4, leftEdge: 8, rightEdge: 1504,
+}}), null);
+assert.equal(resolveCornerEdgeTarget({{
+    x: 1504, panelX: 0, panelWidth: 1512, leftInset: 4, rightInset: 4, leftEdge: 8, rightEdge: 1504,
+}}), 'right');
+assert.equal(resolveCornerEdgeTarget({{
+    x: 1511.9, panelX: 0, panelWidth: 1512, leftInset: 4, rightInset: 4, leftEdge: 8, rightEdge: 1504,
+}}), 'right');
+assert.equal(resolveCornerEdgeTarget({{
+    x: 1512, panelX: 0, panelWidth: 1512, leftInset: 4, rightInset: 4, leftEdge: 8, rightEdge: 1504,
+}}), 'right');
+assert.equal(resolveCornerEdgeTarget({{
+    x: 1512.1, panelX: 0, panelWidth: 1512, leftInset: 4, rightInset: 4, leftEdge: 8, rightEdge: 1504,
+}}), null);
+assert.equal(resolveCornerEdgeTarget({{
+    x: -0.1, panelX: 0, panelWidth: 1512, leftInset: 4, rightInset: 4, leftEdge: 8, rightEdge: 1504,
+}}), null);
+// No insets active -> never intercept edge clicks
+assert.equal(resolveCornerEdgeTarget({{
+    x: 0, panelX: 0, panelWidth: 1512, leftInset: 0, rightInset: 0, leftEdge: 8, rightEdge: 1504,
+}}), null);
+assert.equal(resolveCornerEdgeTarget({{
+    x: 1511, panelX: 0, panelWidth: 1512, leftInset: 0, rightInset: 0, leftEdge: 8, rightEdge: 1504,
+}}), null);
+// Non-zero panelX (secondary monitor offset) and asymmetric/missing target edges
+assert.equal(resolveCornerEdgeTarget({{
+    x: 1920, panelX: 1920, panelWidth: 1512, leftInset: 4, rightInset: 0, leftEdge: 1928, rightEdge: null,
+}}), 'left');
+assert.equal(resolveCornerEdgeTarget({{
+    x: 3431, panelX: 1920, panelWidth: 1512, leftInset: 0, rightInset: 4, leftEdge: null, rightEdge: 3424,
+}}), 'right');
+assert.equal(resolveCornerEdgeTarget({{
+    x: 0, panelX: 0, panelWidth: 1512, leftInset: 4, rightInset: 4, leftEdge: 0, rightEdge: 1512,
+}}), null);
+assert.equal(resolveCornerEdgeTarget({{
+    x: 0, panelX: 0, panelWidth: 0, leftInset: 4, rightInset: 4, leftEdge: 8, rightEdge: 1504,
+}}), null);
 """
             test_file = Path(tmp) / 'run.mjs'
             test_file.write_text(script)

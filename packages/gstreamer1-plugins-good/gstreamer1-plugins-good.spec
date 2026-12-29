@@ -36,9 +36,9 @@
 Name:           gstreamer1-plugins-good
 Version:        1.28.10
 %if 0%{?fedora} >= 45
-Release:        2%{?dist}.aurora5
+Release:        2%{?dist}.aurora6
 %else
-Release:        1%{?dist}.aurora5
+Release:        1%{?dist}.aurora6
 %endif
 Summary:        GStreamer plugins with good code and licensing
 
@@ -86,6 +86,10 @@ Patch908:       0008-v4l2proresenc-refresh-capture-size-after-output.patch
 Patch909:       0009-v4l2-copy-ProRes-rows-out-of-the-capture-buffer-befo.patch
 # Preserve frame timing when the Matroska demuxer restores the ProRes header.
 Patch910:       0010-matroska-keep-prores-timing.patch
+# Aurora: block group-released resurrection during STREAMOFF to avoid a
+# self-deadlock on GST_OBJECT_LOCK when base release discards a padded capture
+# buffer (e.g. seeking 1080p ProRes with v4l2proresdec, #1272).
+Patch911:       0011-v4l2bufferpool-block-group-released-during-streamoff.patch
 
 BuildRequires:  meson >= 0.48.0
 BuildRequires:  gcc
@@ -413,7 +417,11 @@ find $RPM_BUILD_ROOT -name '*.la' -exec rm -fv {} ';'
 
 
 %changelog
-* Sat Dec 26 2026 ProRes remux backport - 1.28.10-2.aurora5
+* Mon Dec 28 2026 Ben Gubler <git@bgub.dev> - 1.28.10-2.aurora6
+- v4l2bufferpool: block group-released handler during STREAMOFF to fix
+  self-deadlock when seeking in non-mod-16 V4L2 streams such as 1080p ProRes (#1272)
+
+* Mon Dec 28 2026 David Tal <95068538+tuxpepe1893@users.noreply.github.com> - 1.28.10-2.aurora5
 - Preserve timestamps and flags when rebuilding ProRes frames from Matroska
 
 * Thu Dec 24 2026 David Tal <95068538+tuxpepe1893@users.noreply.github.com> - 1.28.10-2.aurora4

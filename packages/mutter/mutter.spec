@@ -19,7 +19,7 @@
 
 Name:          mutter
 Version:       50.7
-Release:       1%{?dist}.aurora
+Release:       2%{?dist}.aurora
 Summary:       Window and compositing manager based on Clutter
 
 # Automatically converted from old format: GPLv2+ - review is highly recommended.
@@ -66,6 +66,9 @@ Patch:         0011-onscreen-native-Keep-VRR-on-and-hold-external-desktops-at-th
 
 # Reschedule deferred hardware cursor updates after an in-flight page flip completes.
 Patch:         0012-kms-impl-device-Reschedule-deferred-cursor-updates-after-page-flip.patch
+
+# Aurora: fix YCbCr COLOR_RANGE property table index lookup in meta_kms_plane_update_set_color_range()
+Patch:         0013-kms-plane-fix-ycbcr-color-range-prop-index.patch
 
 
 BuildRequires: cvt
@@ -251,6 +254,10 @@ Viewer for nested mutter instances.
 %{_libexecdir}/mutter-devkit
 
 %changelog
+* Sat Dec 26 2026 AxxzyWasTaken <axxzytte@gmail.com> - 50.7-2.aurora
+- Fix YCbCr COLOR_RANGE property index lookup in
+  meta_kms_plane_update_set_color_range() so LIMITED range is programmed.
+
 * Sat Dec 19 2026 Ryan Murray <ryan@aurorasilicon.org> - 50.7-1.aurora
 - Update to 50.7, keeping the deferred cursor reschedule patch.
 
