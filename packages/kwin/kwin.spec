@@ -1,6 +1,6 @@
 Name:    kwin
 Version: 6.8.4
-Release: 3%{?dist}.aurora10.1.j715
+Release: 3%{?dist}.aurora11
 Summary: KDE Window manager
 
 License: BSD-2-Clause AND BSD-3-Clause AND CC0-1.0 AND GPL-2.0-only AND GPL-2.0-or-later AND GPL-3.0-only AND GPL-3.0-or-later AND LGPL-2.0-only AND LGPL-2.0-or-later AND LGPL-2.1-only AND LGPL-2.1-or-later AND LGPL-3.0-only AND (GPL-2.0-only OR GPL-3.0-only) AND (LGPL-2.1-only OR LGPL-3.0-only) AND MIT
@@ -55,7 +55,7 @@ Patch14: 0014-vrr-fallback-timer.patch
 Patch15: 0015-tabbox-keep-switcher.patch
 # Survive shader compilation failure after a GPU reset instead of dereferencing null (#1212)
 Patch16: 0016-opengl-guard-null-shader-after-reset.patch
-# KDE 528906. Keep the tested full-output primary during a pending modeset.
+# KDE 528906: require a full-output primary plane during pending modesets
 Patch17: kwin-6.8-bdc9f5b22efa.patch
 
 
@@ -339,9 +339,10 @@ sed -i \
 
 
 %changelog
-* Tue Dec 29 2026 J715 integration <integration@j715.invalid> - 6.8.4-3.aurora10.1.j715
-- Retain the full-output primary plane fix on top of Aurora 10.
-- Use the upstream copy of the shader reset fix.
+* Tue Dec 29 2026 David Tal <95068538+tuxpepe1893@users.noreply.github.com> - 6.8.4-3.aurora11
+- Backport KDE bdc9f5b22efa (KDE bug 528906) to require an enabled primary
+  plane covering the full output during pending DRM modesets, using
+  contains(fullMode) so mirrored-display 1 px overhang is not rejected.
 
 * Sun Dec 27 2026 Ryan Murray <ryan@aurorasilicon.org> - 6.8.4-3.aurora10
 - Keep the pointer moving while the Alt-Tab switcher opens
