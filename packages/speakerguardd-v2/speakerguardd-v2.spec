@@ -1,6 +1,6 @@
-%global commit 2be6c1831cd503a1f8ff9d3e816c35935c02aeaa
+%global commit 81869a5a5796fbc9df49478d4966425a924925b9
 %global shortcommit %{lua:print(string.sub(rpm.expand("%{commit}"), 1, 12))}
-%global snapdate 20261224
+%global snapdate 20261229
 %global selinuxtype targeted
 %global modulename speakerguardd
 # The crates this package ships; the rig and benchmark crates stay out.
@@ -8,7 +8,7 @@
 
 Name: speakerguardd-v2
 Version: 1.0.0~alpha.2
-Release: 0.97.%{snapdate}git%{shortcommit}%{?dist}
+Release: 0.98.%{snapdate}git%{shortcommit}%{?dist}
 Summary: In-graph speaker protection for Apple Silicon Macs (speakerguardd 1.0)
 # aurora-speaker-tuning is based on aurora-audio-dsp by saku, also MIT.
 License: MIT
@@ -17,9 +17,9 @@ Source0: speakerguardd-v2-%{commit}.tar.gz
 Source2: speakerguardd.fc
 Source3: 50-speakerguardd-v2.preset
 Source4: README.md
-Patch0: speakerguardd-v2-j715-mic.patch
-Patch1: j715-mic-tests.patch
-Patch2: speakerguardd-v2-j715-wake.patch
+Patch0: 0001-keep-firstboot-integration.patch
+Patch1: speakerguardd-v2-j715-mic.patch
+Patch2: j715-mic-tests.patch
 ExclusiveArch: aarch64
 BuildRequires: rust >= 1.85
 BuildRequires: cargo
@@ -283,6 +283,10 @@ fi
 %ghost %verify(not md5 size mode mtime) %{_sharedstatedir}/selinux/%{selinuxtype}/active/modules/200/%{modulename}
 
 %changelog
+* Tue Dec 29 2026 J715 integration <integration@j715.invalid> - 1.0.0~alpha.2-0.98.20261229git81869a5a5796
+- Update to 81869a5a5796. Use upstream mic and wake handling.
+- Keep the first-boot units and strict J715 microphone path matching.
+
 * Sun Dec 27 2026 David Tal <95068538+tuxpepe1893@users.noreply.github.com> - 1.0.0~alpha.2-0.97.20261224git2be6c1831cd5
 - Keep the J715 capture and wake changes with a trackable snapshot counter.
 

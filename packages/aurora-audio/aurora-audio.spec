@@ -1,7 +1,7 @@
-%global commit 30dc92782e53c094a1cd8851ea542b3d4adb8c69
+%global commit 23ffa4036f4cfa515a6d9cd7de961f430c126816
 Name: aurora-audio
 Version: 4.1
-Release: 38%{?dist}
+Release: 39%{?dist}
 Summary: Aurora Apple Silicon audio profiles
 License: MIT
 URL: https://github.com/aurora-silicon/asahi-audio
@@ -82,11 +82,11 @@ python3 -I %{SOURCE7} %{SOURCE4} legacy-full legacy-speakers
 
 %check
 make install DESTDIR="$PWD/check-root" PREFIX=/usr
-wp=check-root/usr/share/wireplumber/wireplumber.conf.d/99-asahi.conf
+wp=check-root/usr/share/wireplumber/wireplumber.conf.d/99-aurora.conf
 # No speaker graph, speaker FIR or speaker rule of the Asahi stack (ignore comments).
 test -z "$(find check-root/usr/share/asahi-audio \( -name 'graph*.json' -o -name '*.wav' \) -print)"
 if grep -Ev '^[[:space:]]*#' "$wp" | grep -Eq 'graph[^"/]*\.json|RawSpeakers|asahi-lock-volume'; then
-    echo '99-asahi.conf still creates or locks a speaker path' >&2; exit 1
+    echo '99-aurora.conf still creates or locks a speaker path' >&2; exit 1
 fi
 test ! -e check-root/usr/share/wireplumber/scripts/device/asahi-lock-volume.lua
 test ! -e check-root/usr/share/wireplumber/scripts/device/asahi-keep-profile.lua
@@ -152,6 +152,9 @@ cp -a legacy-speakers/. %{buildroot}/
 %{_datadir}/aurora-audio/
 
 %changelog
+* Tue Dec 29 2026 J715 integration <integration@j715.invalid> - 4.1-39
+- Update to 23ffa4036f4c. Follow the upstream configuration rename to 99-aurora.conf.
+
 * Mon Dec 28 2026 David Tal <95068538+tuxpepe1893@users.noreply.github.com> - 4.1-38
 - Update to asahi-audio 30dc92782e53 (no raw speaker node in Pro Audio, asahi-audio#80).
 

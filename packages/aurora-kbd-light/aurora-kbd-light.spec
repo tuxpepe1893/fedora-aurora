@@ -1,7 +1,7 @@
-%global commit 4770718307f2ecc74996eee00407b2d80aab0702
+%global commit 8091852810ecc60f979eafefcf902a92bf5ab74a
 Name: aurora-kbd-light
 Version: 0.1.0
-Release: 10%{?dist}
+Release: 11%{?dist}
 Summary: Keyboard backlight and display brightness that follow the ambient light sensor
 License: MIT
 URL: https://github.com/aurora-silicon/kbd-light
@@ -69,6 +69,9 @@ systemctl --no-reload --global --preset-mode=enable-only preset aurora-display-l
 %{_prefix}/lib/dracut/modules.d/95aurora-kbd-light/
 
 %changelog
+* Tue Dec 29 2026 J715 integration <integration@j715.invalid> - 0.1.0-11
+- Update to 8091852810ec. Reduce steady-state sensor polling and limit learned brightness offsets.
+
 * Mon Dec 28 2026 David Tal <95068538+tuxpepe1893@users.noreply.github.com> - 0.1.0-10
 - Update to kbd-light 4770718307f2 (+11 commits incl. display-light lid settle) and ship polkit policy file.
 
