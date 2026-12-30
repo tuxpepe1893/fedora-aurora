@@ -2,7 +2,7 @@
 %global selinuxtype targeted
 Name: aurora-firstboot
 Version: 0.1.13
-Release: 31%{?dist}
+Release: 32%{?dist}
 Summary: Aurora per-install root encryption and Linux account setup
 License: MIT
 URL: https://github.com/aurora-silicon/aurora-platform
@@ -42,6 +42,19 @@ Where the kernel budgets Power Saver itself (apple-clpc), aurora-power-budget
 hands it each profile instead and caps the CPU here only while the kernel
 does not hold Power Saver; aurora-power-modes leaves that handler alone, so
 each handler has one writer.
+
+%package -n aurora-qos
+Summary: Adaptive foreground and efficiency-core QoS scheduler for Apple silicon
+Requires: python3 systemd
+
+%description -n aurora-qos
+Adaptive four-tier process QoS daemon for Apple silicon, bringing macOS
+App Nap and QoS class behavior to Linux desktops: protects compositors and
+PipeWire audio, boosts foreground apps, demotes hidden background apps to
+efficiency cores with XNU-parity timer slack coalescing, and caps
+background.slice to efficiency cores on battery and in Power Saver.
+Leaves CPU frequency caps, PCIe ASPM, and global sysctls to
+aurora-power-budget and aurora-power-modes.
 
 %package -n aurora-gamemode
 Summary: GameMode defaults for Apple silicon: games on the P cores, schedutil kept
@@ -113,6 +126,10 @@ install -Dm644 /dev/stdin %{buildroot}/usr/lib/systemd/system-preset/90-aurora-p
 enable aurora-power-budget.service
 enable aurora-power-modes.service
 EOF
+make install-qos DESTDIR=%{buildroot} PREFIX=%{_prefix} SYSCONFDIR=%{_sysconfdir}
+install -Dm644 /dev/stdin %{buildroot}/usr/lib/systemd/system-preset/90-aurora-qos.preset <<'EOF'
+enable aurora-qos.service
+EOF
 make install-gamemode DESTDIR=%{buildroot} PREFIX=%{_prefix} SYSCONFDIR=%{_sysconfdir}
 make install-secboot install-selinux-secboot DESTDIR=%{buildroot} PREFIX=%{_prefix} SYSCONFDIR=%{_sysconfdir} LOCALSTATEDIR=%{_localstatedir}
 install -Dm644 /dev/stdin %{buildroot}/usr/lib/systemd/system-preset/90-aurora-secboot.preset <<'EOF'
@@ -126,6 +143,8 @@ grep -Fx 'Before=dracut-initqueue.service' %{buildroot}%{_prefix}/lib/aurora/ini
 # The real Aura and installer tool tests run when their checkouts are provided.
 python3 -m unittest discover -s tests -p test_secboot.py
 cmp secboot/aurora-secboot %{buildroot}%{_bindir}/aurora-secboot
+python3 -B -m unittest discover -s tests -p 'test_power_*.py'
+python3 -B -m unittest discover -s tests -p 'test_qos_*.py'
 
 %post -n aurora-power-budget
 %systemd_post aurora-power-budget.service aurora-power-modes.service
@@ -142,6 +161,13 @@ mkdir -p %{_sharedstatedir}/aurora && touch %{_sharedstatedir}/aurora/power-mode
 %systemd_preun aurora-power-budget.service aurora-power-modes.service
 %postun -n aurora-power-budget
 %systemd_postun_with_restart aurora-power-budget.service aurora-power-modes.service
+
+%post -n aurora-qos
+%systemd_post aurora-qos.service
+%preun -n aurora-qos
+%systemd_preun aurora-qos.service
+%postun -n aurora-qos
+%systemd_postun_with_restart aurora-qos.service
 
 %post -n aurora-secboot
 # Keep the owner's signing keys away from confined services.
@@ -241,6 +267,17 @@ fi
 %dir %{_sharedstatedir}/aurora
 %ghost %attr(0644,root,root) %{_sharedstatedir}/aurora/power-modes-preset-done
 
+%files -n aurora-qos
+%license LICENSE
+%{_libexecdir}/aurora/aurora-qos
+%{_libexecdir}/aurora/aurora_qos/
+%{_unitdir}/aurora-qos.service
+/usr/lib/systemd/system-preset/90-aurora-qos.preset
+%dir %{_sysconfdir}/aurora
+%config(noreplace) %{_sysconfdir}/aurora/qos.conf
+%{_datadir}/aurora/qos/
+%{_datadir}/doc/aurora-qos/
+
 %files -n aurora-gamemode
 %license LICENSE
 %config(noreplace) %{_sysconfdir}/gamemode.ini
@@ -271,6 +308,10 @@ fi
 %{_datadir}/doc/aurora-attestation/
 
 %changelog
+* Wed Dec 30 2026 David Tal <95068538+tuxpepe1893@users.noreply.github.com> - 0.1.13-32
+- Package aurora-qos subpackage (daemon, systemd unit, preset, qos.conf, KWin
+  observer script, and QOS.md) and run power/QoS unit tests in %%check.
+
 * Fri Dec 25 2026 David Tal <95068538+tuxpepe1893@users.noreply.github.com> - 0.1.13-31
 - Pin aurora-platform 062c96e (merging upstream #189/#205 power-budget, #198
   Apple partition hiding, #200/#202/#203 secboot fixes, install-report, and
