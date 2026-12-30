@@ -4981,6 +4981,106 @@ class KernelTransactionTests(unittest.TestCase):
                 with contextlib.redirect_stderr(io.StringIO()):
                     self.assertEqual(update.default_kernel(images, menu), expected)
 
+    def test_a_default_with_no_boot_entry_selects_no_kernel(self):
+        """None: GRUB boots its first entry."""
+        self.boot_setup()
+        gone = f'{"f" * 32}-{self.OLDER}'  # As left by a renamed or removed entry.
+        own = self.entry_id(self.OLDER)
+        pin = f'aurora-ref-{self.OLDER}'
+        by_id = f'menuentry "Pinned" --id "{pin}" {{\n  linux /pinned\n}}\n'
+        option = f"menuentry 'Pinned' $menuentry_id_option '{pin}' {{\n}}\n"
+        etc, custom, generated = '/etc/default/grub', '/boot/grub2/custom.cfg', '/boot/grub2/grub.cfg'
+        esp, sourced = '/boot/efi/EFI/fedora/grub.cfg', '/boot/grub2/pinned.cfg'
+        grubenv, bls = '/boot/grub2/grubenv', '/boot/loader/entries/pinned.conf'
+
+        def saved(name, title):
+            return {grubenv: f'saved_entry={name}\n', custom: f'menuentry {title} {{\n}}\n'}
+
+        for label, files, expected in (
+                ('GRUB_DEFAULT, no entry', {etc: f'GRUB_DEFAULT="{gone}"\n'}, None),
+                ('GRUB_DEFAULT copied to grub.cfg, no entry',
+                 {etc: f'GRUB_DEFAULT="{gone}"\n', generated: f'   set default="{gone}"\n'}, None),
+                ('saved_entry, no entry', {grubenv: f'saved_entry={gone}\n'}, None),
+                ('saved_entry with another token, no entry', {grubenv: f'saved_entry={pin}\n'}, None),
+                ('custom.cfg, no entry', {custom: f'set default="{gone}"\n'}, None),
+                ('custom.cfg one-line guard, no entry',
+                 {custom: f'if [ -z "${{boot_once}}" ]; then set default="{gone}"; fi\n'}, None),
+                ('bare version', {etc: f'GRUB_DEFAULT={self.OLDER}\n'}, None),
+                ('exact GRUB_DEFAULT', {etc: f'GRUB_DEFAULT="{own}"\n'}, self.OLDER),
+                ('exact saved_entry', {grubenv: f'saved_entry={own}\n'}, self.OLDER),
+                ('exact custom.cfg', {custom: f'set default="{own}"\n'}, self.OLDER),
+                ('GRUB_DEFAULT with a variable', {etc: f'GRUB_DEFAULT="${{ID}}-{self.OLDER}"\n'}, self.OLDER),
+                ('menuentry id', {custom: f'set default="{pin}"\n{by_id}'}, self.OLDER),
+                ('menuentry title', {custom: f'set default="{pin}"\nmenuentry "{pin}" {{\n}}\n'}, self.OLDER),
+                ('menuentry in a submenu',
+                 {custom: f'set default="more>{pin}"\nsubmenu "More" --id more {{\n{by_id}}}\n'}, self.OLDER),
+                ('saved_entry names a custom.cfg menuentry',
+                 {grubenv: f'saved_entry={pin}\n', custom: by_id}, self.OLDER),
+                ('GRUB_DEFAULT names a grub.cfg menuentry',
+                 {etc: f'GRUB_DEFAULT={pin}\n', generated: option}, self.OLDER),
+                ('menuentry in the ESP grub.cfg', {grubenv: f'saved_entry={pin}\n', esp: option}, self.OLDER),
+                ('menuentry in a sourced file', {grubenv: f'saved_entry={pin}\n', sourced: by_id}, self.OLDER),
+                ("title with '", saved(f"Kernel's -{self.OLDER}", f'"Kernel\'s -{self.OLDER}"'), self.OLDER),
+                ('title with "', saved(f'Say "hi" -{self.OLDER}', f'\'Say "hi" -{self.OLDER}\''), self.OLDER),
+                ("title with ' from grub_quote",
+                 saved(f"Kernel's -{self.OLDER}", f"'Kernel'\\''s -{self.OLDER}'"), self.OLDER),
+                ('title with >', saved(f'a>>b-{self.OLDER}', f'"a>b-{self.OLDER}"'), self.OLDER),
+                ('id with a backslash', saved(f'pin-{self.OLDER}', f'"Pinned" --id pin\\-{self.OLDER}'), self.OLDER),
+                ('id over two lines', saved(f'pin-{self.OLDER}', f'"Pinned" --id pin\\\n-{self.OLDER}'), self.OLDER),
+                ('id from a variable',
+                 {grubenv: f'saved_entry={pin}\n',
+                  custom: f'set v={self.OLDER}\nmenuentry "Pinned" --id "aurora-ref-$v" {{\n}}\n'}, self.OLDER),
+                ('id from $default', {custom: f'set default="{pin}"\nmenuentry "Pinned" --id "$default" {{\n}}\n'}, self.OLDER),
+                ('id from $default in another file',
+                 {etc: f'GRUB_DEFAULT="{pin}"\n', generated: f'   set default="{pin}"\n',
+                  custom: 'menuentry "Pinned" --id "${default}" {\n}\n'}, self.OLDER),
+                ('set at the end of the line before',
+                 {grubenv: f'saved_entry={pin}\n', custom: f'# set\ndefault="{pin}"\n'}, self.OLDER),
+                ('title of a BLS entry without a version',
+                 {grubenv: f'saved_entry={pin}\n', bls: f'title {pin}\nlinux /pinned\n'}, self.OLDER),
+                ('title of a BLS entry without a linux line',
+                 {grubenv: f'saved_entry={pin}\n', bls: f'title {pin}\nversion {self.OLDER}\nefi /pinned.efi\n'},
+                 self.OLDER),
+                ('numeric', {etc: 'GRUB_DEFAULT=1\n'}, self.OLDER),
+                ('title', {etc: f'GRUB_DEFAULT="Aurora ({self.OLDER})"\n'}, self.OLDER),
+                ('no default', {}, None)):
+            with self.subTest(label):
+                for path in (etc, custom, generated, grubenv, esp, sourced, bls):
+                    (self.root / path.lstrip('/')).unlink(missing_ok=True)
+                for path, text in files.items():
+                    self.put(path, text.encode())
+                update = self.update()
+                images = update.kernel_images()
+                with contextlib.redirect_stderr(io.StringIO()):
+                    self.assertEqual(update.default_kernel(images, update.boot_menu(images)), expected)
+
+    def test_a_default_stays_when_grubs_config_cannot_be_read(self):
+        self.boot_setup()
+        self.put('/etc/default/grub', f'GRUB_DEFAULT=gone-{self.OLDER}\n'.encode())
+        self.put('/boot/grub2/grub.cfg', b'')
+        update = self.update()
+        images = update.kernel_images()
+        menu = update.boot_menu(images)
+        for method, name in (('read_text', 'grub.cfg'), ('iterdir', 'grub2')):
+            real = getattr(Path, method)
+
+            def unreadable(path, *args, **kwargs):
+                if path.name == name:
+                    raise PermissionError(13, 'Permission denied', str(path))
+                return real(path, *args, **kwargs)
+
+            with self.subTest(method), patch.object(Path, method, unreadable):
+                self.assertEqual(update.default_kernel(images, menu), self.OLDER)
+
+    def test_stage2_follows_grub_when_the_default_entry_is_gone(self):
+        self.boot_setup(default=self.OLDER)
+        (self.root / f'boot/loader/entries/{self.entry_id(self.OLDER)}.conf').unlink()
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            self.update().apply()
+        self.assertIn('matches no boot entry', err.getvalue())
+        self.assert_trial_for(self.DEFAULT)
+
     def test_the_added_kernels_entry_counts_before_kernel_install_writes_it(self):
         self.boot_setup()
         self.install(self.NEW, 9)

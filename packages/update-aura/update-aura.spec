@@ -1,6 +1,6 @@
 Name: update-aura
 Version: 20261124
-Release: 46%{?dist}.aurora
+Release: 47%{?dist}.aurora
 Summary: Transactional Aurora Stage 2 updates with retained-kernel DTB checks
 License: MIT
 URL: https://github.com/aurora-silicon/fedora-aurora
@@ -258,6 +258,10 @@ AURORA_RPM_TRANSACTION_PID=$PPID %{_sbindir}/update-aura --transaction-begin || 
 %config(noreplace) %{_sysconfdir}/profile.d/aurora-upgrade-offer.sh
 
 %changelog
+* Wed Dec 30 2026 David Tal <95068538+tuxpepe1893@users.noreply.github.com> - 20261124-47
+- Merge upstream release 45 (ignore a GRUB default with no boot entry) while
+  retaining seeded owner Stage 2 verification and retry checks.
+
 * Sun Dec 27 2026 David Tal <95068538+tuxpepe1893@users.noreply.github.com> - 20261124-46
 - Carry seeded Stage 2 retry checks on the measured owner path.
 
@@ -265,6 +269,10 @@ AURORA_RPM_TRANSACTION_PID=$PPID %{_sbindir}/update-aura --transaction-begin || 
 - bootchain: account for PAYLOAD_RECORD when verifying an enforcing Stage 2
   update that overtakes an armed trial on the same kernel, and add a
   regression test.
+
+* Fri Dec 25 2026 kaczordodgers <336236323+kaczordodgers@users.noreply.github.com> - 20261124-45
+- Compose Stage 2 from the kernel of GRUB's first entry when the GRUB default
+  names an entry that is gone, even if that kernel is still installed.
 
 * Fri Dec 25 2026 David Tal <95068538+tuxpepe1893@users.noreply.github.com> - 20261124-43
 - Merge upstream releases 39-42 (CTXR notice cleanup, spent-trial retirement,

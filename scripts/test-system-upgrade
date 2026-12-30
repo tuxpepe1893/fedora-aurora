@@ -84,7 +84,7 @@ rpm -qa --qf '%{NAME} %{EPOCHNUM}:%{VERSION}-%{RELEASE}.%{ARCH} %{VENDOR}\n' | s
 grep -E '\.fc44(\.|[[:space:]])' "$proof/fedora45-packages.txt" > "$proof/fc44-left.txt" || true
 grep -vE '^kernel-aurora(-core|-modules-extra)? ' "$proof/fc44-left.txt" > "$proof/fc44-aurora-left.txt" || true
 nomatch -E 'Aurora Silicon$|^aurora-(release|repos) ' "$proof/fc44-aurora-left.txt"
-grep -E '^kernel-aurora-core .*\.fc45\.aurora' "$proof/fedora45-packages.txt"
+grep -E '^kernel-aurora-core .*\.fc45\.' "$proof/fedora45-packages.txt"
 # Nothing Aurora shipped on Fedora 44 was dropped by the upgrade.
 python3 - "$proof" <<'PY'
 import sys

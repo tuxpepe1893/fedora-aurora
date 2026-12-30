@@ -1070,6 +1070,41 @@ class Update:
                 return entry, 'saved_entry'
         return None
 
+    def lacks_entry(self, entry, version):
+        """Whether a GRUB default ending in version surely names no boot entry.
+
+        Only a plain id is judged, so quoting, variables and `submenu>entry`
+        need no parsing. A menuentry's id may be built from a variable, so any
+        mention of the version in GRUB's config counts as a possible entry.
+        """
+        if not re.fullmatch(r'[A-Za-z0-9._+~-]+', entry):
+            return False
+        try:
+            entries = [p for p in self.path('/boot/loader/entries').iterdir()
+                       if p.name.endswith('.conf') and p.is_file()]
+            # boot_menu() leaves out entries without a version or a linux line. GRUB does not.
+            if not entries or any(entry in (p.name.removesuffix('.conf'), self.bls_fields(p).get('title', '').strip())
+                                  for p in entries):
+                return False
+            text = ''
+            for directory in ('/boot/grub2', '/boot/grub', '/boot/efi/EFI/fedora'):
+                try:
+                    configs = list(self.path(directory).iterdir())
+                except FileNotFoundError:
+                    continue
+                for config in configs:
+                    if config.name.endswith('.cfg') and config.is_file():
+                        text += re.sub(r'\\\n|["\'\\]', '', config.read_text(errors='replace')) + '\n'
+            # Setting the default is no entry, unless an id is built from it, in
+            # any of the files. grub2-mkconfig writes GRUB_DEFAULT so.
+            if not re.search(r'\$\{?default\b', text):
+                text = re.sub(r'\bset[ \t]+default=[^\s;]*', '', text)
+            if version in text:
+                return False
+        except (OSError, UnicodeDecodeError):
+            return False
+        return True
+
     def default_kernel(self, images, menu):
         """The installed kernel GRUB boots by default, or None if it boots its first entry."""
         default = self.grub_default()
@@ -1082,12 +1117,12 @@ class Update:
         for name, version, title in menu:
             if entry == name or (title and entry == title):
                 return version
-        # BLS ids are <machine-id>-<version>; hand-written menu entries in
-        # custom.cfg commonly end in the version too.
-        matches = [v for v in images if entry == v or entry.endswith('-' + v)]
-        if matches:
-            return max(matches, key=len)
-        print(f'update-aura: GRUB default {entry!r} ({origin}) is not an installed kernel; '
+        # Hand-written menu entries commonly end in the version. If no entry has
+        # the name, GRUB ignores it, even if the kernel is still installed.
+        version = max((v for v in images if entry == v or entry.endswith('-' + v)), key=len, default=None)
+        if version and not self.lacks_entry(entry, version):
+            return version
+        print(f'update-aura: GRUB default {entry!r} ({origin}) matches no boot entry; '
               f'GRUB boots its first entry, kernel {menu[0][1]}', file=sys.stderr)
         return None
 
