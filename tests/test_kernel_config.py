@@ -49,6 +49,13 @@ class SharedKernel(unittest.TestCase):
                 self.assertIn(f'CONFIG_{option}=y', required)
         self.assertIn('CONFIG_IMA_MEASURE_PCR_IDX=10', required)
 
+    def test_mglru_is_enabled_in_required_and_resolved_configs(self):
+        for rel in ('required-config', 'fedora.config', 'config', 'f44/config'):
+            lines = (KERNEL / rel).read_text().splitlines()
+            with self.subTest(config=rel):
+                self.assertIn('CONFIG_LRU_GEN=y', lines)
+                self.assertIn('CONFIG_LRU_GEN_ENABLED=y', lines)
+
     def test_the_boot_entry_goes_with_the_last_package_of_a_kernel(self):
         # Fedora 44 and 45 package the same kernel under the same uname -r.
         spec = (KERNEL / 'kernel-aurora.spec').read_text()

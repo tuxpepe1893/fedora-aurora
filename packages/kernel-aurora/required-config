@@ -36,3 +36,7 @@ CONFIG_USB_XHCI_PLATFORM=m
 CONFIG_DRM_AMDGPU=m
 CONFIG_DRM_NOUVEAU=m
 CONFIG_DRM_RADEON=m
+
+# Multi-Gen LRU (MGLRU) for generational reclaim and aurora-pagerd parity.
+CONFIG_LRU_GEN=y
+CONFIG_LRU_GEN_ENABLED=y
