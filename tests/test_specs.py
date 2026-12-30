@@ -474,9 +474,10 @@ class SpecTests(unittest.TestCase):
         self.assertIn('/session.slice.d/' + name[1] + '\n', core_files)
 
     def test_mthp_2m_tmpfiles_dropin(self):
-        # 16 KiB Apple Silicon kernels: demote 32 MiB PMD THP to madvise,
-        # enable 2 MiB contpte mTHP unconditionally, and cap khugepaged
-        # empty-PTE collapse at 256 without touching global THP or 64 KiB mTHP.
+        # 16 KiB Apple Silicon kernels: keep both 32 MiB PMD THP and 2 MiB
+        # contpte mTHP in madvise mode with khugepaged/max_ptes_none=0 so
+        # small desktop heaps are not blindly inflated into 2 MiB folios,
+        # while explicit MADV_HUGEPAGE callers still receive hugepages.
         d = ROOT / 'packages' / 'aurora-platform'
         lines = [
             line for line in (d / '99-aurora-mthp-2m.conf').read_text().splitlines()
@@ -484,8 +485,8 @@ class SpecTests(unittest.TestCase):
         ]
         self.assertEqual(lines, [
             'w- /sys/kernel/mm/transparent_hugepage/hugepages-32768kB/enabled - - - - madvise',
-            'w- /sys/kernel/mm/transparent_hugepage/hugepages-2048kB/enabled - - - - always',
-            'w- /sys/kernel/mm/transparent_hugepage/khugepaged/max_ptes_none - - - - 256',
+            'w- /sys/kernel/mm/transparent_hugepage/hugepages-2048kB/enabled - - - - madvise',
+            'w- /sys/kernel/mm/transparent_hugepage/khugepaged/max_ptes_none - - - - 0',
         ])
         text = (d / 'aurora-platform.spec').read_text()
         self.assertRegex(text, r'(?m)^Source\d+: 99-aurora-mthp-2m\.conf$')
