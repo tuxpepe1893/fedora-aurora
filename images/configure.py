@@ -43,6 +43,9 @@ PACKAGES = {
         "aurora-wifisync",
         # The service detects fanless laptops at boot.
         "aurora-thermal-guard",
+        # Adaptive foreground/background QoS scheduler (macOS App Nap parity;
+        # aurora-platform-core also recommends it for upgrades).
+        "aurora-qos",
         # Secure Enclave disk passwords: first boot seals an encrypted root to
         # the owner's password where the enclave can open it at boot.
         "aurora-sep-luks",

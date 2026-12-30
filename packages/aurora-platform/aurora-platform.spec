@@ -3,7 +3,7 @@
 
 Name: aurora-platform
 Version: 44
-Release: 106%{?dist}
+Release: 107%{?dist}
 Summary: Aurora Apple Silicon hardware stack
 License: MIT
 URL: https://github.com/aurora-silicon/fedora-aurora
@@ -172,6 +172,10 @@ Requires: aurora-repos
 Requires: bolt
 Requires: tuned
 Requires: aurora-power-budget
+# Adaptive foreground/background QoS scheduler (macOS App Nap parity:
+# hidden apps and background.slice on E-cores with timer coalescing).
+# Weak: `dnf remove aurora-qos` keeps it off.
+Recommends: aurora-qos
 Requires: aurora-cec
 # Settings of this Mac from a terminal, such as "aurora-control notch off".
 Requires: aurora-control
@@ -610,6 +614,13 @@ fi
 %dir %attr(0700,root,root) %{_sharedstatedir}/aurora/verified-root
 
 %changelog
+* Wed Dec 30 2026 David Tal <95068538+tuxpepe1893@users.noreply.github.com> - 44-107
+- Select the TEO cpuidle governor from early boot in
+  aurora-power-defaults.service (when available) so existing and new kernels
+  share the improved idle residency baseline before aurora-power-modes starts.
+- Recommend aurora-qos from aurora-platform-core for macOS App Nap / E-core
+  background QoS parity.
+
 * Tue Dec 29 2026 David Tal <95068538+tuxpepe1893@users.noreply.github.com> - 44-106
 - Sync hardened aurora-verified-root CLI, dracut module, and systemd preset
   from aurora-platform 2113e8c8 (PR #247).

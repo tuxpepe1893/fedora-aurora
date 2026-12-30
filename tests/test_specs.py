@@ -1158,11 +1158,32 @@ class SpecTests(unittest.TestCase):
         self.assertIn('sysinit.target', unit['Unit']['Before'].split())
         self.assertEqual(unit['Service']['Type'], 'oneshot')
         self.assertNotIn('Install', unit)
-        # "-": a kernel booted with pcie_aspm=off refuses the policy and
-        # must still get the sysctl.
-        self.assertEqual([l for l in text.splitlines() if l.startswith('ExecStart=')], [
+        # "-": a kernel booted with pcie_aspm=off or without TEO refuses those
+        # writes and must still get the sysctl.
+        exec_starts = [l for l in text.splitlines() if l.startswith('ExecStart=')]
+        self.assertEqual(exec_starts, [
             "ExecStart=-/bin/sh -c 'echo powersupersave > /sys/module/pcie_aspm/parameters/policy'",
+            "ExecStart=-/bin/sh -c 'grep -qw teo /sys/devices/system/cpu/cpuidle/available_governors "
+            "&& echo teo > /sys/devices/system/cpu/cpuidle/current_governor'",
             'ExecStart=/usr/sbin/sysctl -q -w kernel.sched_util_clamp_min_rt_default=0'])
+        # Exercise the TEO cpuidle command against both available and absent fixtures.
+        teo_cmd = shlex.split(exec_starts[1].removeprefix('ExecStart=-'))[2]
+        with tempfile.TemporaryDirectory() as tmp:
+            cpuidle = Path(tmp) / 'cpuidle'
+            cpuidle.mkdir()
+            avail = cpuidle / 'available_governors'
+            current = cpuidle / 'current_governor'
+            script = teo_cmd.replace('/sys/devices/system/cpu/cpuidle', str(cpuidle))
+            avail.write_text('ladder menu teo\n')
+            current.write_text('menu\n')
+            res = subprocess.run(['/bin/sh', '-c', script], capture_output=True, text=True)
+            self.assertEqual(res.returncode, 0, res.stderr)
+            self.assertEqual(current.read_text().strip(), 'teo')
+            avail.write_text('ladder menu\n')
+            current.write_text('menu\n')
+            res = subprocess.run(['/bin/sh', '-c', script], capture_output=True, text=True)
+            self.assertNotEqual(res.returncode, 0)
+            self.assertEqual(current.read_text().strip(), 'menu')
         spec = (d / 'aurora-platform.spec').read_text()
         self.assertNotIn('aurora-t6041-power.service', spec.split('%changelog', 1)[0])
         self.assertRegex(spec, r'(?m)^Source\d+: aurora-power-defaults\.service$')
