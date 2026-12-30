@@ -24,6 +24,9 @@ spec.loader.exec_module(bootstrap)
 
 class ProtonPreparation(unittest.TestCase):
     def setUp(self):
+        # Keep simulated installs off the user's desktop, both here and in
+        # the launcher subprocesses that inherit a copy of this environment.
+        self.enterContext(mock.patch.dict(os.environ, DISPLAY='', WAYLAND_DISPLAY=''))
         self.temporary = self.enterContext(tempfile.TemporaryDirectory(prefix='aurora proton '))
         self.root = Path(self.temporary)
         self.home = self.root / 'home'
@@ -450,6 +453,16 @@ class ProtonPreparation(unittest.TestCase):
         with self.assertRaises(tarfile.FilterError):
             bootstrap.extract(malicious, self.root / 'staging', 'GE-Proton11-9-aarch64')
         self.assertFalse((self.home / 'should-not-exist').exists())
+
+    def test_fixture_progress_stays_in_the_terminal(self):
+        for env in (os.environ, self.env):
+            with (self.subTest(launcher=env is self.env),
+                  mock.patch.dict(os.environ, env, clear=True),
+                  mock.patch.object(bootstrap.sys, 'stderr', io.StringIO()) as stderr,
+                  mock.patch.object(bootstrap.subprocess, 'run') as notify):
+                bootstrap.report_progress('Preparing Aurora Proton')
+                notify.assert_not_called()
+                self.assertIn('Preparing Aurora Proton', stderr.getvalue())
 
     def test_desktop_notification_failure_keeps_terminal_progress(self):
         stderr = io.StringIO()
