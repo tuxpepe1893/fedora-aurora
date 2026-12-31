@@ -1159,16 +1159,17 @@ class SpecTests(unittest.TestCase):
         self.assertIn('sysinit.target', unit['Unit']['Before'].split())
         self.assertEqual(unit['Service']['Type'], 'oneshot')
         self.assertNotIn('Install', unit)
-        # "-": a kernel booted with pcie_aspm=off or without TEO refuses those
-        # writes and must still get the sysctl.
+        # "-": a kernel built without TEO refuses that write and must still get
+        # the sysctl. PCIe ASPM must NOT be forced to powersupersave before
+        # modular Wi-Fi/BT drivers finish probing; aurora-power-modes owns it.
         exec_starts = [l for l in text.splitlines() if l.startswith('ExecStart=')]
         self.assertEqual(exec_starts, [
-            "ExecStart=-/bin/sh -c 'echo powersupersave > /sys/module/pcie_aspm/parameters/policy'",
             "ExecStart=-/bin/sh -c 'grep -qw teo /sys/devices/system/cpu/cpuidle/available_governors "
             "&& echo teo > /sys/devices/system/cpu/cpuidle/current_governor'",
             'ExecStart=/usr/sbin/sysctl -q -w kernel.sched_util_clamp_min_rt_default=0'])
+        self.assertNotIn('powersupersave > /sys/module/pcie_aspm', text)
         # Exercise the TEO cpuidle command against both available and absent fixtures.
-        teo_cmd = shlex.split(exec_starts[1].removeprefix('ExecStart=-'))[2]
+        teo_cmd = shlex.split(exec_starts[0].removeprefix('ExecStart=-'))[2]
         with tempfile.TemporaryDirectory() as tmp:
             cpuidle = Path(tmp) / 'cpuidle'
             cpuidle.mkdir()

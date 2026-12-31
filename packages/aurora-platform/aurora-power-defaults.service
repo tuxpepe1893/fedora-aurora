@@ -15,15 +15,11 @@ Conflicts=shutdown.target
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-# PCIe ASPM with the L1.1 and L1.2 substates. The kernel enables them per
-# link, only where both ends advertise the substates (on the J616c: the root
-# ports, the BCM4388 Wi-Fi and Bluetooth, and the GL9755 SD reader), and keeps
-# the states that a driver or the host bridge took away for hardware errata
-# off: the BCM4377 Bluetooth disables ASPM on its link, and pcie-apple removes
-# L1 from tunnel root ports and from T6050 adopted ports. The default policy
-# leaves the substates off everywhere. A kernel booted with pcie_aspm=off
-# refuses the write; "-" lets the sysctl below run anyway.
-ExecStart=-/bin/sh -c 'echo powersupersave > /sys/module/pcie_aspm/parameters/policy'
+# PCIe ASPM policy is intentionally left at the kernel default (CONFIG_PCIEASPM_DEFAULT)
+# during early sysinit.target so modular Wi-Fi/Bluetooth drivers (brcmfmac / hci_bcm4377)
+# complete PCI probe and function-reset sequencing before aggressive L1.1/L1.2 substates
+# are enabled. aurora-power-modes manages ASPM powersupersave after multi-user boot
+# on battery and in Power Saver while preserving AC/admin defaults.
 # Timer Events Oriented (TEO) cpuidle governor: stops the scheduler tick
 # whenever the next timer is >= TICK_NSEC unless short non-timer intercepts
 # dominate, improving idle residency over menu on Apple silicon. "-" keeps

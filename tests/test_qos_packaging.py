@@ -52,14 +52,14 @@ class QosAndBatteryPackagingTests(unittest.TestCase):
         self.assertRegex(core, r'(?m)^Recommends: aurora-qos$')
         self.assertIn('"aurora-qos"', CONFIGURE)
 
-    def test_kernel_source_configs_enable_pcieaspm_powersupersave(self):
+    def test_kernel_source_configs_enable_pcieaspm_default(self):
         for rel in ('packages/kernel-aurora/config', 'packages/kernel-aurora/f44/config'):
             with self.subTest(config=rel):
                 lines = (ROOT / rel).read_text().splitlines()
                 self.assertIn('CONFIG_PCIEASPM=y', lines)
-                self.assertIn('# CONFIG_PCIEASPM_DEFAULT is not set', lines)
-                self.assertIn('CONFIG_PCIEASPM_POWER_SUPERSAVE=y', lines)
-                self.assertNotIn('CONFIG_PCIEASPM_DEFAULT=y', lines)
+                self.assertIn('CONFIG_PCIEASPM_DEFAULT=y', lines)
+                self.assertIn('# CONFIG_PCIEASPM_POWER_SUPERSAVE is not set', lines)
+                self.assertNotIn('CONFIG_PCIEASPM_POWER_SUPERSAVE=y', lines)
 
 
 if __name__ == '__main__':

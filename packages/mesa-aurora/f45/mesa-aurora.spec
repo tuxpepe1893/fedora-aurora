@@ -1,4 +1,4 @@
-%global commit 6e98bc6c8765cdc25fcf0a51d140827123203449
+%global commit ad7c95b4b6fb116fa0c41f8366aad5b0771e1daa
 %global mesa_libclc_version 22.1.8.3
 %global debug_package %{nil}
 # Like Fedora's own mesa.spec: upstream Mesa does not support LTO. Under
@@ -9,7 +9,7 @@
 Name: mesa-aurora
 Epoch: 1
 Version: 27.0.0
-Release: 21%{?dist}.aurora
+Release: 23%{?dist}.aurora
 Summary: Aurora OpenGL, Vulkan and VA-API drivers for Apple Silicon and PCIe eGPUs
 License: MIT
 URL: https://github.com/aurora-silicon/mesa

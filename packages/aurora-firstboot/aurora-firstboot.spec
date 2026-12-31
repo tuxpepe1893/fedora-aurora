@@ -1,8 +1,8 @@
-%global commit 062c96e57e26c5f04baf181eb33baef396071a67
+%global commit 1b4b77a74210efe50121ddaebb59aecc7d4b14e2
 %global selinuxtype targeted
 Name: aurora-firstboot
 Version: 0.1.13
-Release: 32%{?dist}
+Release: 34.j715owner1%{?dist}
 Summary: Aurora per-install root encryption and Linux account setup
 License: MIT
 URL: https://github.com/aurora-silicon/aurora-platform

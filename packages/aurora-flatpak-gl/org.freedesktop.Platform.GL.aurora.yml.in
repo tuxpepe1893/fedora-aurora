@@ -173,7 +173,7 @@ modules:
       - -Dcpp_link_args=-L/usr/lib/aarch64-linux-gnu/GL/aurora/lib
     sources:
       - type: archive
-        url: https://codeload.github.com/aurora-silicon/mesa/tar.gz/@COMMIT@
+        url: https://codeload.github.com/tuxpepe1893/mesa/tar.gz/@COMMIT@
         dest-filename: mesa-@COMMIT@.tar.gz
         sha256: '@SHA256@'
     post-install:

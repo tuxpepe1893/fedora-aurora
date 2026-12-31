@@ -287,8 +287,8 @@ fi
 
 %else
 # The owner SPRR build needs a separately pinned kernel and APFS sources.
-%define commit 68bbf2afc50d83cce1a4edcc74c47e49a139ebd6
-%define apfs_commit f4209e3c95c6f212f50946d189b94f158d4fd14f
+%define commit e207b7eeb1e11b20f0f8ee72d241356ef9a14af7
+%define apfs_commit 6f2a09be0cebb7a5fb27dfd4408df38e7081fa1e
 %define krel %{version}-%{release}.aarch64
 %global debug_package %{nil}
 # modules_install signs every module (CONFIG_MODULE_SIG_ALL) after
@@ -304,7 +304,7 @@ fi
 %global ctxr_execmem 1
 Name: kernel-aurora
 Version: 7.4.0
-Release: 100%{?dist}.aurora.sprr
+Release: 102%{?dist}.aurora.sprr
 Summary: Aurora kernel for Apple Silicon Macs
 License: GPL-2.0-only
 URL: https://github.com/aurora-silicon/linux

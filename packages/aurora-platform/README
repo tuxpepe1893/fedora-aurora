@@ -27,9 +27,11 @@ click everywhere.
 The shared libinput package handles palm rejection and gesture transitions
 without board-specific palm size overrides.
 
-On every Apple silicon Mac, aurora-power-defaults.service sets the PCIe ASPM
-policy to powersupersave and kernel.sched_util_clamp_min_rt_default to 0 at
+On every Apple silicon Mac, aurora-power-defaults.service sets the TEO cpuidle
+governor (when available) and kernel.sched_util_clamp_min_rt_default to 0 at
 boot, before aurora-power-modes records its baseline, so Balanced keeps them.
+PCIe ASPM stays at the kernel default during early boot until modular drivers
+probe, and aurora-power-modes applies powersupersave on battery and Power Saver.
 "systemctl mask aurora-power-defaults.service" keeps the kernel's defaults.
 
 aurora-install-keys.service makes the BrlAPI key (/etc/brlapi.key) on each

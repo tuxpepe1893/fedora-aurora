@@ -3,7 +3,7 @@
 
 Name: aurora-platform
 Version: 44
-Release: 107%{?dist}
+Release: 108%{?dist}
 Summary: Aurora Apple Silicon hardware stack
 License: MIT
 URL: https://github.com/aurora-silicon/fedora-aurora
