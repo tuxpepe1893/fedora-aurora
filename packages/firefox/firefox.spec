@@ -1222,9 +1222,6 @@ fi
 
 %changelog
 * Tue Dec 29 2026 Aurora Silicon <hey@djdev.me> - 162.0.2-1.aurora7
-- Report the WebGPU DMA-BUF dedicated allocation hint once per process.
-
-* Tue Dec 22 2026 Aurora Silicon <hey@djdev.me> - 162.0.2-1.aurora6
 - Rebuild of Fedora's firefox-162.0.2-1.
 - Allow V4L2 stateless (Request API) decoders in the RDD sandbox.
 - Allow sysinfo in the RDD sandbox, so Mesa's zink driver can create the
@@ -1239,6 +1236,7 @@ fi
 - Enable V4L2 M2M hardware H.264/HEVC encoding (NV12, duration map, and AnnexB
   keyframe extradata) in RDD when a V4L2 M2M encoder is present, and enable
   media.use-remote-encoder.video.platform by default.
+- Report the WebGPU DMA-BUF dedicated allocation hint once per process.
 - Build aarch64 with clang, lld, ThinLTO and mozjemalloc, as Mozilla builds
   its Linux aarch64 release (no PGO: it does not fit the native builder).
 
