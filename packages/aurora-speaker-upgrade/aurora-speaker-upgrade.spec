@@ -1,10 +1,10 @@
-%global commit 2be6c1831cd503a1f8ff9d3e816c35935c02aeaa
+%global commit aada1a356c8713039c4bc4c3754197a8c4ef53c5
 %global shortcommit %{lua:print(string.sub(rpm.expand("%{commit}"), 1, 12))}
-%global snapdate 20261224
+%global snapdate 20261229
 
 Name: aurora-speaker-upgrade
 Version: 0.1
-Release: 0.62.%{snapdate}git%{shortcommit}%{?dist}
+Release: 0.63.%{snapdate}git%{shortcommit}%{?dist}
 Summary: Move the speakers to speakerguardd v2 with this Mac's own tuning
 # The vendored installer collector (asahi_firmware) and the AEA range port
 # (from macos-firmware-extract) are MIT as well.
@@ -16,7 +16,7 @@ BuildArch: noarch
 BuildRequires: make systemd-rpm-macros python3 python3-cryptography lzfse-libs
 Requires: python3 python3-cryptography lzfse-libs util-linux alsa-utils systemd
 # The switch needs speakerguardd v2, the only speaker stack.
-Requires: speakerguardd-v2 >= 1.0.0~alpha.2-0.96
+Requires: speakerguardd-v2 >= 1.0.0~alpha.2-0.97
 %{?systemd_requires}
 
 %description
@@ -69,6 +69,11 @@ systemctl --no-reload --preset-mode=enable-only preset aurora-speaker-upgrade.se
 %{_presetdir}/50-aurora-speaker-upgrade.preset
 
 %changelog
+* Tue Dec 29 2026 Ryan Murray <ryan@aurorasilicon.org> - 0.1-0.63.20261229gitaada1a356c87
+- Serialize speaker preparation with speakerguardd-v2-provision, require an
+  active pipewire.socket before skipping session restart, and retry cannot-run
+  self-checks in the same session (speakerguardd#522).
+
 * Thu Dec 24 2026 Ryan Murray <ryan@aurorasilicon.org> - 0.1-0.62.20261224git2be6c1831cd5
 - Prepare the speakers while the first setup screen is still open, and try
   again after 30 seconds instead of at the next start (speakerguardd#498).

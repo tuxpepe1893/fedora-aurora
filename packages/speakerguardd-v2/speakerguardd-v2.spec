@@ -42,6 +42,7 @@ Requires: python3 alsa-utils pipewire-utils systemd policycoreutils
 # ports; aurora-audio 4.1-11 keeps a jack Mac's built-in card on HiFi with
 # nothing plugged in, so it must be there first (asahi-audio#24).
 Requires: aurora-audio >= 4.1-11
+Conflicts: aurora-speaker-upgrade < 0.1-0.63
 %{?systemd_requires}
 
 %description
@@ -166,7 +167,7 @@ grep -qx 'Unit=speakerguardd-v2-seat.service' speakerguardd-v2-seat.path
 grep -qx "ExecCondition=$lx/speakerguardd-provision is-seat" speakerguardd-v2-session.service
 grep -q "^ExecStart=$lx/speakerguardd-session " speakerguardd-v2-session.service
 # The first desktop waits briefly while first-boot setup runs (speakerguardd#498).
-grep -qx "ExecStart=$lx/speakerguardd-provision wait-ready --timeout 30" speakerguardd-v2-ready.service
+grep -qx "ExecStart=$lx/speakerguardd-provision wait-ready --timeout 3" speakerguardd-v2-ready.service
 grep -qx 'WantedBy=graphical-session-pre.target' speakerguardd-v2-ready.service
 grep -qx 'Before=sleep.target' speakerguardd-v2-sleep.service
 grep -qx "ExecStart=$lx/speakerguardd-provision sleep --unit speakerguardd-v2.service" speakerguardd-v2-sleep.service
@@ -286,6 +287,14 @@ fi
 * Tue Dec 29 2026 J715 integration <integration@j715.invalid> - 1.0.0~alpha.2-0.98.20261229git81869a5a5796
 - Update to 81869a5a5796. Use upstream mic and wake handling.
 - Keep the first-boot units and strict J715 microphone path matching.
+- Pending backport of speakerguardd#522: the first-boot patch still sets
+  wait-ready --timeout 30 while the upstream install check requires 3.
+
+* Tue Dec 29 2026 Ryan Murray <ryan@aurorasilicon.org> - 1.0.0~alpha.2-0.97.20261229gitaada1a356c87
+- Serialize first-boot speaker preparation between aurora-speaker-upgrade and
+  speakerguardd-v2-provision, resolve the packaged speakerguardd-v2-graph.service
+  unit in every session restart path, and retry cannot-run self-checks in the
+  same session (speakerguardd#522).
 
 * Sun Dec 27 2026 David Tal <95068538+tuxpepe1893@users.noreply.github.com> - 1.0.0~alpha.2-0.97.20261224git2be6c1831cd5
 - Keep the J715 capture and wake changes with a trackable snapshot counter.

@@ -614,6 +614,13 @@ fi
 %dir %attr(0700,root,root) %{_sharedstatedir}/aurora/verified-root
 
 %changelog
+* Thu Dec 31 2026 J715 integration <integration@j715.invalid> - 44-108
+- Keep 32 MiB PMD THP and 2 MiB contpte mTHP in madvise mode.
+- Incorporate Zeknes' upstream 44-103 fix setting khugepaged/max_ptes_none
+  to 0 to avoid Linux 7.4 sub-PMD collapse warnings on 16 KiB-page Macs.
+- Retain DjDeveloperr's upstream 44-102 removal of MALLOC_TRIM_THRESHOLD_
+  and glibc.malloc.trim_threshold so glibc keeps its dynamic mmap threshold.
+
 * Wed Dec 30 2026 David Tal <95068538+tuxpepe1893@users.noreply.github.com> - 44-107
 - Select the TEO cpuidle governor from early boot in
   aurora-power-defaults.service (when available) so existing and new kernels

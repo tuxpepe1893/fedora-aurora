@@ -1,0 +1,378 @@
+From 4ef63a1d878c94ec7f6da24c8927c8a75275038b Mon Sep 17 00:00:00 2001
+From: Ryan Murray <ryan@aurorasilicon.org>
+Date: Thu, 31 Dec 2026 12:24:54 +1100
+Subject: [PATCH] drm2d: support 10-bit XRGB2101010 framebuffers
+
+drm2d previously hardcoded DRM_FORMAT_XRGB8888 and wrote zero in the unused top
+byte. On panels and simpledrm boot framebuffers whose native format is 10-bit
+XRGB2101010 (such as 10-bit XDR laptop panels), this forced format conversion
+or failed drmModeAddFB2(), and zeroing the top X byte broke scanout on firmware
+that blends XRGB8888 as straight alpha.
+
+Query the primary plane's DRM fourcc list in drm2d and select the driver's
+preferred supported format among XRGB8888 and XRGB2101010 (with fallback to the
+other format if drmModeAddFB2 fails). Pack pixels in drm2d_render.c according
+to the selected format with the unused X bits set to all ones, and add unit
+tests covering format selection and 10-bit pixel packing/rendering.
+
+Signed-off-by: Ryan Murray <ryan@aurorasilicon.org>
+---
+ src/video/drm2d_internal.h |  3 ++
+ src/video/drm2d_render.c   | 39 ++++++++++++---
+ src/video/drm2d_video.c    | 46 ++++++++++++++----
+ tests/meson.build          | 16 ++++++
+ tests/test_drm2d_format.c  | 99 ++++++++++++++++++++++++++++++++++++++
+ 5 files changed, 186 insertions(+), 17 deletions(-)
+ create mode 100644 tests/test_drm2d_format.c
+
+diff --git a/src/video/drm2d_internal.h b/src/video/drm2d_internal.h
+index 43fdb9f..89c13e1 100644
+--- a/src/video/drm2d_internal.h
++++ b/src/video/drm2d_internal.h
+@@ -46,9 +46,12 @@ struct drm2d_rb {
+ struct drm2d_display {
+ 	struct drm_display ddrm;
+ 	int current_rb;
++	uint32_t format;
+ 	struct drm2d_rb rb[2];
+ };
+ 
++uint32_t drm2d_pick_format(const uint32_t *formats, uint32_t count);
++uint32_t drm2d_pack_pixel(uint32_t format, uint8_t r, uint8_t g, uint8_t b);
+ int drm2d_display_blend(struct display *disp, const struct video_blend_req *req);
+ int drm2d_display_clear(struct display *disp, uint8_t r, uint8_t g, uint8_t b);
+ 
+diff --git a/src/video/drm2d_render.c b/src/video/drm2d_render.c
+index 4a0e35e..7cd03a3 100644
+--- a/src/video/drm2d_render.c
++++ b/src/video/drm2d_render.c
+@@ -29,6 +29,7 @@
+ 
+ #include <fcntl.h>
+ #include <inttypes.h>
++#include <libdrm/drm_fourcc.h>
+ #include <shl/misc.h>
+ #include <stdbool.h>
+ #include <sys/mman.h>
+@@ -41,6 +42,30 @@
+ 
+ #define LOG_SUBSYSTEM "drm2d_render"
+ 
++uint32_t drm2d_pick_format(const uint32_t *formats, uint32_t count)
++{
++	uint32_t i;
++
++	for (i = 0; i < count; ++i) {
++		if (formats[i] == DRM_FORMAT_XRGB8888 ||
++		    formats[i] == DRM_FORMAT_XRGB2101010)
++			return formats[i];
++	}
++	return DRM_FORMAT_XRGB8888;
++}
++
++uint32_t drm2d_pack_pixel(uint32_t format, uint8_t r, uint8_t g, uint8_t b)
++{
++	if (format == DRM_FORMAT_XRGB2101010) {
++		uint32_t r10 = ((uint32_t)r << 2) | ((uint32_t)r >> 6);
++		uint32_t g10 = ((uint32_t)g << 2) | ((uint32_t)g >> 6);
++		uint32_t b10 = ((uint32_t)b << 2) | ((uint32_t)b >> 6);
++
++		return (3U << 30) | (r10 << 20) | (g10 << 10) | b10;
++	}
++	return (0xffU << 24) | ((uint32_t)r << 16) | ((uint32_t)g << 8) | (uint32_t)b;
++}
++
+ int drm2d_display_blend(struct display *disp, const struct video_blend_req *req)
+ {
+ 	unsigned int tmp;
+@@ -48,7 +73,8 @@ int drm2d_display_blend(struct display *disp, const struct video_blend_req *req)
+ 	const uint8_t *src;
+ 	unsigned int width, height, i;
+ 	unsigned int sw, sh;
+-	uint_fast32_t r, g, b, out;
++	uint_fast32_t r, g, b;
++	uint32_t out, format;
+ 	struct drm2d_rb *rb;
+ 	struct drm2d_display *d2d = disp->data;
+ 
+@@ -56,6 +82,7 @@ int drm2d_display_blend(struct display *disp, const struct video_blend_req *req)
+ 		return -EINVAL;
+ 
+ 	rb = &d2d->rb[d2d->current_rb ^ 1];
++	format = d2d->format;
+ 	sw = disp->width;
+ 	sh = disp->height;
+ 
+@@ -88,12 +115,10 @@ int drm2d_display_blend(struct display *disp, const struct video_blend_req *req)
+ 				r = req->br;
+ 				g = req->bg;
+ 				b = req->bb;
+-				out = (r << 16) | (g << 8) | b;
+ 			} else if (src[i] == 255) {
+ 				r = req->fr;
+ 				g = req->fg;
+ 				b = req->fb;
+-				out = (r << 16) | (g << 8) | b;
+ 			} else {
+ 				r = req->fr * src[i] + req->br * (255 - src[i]);
+ 				r += 0x80;
+@@ -106,9 +131,8 @@ int drm2d_display_blend(struct display *disp, const struct video_blend_req *req)
+ 				b = req->fb * src[i] + req->bb * (255 - src[i]);
+ 				b += 0x80;
+ 				b = (b + (b >> 8)) >> 8;
+-				out = (r << 16) | (g << 8) | b;
+ 			}
+-
++			out = drm2d_pack_pixel(format, r, g, b);
+ 			((uint32_t *)dst)[i] = out;
+ 		}
+ 		dst += rb->stride;
+@@ -123,15 +147,16 @@ int drm2d_display_clear(struct display *disp, uint8_t r, uint8_t g, uint8_t b)
+ 	struct drm2d_display *d2d = disp->data;
+ 	unsigned int width = disp->width;
+ 	unsigned int height = disp->height;
++	uint32_t pixel = drm2d_pack_pixel(d2d->format, r, g, b);
+ 	uint8_t *dst;
+-	int i;
++	unsigned int i;
+ 
+ 	rb = &d2d->rb[d2d->current_rb ^ 1];
+ 	dst = rb->map;
+ 
+ 	while (height--) {
+ 		for (i = 0; i < width; ++i)
+-			((uint32_t *)dst)[i] = (r << 16) | (g << 8) | b;
++			((uint32_t *)dst)[i] = pixel;
+ 		dst += rb->stride;
+ 	}
+ 
+diff --git a/src/video/drm2d_video.c b/src/video/drm2d_video.c
+index 045f22a..7a68880 100644
+--- a/src/video/drm2d_video.c
++++ b/src/video/drm2d_video.c
+@@ -48,17 +48,17 @@
+ 
+ #define LOG_SUBSYSTEM "video_drm2d"
+ 
+-static int drm_addfb2(int fd, uint32_t width, uint32_t height, struct drm2d_rb *rb)
++static int drm_addfb2(int fd, uint32_t width, uint32_t height, uint32_t format,
++		      struct drm2d_rb *rb)
+ {
+ 	uint32_t handles[4] = {rb->handle, 0, 0, 0};
+ 	uint32_t pitches[4] = {rb->stride, 0, 0, 0};
+ 	uint32_t offsets[4] = {0, 0, 0, 0};
+ 
+-	return drmModeAddFB2(fd, width, height, DRM_FORMAT_XRGB8888, handles, pitches, offsets,
+-			     &rb->id, 0);
++	return drmModeAddFB2(fd, width, height, format, handles, pitches, offsets, &rb->id, 0);
+ }
+ 
+-static int init_rb(int fd, uint32_t width, uint32_t height, struct drm2d_rb *rb)
++static int init_rb(int fd, uint32_t width, uint32_t height, uint32_t format, struct drm2d_rb *rb)
+ {
+ 	uint64_t mmap_offset;
+ 	int ret, r;
+@@ -69,9 +69,9 @@ static int init_rb(int fd, uint32_t width, uint32_t height, struct drm2d_rb *rb)
+ 		return -EFAULT;
+ 	}
+ 
+-	ret = drm_addfb2(fd, width, height, rb);
++	ret = drm_addfb2(fd, width, height, format, rb);
+ 	if (ret) {
+-		log_err("cannot add drm-fb");
++		log_err("cannot add drm-fb (format 0x%08x)", format);
+ 		ret = -EFAULT;
+ 		goto err_buf;
+ 	}
+@@ -118,22 +118,47 @@ static void destroy_rb(int fd, struct drm2d_rb *rb)
+ 	rb->size = 0;
+ }
+ 
++static uint32_t choose_display_format(int fd, struct drm2d_display *d2d)
++{
++	drmModePlanePtr plane;
++	uint32_t format = DRM_FORMAT_XRGB8888;
++
++	if (!d2d->ddrm.plane.id)
++		return format;
++
++	plane = drmModeGetPlane(fd, d2d->ddrm.plane.id);
++	if (!plane)
++		return format;
++
++	format = drm2d_pick_format(plane->formats, plane->count_formats);
++	drmModeFreePlane(plane);
++	return format;
++}
++
+ static int display_allocfb(struct display *disp)
+ {
+ 	struct drm_video *vdrm = disp->video->data;
+ 	struct drm2d_display *d2d = disp->data;
++	uint32_t fallback;
+ 	int ret;
+ 
+ 	disp->width = d2d->ddrm.current_mode->hdisplay;
+ 	disp->height = d2d->ddrm.current_mode->vdisplay;
+ 
+ 	d2d->current_rb = 0;
++	d2d->format = choose_display_format(vdrm->fd, d2d);
+ 
+-	ret = init_rb(vdrm->fd, disp->width, disp->height, &d2d->rb[0]);
+-	if (ret)
+-		return ret;
++	ret = init_rb(vdrm->fd, disp->width, disp->height, d2d->format, &d2d->rb[0]);
++	if (ret) {
++		fallback = (d2d->format == DRM_FORMAT_XRGB2101010) ? DRM_FORMAT_XRGB8888 :
++								     DRM_FORMAT_XRGB2101010;
++		ret = init_rb(vdrm->fd, disp->width, disp->height, fallback, &d2d->rb[0]);
++		if (ret)
++			return ret;
++		d2d->format = fallback;
++	}
+ 
+-	ret = init_rb(vdrm->fd, disp->width, disp->height, &d2d->rb[1]);
++	ret = init_rb(vdrm->fd, disp->width, disp->height, d2d->format, &d2d->rb[1]);
+ 	if (ret)
+ 		goto free_rb0;
+ 	return 0;
+@@ -193,6 +218,7 @@ static int drm2d_display_init(struct display *disp)
+ 
+ 	disp->data = d2d;
+ 
++	d2d->format = DRM_FORMAT_XRGB8888;
+ 	d2d->ddrm.prepare_modeset = display_prepare_modeset;
+ 	d2d->ddrm.done_modeset = display_done_modeset;
+ 
+diff --git a/tests/meson.build b/tests/meson.build
+index 8760039..85d3ca2 100644
+--- a/tests/meson.build
++++ b/tests/meson.build
+@@ -117,3 +117,19 @@ if enable_video_drm2d or enable_video_drm3d
+         env: {'CK_TAP_LOG_FILE_NAME': '-', 'CK_VERBOSITY': 'silent'},
+     )
+ endif
++
++if enable_video_drm2d
++    test_drm2d_format = executable(
++        'test_drm2d_format',
++        'test_drm2d_format.c',
++        '../src/video/drm2d_render.c',
++        include_directories: include_directories('../src/video'),
++        dependencies: [shl_deps, check_deps, libdrm_deps],
++    )
++    test(
++        'test_drm2d_format',
++        test_drm2d_format,
++        protocol: 'tap',
++        env: {'CK_TAP_LOG_FILE_NAME': '-', 'CK_VERBOSITY': 'silent'},
++    )
++endif
+diff --git a/tests/test_drm2d_format.c b/tests/test_drm2d_format.c
+new file mode 100644
+index 0000000..668463f
+--- /dev/null
++++ b/tests/test_drm2d_format.c
+@@ -0,0 +1,99 @@
++/*
++ * SPDX-FileCopyrightText: 2026 Aurora Silicon
++ *
++ * SPDX-License-Identifier: MIT
++ */
++
++#include <libdrm/drm_fourcc.h>
++#include <stdint.h>
++#include <string.h>
++#include "drm2d_internal.h"
++#include "test_common.h"
++
++START_TEST(test_pick_format)
++{
++	const uint32_t prefer_10bit[] = {DRM_FORMAT_XRGB2101010, DRM_FORMAT_XRGB8888};
++	const uint32_t prefer_8bit[] = {DRM_FORMAT_XRGB8888, DRM_FORMAT_XRGB2101010};
++	const uint32_t only_10bit[] = {DRM_FORMAT_RGB565, DRM_FORMAT_XRGB2101010};
++	const uint32_t unsupported[] = {DRM_FORMAT_RGB565, DRM_FORMAT_BGR888};
++
++	ck_assert_uint_eq(drm2d_pick_format(prefer_10bit, 2), DRM_FORMAT_XRGB2101010);
++	ck_assert_uint_eq(drm2d_pick_format(prefer_8bit, 2), DRM_FORMAT_XRGB8888);
++	ck_assert_uint_eq(drm2d_pick_format(only_10bit, 2), DRM_FORMAT_XRGB2101010);
++	ck_assert_uint_eq(drm2d_pick_format(unsupported, 2), DRM_FORMAT_XRGB8888);
++	ck_assert_uint_eq(drm2d_pick_format(NULL, 0), DRM_FORMAT_XRGB8888);
++}
++END_TEST
++
++START_TEST(test_pack_pixel)
++{
++	/* XRGB8888 sets opaque top byte 0xff alongside 8-bit RGB channels. */
++	ck_assert_uint_eq(drm2d_pack_pixel(DRM_FORMAT_XRGB8888, 0, 0, 0), 0xff000000U);
++	ck_assert_uint_eq(drm2d_pack_pixel(DRM_FORMAT_XRGB8888, 255, 255, 255), 0xffffffffU);
++	ck_assert_uint_eq(drm2d_pack_pixel(DRM_FORMAT_XRGB8888, 0x12, 0x34, 0x56), 0xff123456U);
++
++	/* XRGB2101010 expands 0 -> 0 and 255 -> 0x3ff with top two bits set. */
++	ck_assert_uint_eq(drm2d_pack_pixel(DRM_FORMAT_XRGB2101010, 0, 0, 0), 0xc0000000U);
++	ck_assert_uint_eq(drm2d_pack_pixel(DRM_FORMAT_XRGB2101010, 255, 255, 255), 0xffffffffU);
++	ck_assert_uint_eq(drm2d_pack_pixel(DRM_FORMAT_XRGB2101010, 255, 0, 0),
++			  (3U << 30) | (0x3ffU << 20));
++	ck_assert_uint_eq(drm2d_pack_pixel(DRM_FORMAT_XRGB2101010, 0, 255, 0),
++			  (3U << 30) | (0x3ffU << 10));
++	ck_assert_uint_eq(drm2d_pack_pixel(DRM_FORMAT_XRGB2101010, 0, 0, 255),
++			  (3U << 30) | 0x3ffU);
++}
++END_TEST
++
++START_TEST(test_clear_and_blend_10bit)
++{
++	uint32_t pixels[4];
++	struct video_buffer *buf = calloc(1, sizeof(*buf) + 2);
++	struct video_blend_req req = {
++		.buf = buf,
++		.x = 0,
++		.y = 0,
++		.w = 2,
++		.h = 1,
++		.fr = 255,
++		.fg = 255,
++		.fb = 255,
++		.br = 0,
++		.bg = 0,
++		.bb = 255,
++	};
++	struct drm2d_display d2d = {0};
++	struct display disp = {0};
++
++	ck_assert_ptr_nonnull(buf);
++	buf->width = 2;
++	buf->height = 1;
++	buf->data[0] = 0;
++	buf->data[1] = 255;
++
++	d2d.format = DRM_FORMAT_XRGB2101010;
++	d2d.current_rb = 0;
++	d2d.rb[1].map = pixels;
++	d2d.rb[1].stride = 8;
++	disp.width = 2;
++	disp.height = 2;
++	disp.data = &d2d;
++
++	memset(pixels, 0, sizeof(pixels));
++	ck_assert_int_eq(drm2d_display_clear(&disp, 0, 255, 0), 0);
++	for (unsigned int i = 0; i < 4; ++i)
++		ck_assert_uint_eq(pixels[i], (3U << 30) | (0x3ffU << 10));
++
++	ck_assert_int_eq(drm2d_display_blend(&disp, &req), 0);
++	ck_assert_uint_eq(pixels[0], (3U << 30) | 0x3ffU);
++	ck_assert_uint_eq(pixels[1], 0xffffffffU);
++	free(buf);
++}
++END_TEST
++
++TEST_DEFINE_CASE(drm2d_format)
++TEST(test_pick_format)
++TEST(test_pack_pixel)
++TEST(test_clear_and_blend_10bit)
++TEST_END_CASE
++
++TEST_DEFINE(TEST_SUITE(drm2d_format, TEST_CASE(drm2d_format), TEST_END))
+-- 
+2.98.0
+

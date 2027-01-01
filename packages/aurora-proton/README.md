@@ -4,7 +4,8 @@
 `win32u.so`, the matching Aurora FEX Wine libraries (`libarm64ecfex.{dll,so}` and
 `libwow64fex.{dll,so}`) for GE-Proton11-9 built purely from the pinned
 `fex-emu` fork sources, and ARM64X `d3d12.dll` and `d3d12core.dll` built from
-`vkd3d-proton` with Aurora's Borealis patch stack, patched ARM64X DXVK,
+`vkd3d-proton` with Aurora's Borealis patch stack, patched ARM64X and 32-bit
+x86 (`i386-windows`) DXVK built from `aurora-silicon/dxvk`,
 alongside the attributed LGPL
 SVE/SME signal-record guard, licences and a manifest of the pinned GE release. The
 internal Steam compatibility-tool name is `Aurora-Proton11-9`. RPM version 11.9
@@ -22,14 +23,18 @@ The build checks that both ARM64X and ARM64EC views retain CHPE metadata
 and GE's exports, adding only `__wine_qpc_arm64_info`. It rejects imports,
 delay imports and new import thunks in `ntdll.dll`.
 
-DXVK is built at GE-Proton11-9's commit `71ec7b5be6c5`. After GE's ten
-patches, the build applies `dxvk-event-query-routing.patch` and
-`dxvk-storage-oom.patch` from `aurora-steam-native` in that order. These
-route D3D11 event queries and report storage allocation failures to games.
-The build checks PE machine type, exports including ordinal-only entries,
-and imports before replacing `d3d8.dll`, `d3d9.dll`, `d3d10core.dll`,
-`d3d11.dll` and `dxgi.dll` under `files/lib/wine/dxvk/aarch64-windows`.
-GE's i386 libraries and OpenVR bridge stay unchanged.
+DXVK is built from `aurora-silicon/dxvk` (`fb4a2e5c86a5`), which includes
+Aurora's Borealis optimizations (direct swapchain present, D3D11 event-query
+routing and `GetData` flush, explicit WAR barriers and TBDR render-pass
+load/store elision, storage allocation fixes) and GE's Wine-Wayland swapchain
+backpressure and HDR auto-detection patches, followed by GE's seven remaining
+DXVK patches, building both ARM64X (`aarch64-windows`) and 32-bit x86
+(`i386-windows`, with `-mstackrealign` via `dxvk-win32.txt`) DLL sets. The build
+checks PE machine type, exports including ordinal-only entries, and imports
+against GE's matching Wine directory before replacing `d3d8.dll`, `d3d9.dll`,
+`d3d10core.dll`, `d3d11.dll` and `dxgi.dll` under both
+`files/lib/wine/dxvk/aarch64-windows` and `files/lib/wine/dxvk/i386-windows`.
+GE's OpenVR bridge stays unchanged.
 
 `../../sources.json` pins the GE release archive, GE source, exact Wine commit,
 matching Wine-Staging snapshot, configure restoration patch, Vulkan XML inputs,
@@ -139,10 +144,10 @@ as the binary RPMs. It holds this recipe and every file it uses
 `wine-sve-guard.patch`, `wine-pulse-cap-8ch.patch`, the vendored `e813ca57` reversal, `write-manifest.py`,
 `prepare-proton.py`) and the exact upstream inputs: Valve Wine 981e2f0b,
 GE-Proton11-9's source tag archive, Wine-Staging 6cc805ea, Vulkan-Docs v1.4.357
-`vk.xml`/`video.xml`, Aurora FEX aa9bc3c5 plus its ten pinned submodules,
-`vkd3d-proton` bfdb811c with its pinned `SPIRV-Headers`, `Vulkan-Headers`,
-`dxil-spirv` and `dxbc-spirv`, DXVK 71ec7b5be6 with its headers, libdisplay-info and dxbc-spirv,
-and `aurora-steam-native` 2d597774eb and 44e93652cd.
+`vk.xml`/`video.xml`, Aurora FEX 5e6559c6 plus its ten pinned submodules,
+`aurora-silicon/vkd3d-proton` 603cf870 with its pinned `SPIRV-Headers`, `Vulkan-Headers`,
+`dxil-spirv` and `dxbc-spirv`, Aurora DXVK 530c4915 with its headers, libdisplay-info and dxbc-spirv,
+and `aurora-steam-native` 4d4e948f.
 GE's binary release archive (`NoSource: 0`) and the pinned upstream
 `llvm-mingw` cross-compiler archive (`NoSource: 12`) are build-only inputs and
 are not redistributed here. `rpmbuild --rebuild` with those archives in

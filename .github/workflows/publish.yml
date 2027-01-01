@@ -13,6 +13,10 @@ on:
       base-release:
         description: Optional snapshot supplying unchanged packages. Empty uses the newest testing snapshot for this Fedora release
         default: ''
+      keep-base:
+        description: Take only the packages of build-run and keep every other package of base-release, also where main has a newer recipe. For one ordered fix
+        type: boolean
+        default: false
       release-tag:
         description: Optional new tag. Empty creates testing-YYYYMMDD.N (44) or testing-f45-YYYYMMDD.N (45)
         default: ''
@@ -113,8 +117,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           BUILD_RUN: ${{ inputs.build-run }}
           BASE_RELEASE: ${{ inputs.base-release }}
+          KEEP_BASE: ${{ inputs.keep-base || false }}
         run: |
           set -euo pipefail
+          if [[ $KEEP_BASE == true && ( -z $BUILD_RUN || -z $BASE_RELEASE ) ]]; then
+            echo 'keep-base publishes one ordered fix: name its build run and the base release.' >&2
+            exit 1
+          fi
           options=()
           if [[ -n $BASE_RELEASE ]]; then
             python3 -c 'import os,sys; sys.path.insert(0,"scripts"); import fedoralib; fedoralib.snapshot(os.environ["BASE_RELEASE"], int(os.environ["FEDORA_RELEASE"]))'
@@ -237,6 +246,7 @@ jobs:
           DEFERRED: ${{ needs.plan.outputs.rebuild }}
           ALLOW_DOWNGRADE: ${{ inputs.allow-downgrade || false }}
           BUILD_RUN: ${{ inputs.build-run }}
+          KEEP_BASE: ${{ inputs.keep-base || false }}
         run: |
           set -euo pipefail
           options=()
@@ -248,7 +258,7 @@ jobs:
           read -r -a pending <<< "$DEFERRED"
           for name in "${pending[@]}"; do options+=(--defer "$name"); done
           # Fedora 44 is frozen: its base snapshot is behind main on purpose.
-          [[ $FEDORA_RELEASE != 44 ]] || options+=(--keep-base)
+          [[ $FEDORA_RELEASE != 44 && $KEEP_BASE != true ]] || options+=(--keep-base)
           check=(--old base-rpms --new complete-rpms)
           [[ $ALLOW_DOWNGRADE != true ]] || check+=(--allow-downgrade)
           if docker run --rm --env FEDORA_RELEASE -v "$PWD:/src" -w /src "$FEDORA_IMAGE" bash -euo pipefail -c '
@@ -328,7 +338,7 @@ jobs:
   request-builds:
     needs: [plan, collect]
     if: >-
-      always() && needs.plan.outputs.dry-run != 'true' && inputs.fedora-release != '44' &&
+      always() && needs.plan.outputs.dry-run != 'true' && inputs.fedora-release != '44' && !inputs.keep-base &&
       (needs.plan.outputs.rebuild != '' || needs.collect.outputs.status == 'missing')
     runs-on: ubuntu-24.04
     permissions:

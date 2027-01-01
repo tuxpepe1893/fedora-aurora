@@ -1,0 +1,187 @@
+From 17dc67e59165d11e57986841e6afc9415d03ba7f Mon Sep 17 00:00:00 2001
+From: Ryan Murray <ryan@aurorasilicon.org>
+Date: Thu, 31 Dec 2026 12:25:28 +1100
+Subject: [PATCH] seat: exit non-zero when no display becomes available
+
+kmsconvt@.service sets OnFailure=getty@%i.service so that systemd can fall
+back to the kernel console if kmscon cannot drive the display. However,
+seat_go_foreground() unlinks and discards failing video devices without
+exiting kmscon, leaving the VT stuck in KD_GRAPHICS with /bin/login running
+invisibly and OnFailure= never triggered.
+
+Arm a short startup watchdog timer (3 seconds) when a seat enters the
+foreground with no active display, disarm it as soon as any display appears
+or the seat moves to the background, and exit with -ENODEV if the timer
+expires before any display comes up.
+
+Signed-off-by: Ryan Murray <ryan@aurorasilicon.org>
+---
+ src/main.c |  2 +-
+ src/seat.c | 52 +++++++++++++++++++++++++++++++++++++++++++++++++++-
+ src/seat.h |  1 +
+ 3 files changed, 53 insertions(+), 2 deletions(-)
+
+diff --git a/src/main.c b/src/main.c
+index 9697d87..ba5d94d 100644
+--- a/src/main.c
++++ b/src/main.c
+@@ -199,7 +199,7 @@ int main(int argc, char **argv)
+ 
+ 	ev_eloop_run(app.eloop, -1);
+ 
+-	ret = 0;
++	ret = kmscon_seat_get_exit_code(app.seat);
+ 	/* if config->switchvt is set, kmscon needs to switch back
+ 	 * to the previous VT, and wait 100ms to acknowledge SIGUSR2
+ 	 */
+diff --git a/src/seat.c b/src/seat.c
+index 71c6d5a..7ebab1c 100644
+--- a/src/seat.c
++++ b/src/seat.c
+@@ -49,6 +49,7 @@
+ #include "vt.h"
+ 
+ #define LOG_SUBSYSTEM "seat"
++#define NO_DISPLAY_TIMEOUT_SEC 3
+ 
+ struct kmscon_session {
+ 	struct dlist list;
+@@ -105,6 +106,11 @@ struct kmscon_seat {
+ 	/* DPMS timeout management */
+ 	struct ev_timer *dpms_timer;
+ 	bool dpms_blanked;
++
++	/* Startup fallback if no display ever comes up */
++	struct ev_timer *no_display_timer;
++	bool had_display;
++	int exit_code;
+ };
+ 
+ const char be_drm3d[] = "drm3d";
+@@ -119,6 +125,7 @@ static void kmscon_seat_poll_video(void *data);
+ 
+ /* Forward declaration */
+ static void seat_dpms_reset_timer(struct kmscon_seat *seat);
++static void seat_no_display_timeout(struct ev_timer *timer, uint64_t num, void *data);
+ static struct kmscon_session *kmscon_seat_new_session(struct kmscon_seat *seat);
+ static void kmscon_session_unregister(struct kmscon_session *sess);
+ 
+@@ -194,6 +201,13 @@ static int seat_go_foreground(struct kmscon_seat *seat)
+ 		activate_display(d);
+ 	}
+ 
++	if (!seat->had_display && dlist_empty(&seat->displays) && seat->no_display_timer) {
++		struct itimerspec spec = {0};
++
++		spec.it_value.tv_sec = NO_DISPLAY_TIMEOUT_SEC;
++		ev_timer_update(seat->no_display_timer, &spec);
++	}
++
+ 	return 0;
+ }
+ 
+@@ -206,6 +220,9 @@ static int seat_go_background(struct kmscon_seat *seat)
+ 	if (!seat->awake)
+ 		return -EBUSY;
+ 
++	if (seat->no_display_timer)
++		ev_timer_update(seat->no_display_timer, NULL);
++
+ 	dlist_for_each_entry(vid, &seat->videos, list)
+ 	{
+ 		video_sleep(vid->video);
+@@ -313,6 +330,9 @@ static void seat_new_display(void *data, struct display *disp)
+ 
+ 	display_ref(d->disp);
+ 	dlist_link(&seat->displays, &d->list);
++	seat->had_display = true;
++	if (seat->no_display_timer)
++		ev_timer_update(seat->no_display_timer, NULL);
+ 	activate_display(d);
+ }
+ 
+@@ -459,6 +479,19 @@ static void seat_trigger_reboot(struct kmscon_seat *seat)
+ 		log_error("failed to reboot system: %m");
+ 	}
+ }
++static void seat_no_display_timeout(struct ev_timer *timer, uint64_t num, void *data)
++{
++	struct kmscon_seat *seat = data;
++
++	if (seat->had_display || seat->exiting || !dlist_empty(&seat->displays))
++		return;
++
++	log_error("no display became available on seat %s; exiting", seat->name);
++	seat->exit_code = -ENODEV;
++	kmscon_seat_exit(seat);
++	ev_eloop_exit(seat->eloop);
++}
++
+ static void seat_dpms_timeout(struct ev_timer *timer, uint64_t num, void *data)
+ {
+ 	struct kmscon_seat *seat = data;
+@@ -783,6 +816,15 @@ int kmscon_seat_new(struct kmscon_seat **out, struct conf_ctx *main_conf,
+ 		}
+ 	}
+ 
++	/* Create startup display watchdog timer so OnFailure=getty@%i works
++	 * if no display can be brought up on this seat. */
++	ret = ev_eloop_new_timer(seat->eloop, &seat->no_display_timer, NULL,
++				 seat_no_display_timeout, seat);
++	if (ret) {
++		log_warning("cannot create startup display timer: %d", ret);
++		seat->no_display_timer = NULL;
++	}
++
+ 	if (seat->conf->session_control && uterm_vt_get_num(seat->vt) > 0) {
+ 		log_warning("session control cannot be configured on real VT, disabling session "
+ 			    "control");
+@@ -815,10 +857,12 @@ int kmscon_seat_exit(struct kmscon_seat *seat)
+ 	struct dlist *tmp;
+ 	int ret;
+ 
+-	if (!seat)
++	if (!seat || seat->exiting)
+ 		return 0;
+ 
+ 	seat->exiting = true;
++	if (seat->no_display_timer)
++		ev_timer_update(seat->no_display_timer, NULL);
+ 	seat_switch(seat, NULL);
+ 
+ 	ret = seat_go_asleep(seat);
+@@ -839,6 +883,11 @@ int kmscon_seat_exit(struct kmscon_seat *seat)
+ 	return 0;
+ }
+ 
++int kmscon_seat_get_exit_code(struct kmscon_seat *seat)
++{
++	return seat ? seat->exit_code : 0;
++}
++
+ void kmscon_seat_free(struct kmscon_seat *seat)
+ {
+ 	uterm_vt_deallocate(seat->vt);
+@@ -848,6 +897,7 @@ void kmscon_seat_free(struct kmscon_seat *seat)
+ 	input_unref(seat->input);
+ 	kmscon_conf_free(seat->conf_ctx);
+ 	free(seat->name);
++	ev_eloop_rm_timer(seat->no_display_timer);
+ 	ev_eloop_rm_timer(seat->dpms_timer);
+ 	ev_eloop_unref(seat->eloop);
+ 	free(seat);
+diff --git a/src/seat.h b/src/seat.h
+index 0bce8e7..a5b85c0 100644
+--- a/src/seat.h
++++ b/src/seat.h
+@@ -44,6 +44,7 @@ struct kmscon_video;
+ int kmscon_seat_new(struct kmscon_seat **out, struct conf_ctx *main_conf,
+ 		    struct kmscon_conf_t *conf, struct ev_eloop *eloop);
+ int kmscon_seat_exit(struct kmscon_seat *seat);
++int kmscon_seat_get_exit_code(struct kmscon_seat *seat);
+ void kmscon_seat_free(struct kmscon_seat *seat);
+ int kmscon_seat_startup(struct kmscon_seat *seat);
+ int kmscon_seat_update_xkb_layout(struct kmscon_seat *seat, const char *model, const char *layout,
+-- 
+2.98.0
+

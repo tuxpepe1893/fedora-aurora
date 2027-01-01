@@ -1,7 +1,7 @@
 # Fedora dist-git f45 2b09dd47b348, for both releases; only the notch patch is added.
 Name:           kmscon
 Version:        10.1.3
-Release:        3%{?dist}.aurora1
+Release:        3%{?dist}.aurora2
 Summary:        Linux KMS/DRM based virtual Console Emulator
 # MIT for the source code, and OFL-1.1 for the unifont font.
 License:        MIT and OFL-1.1
@@ -36,6 +36,12 @@ Recommends:     (kmscon-freetype if freetype)
 Patch1: 0001-freetype-disable-fontconfig-home-cache.patch
 # Text consoles stay below the camera notch.
 Patch2: 0002-video-keep-text-out-from-behind-the-notch.patch
+# Propagate display_swap() errors and allow DPMS_UNKNOWN connectors to flip.
+Patch3: 0003-video-propagate-display_swap-errors-and-allow-DPMS_UNKNOWN.patch
+# Support 10-bit XRGB2101010 framebuffers in drm2d and set opaque X bits.
+Patch4: 0004-drm2d-support-10-bit-XRGB2101010-framebuffers.patch
+# Exit non-zero if no display becomes available so OnFailure=getty@%i triggers.
+Patch5: 0005-seat-exit-non-zero-when-no-display-becomes-available.patch
 
 %description
 Kmscon is a simple terminal emulator based on linux kernel mode setting (KMS).
@@ -120,5 +126,10 @@ mod-gltex.so
 %{_libdir}/kmscon/mod-gltex.so
 
 %changelog
+* Thu Dec 31 2026 Ryan Murray <ryan@aurorasilicon.org> - 10.1.3-3.aurora2
+- Propagate display_swap() return codes and allow DPMS_UNKNOWN connectors to flip.
+- Add 10-bit XRGB2101010 support (and opaque X bits) in drm2d.
+- Exit non-zero if no display comes up on the seat so OnFailure=getty@%i works.
+
 * Wed Dec 23 2026 Ryan Murray <ryan@aurorasilicon.org> - 10.1.3-3.aurora1
 - Fedora's 10.1.3-3, with text consoles kept below the camera notch.

@@ -1,11 +1,11 @@
 # Aurora's Steam: the aurora-steam-native launcher for Valve's native ARM64
 # Linux client, plus `steam` so that `dnf install steam` installs it. Valve's
 # client is downloaded per user on the first start; nothing from Valve ships.
-%global commit 7bec4f582d95d266be343339aa74dc8735aa16d0
+%global commit 4d4e948f9119ecaa68b72e6b72b6597bbda318fb
 %global lib %{_libexecdir}/aurora-steam-native
 Name: aurora-steam-native
 Version: 0
-Release: 19.git7bec4f5%{?dist}
+Release: 25.git4d4e948f%{?dist}
 Summary: Valve's native ARM64 Steam client in a 4 KiB page process tree
 License: MIT
 URL: https://github.com/aurora-silicon/aurora-steam-native
@@ -18,6 +18,7 @@ Source5: test-play.py
 Source6: test-installer.py
 Source7: prepare-proton
 Patch0: native-proton.patch
+Patch1: disable-ten-core-topology.patch
 ExclusiveArch: aarch64
 BuildRequires: gcc make pkgconf-pkg-config binutils
 BuildRequires: pkgconfig(libavcodec) pkgconfig(libavutil) pkgconfig(libva) pkgconfig(gbm)
@@ -47,7 +48,9 @@ Requires: util-linux-core
 # x86 Linux titles run through FEX; their GPU driver is the guest Mesa.
 Requires: fex-emu
 Recommends: fex-emu-thunks
-Recommends: mesa-aurora-fex-guest
+# DNF skips previously unmet recommendations on upgrade. Steam needs the
+# guest driver for native x86 games when the host uses Aurora Mesa.
+Requires: (mesa-aurora-fex-guest if mesa-aurora-dri-drivers)
 Recommends: mesa-vulkan-drivers
 # Aurora Play
 Recommends: mangohud
@@ -104,6 +107,7 @@ install -Dm755 bin/aurora-play %{buildroot}%{lib}/bin/aurora-play
 install -Dm755 bin/aurora-fex-vk %{buildroot}%{lib}/bin/aurora-fex-vk
 install -Dm755 bin/aurora-core-pin %{buildroot}%{lib}/bin/aurora-core-pin
 install -Dm755 libexec/steam-native4k-launch-loop.sh %{buildroot}%{lib}/libexec/steam-native4k-launch-loop.sh
+install -Dm755 libexec/aurora-cpu-topology %{buildroot}%{lib}/libexec/aurora-cpu-topology
 install -Dm755 libexec/aurora-core-pinner %{buildroot}%{lib}/libexec/aurora-core-pinner
 # The installer copies these next to itself when it sets up a user.
 install -Dm644 share/applications/steam-native-arm64.desktop %{buildroot}%{lib}/share/applications/steam-native-arm64.desktop
@@ -125,6 +129,7 @@ make -C remote-play check
 make -C shader-cache check
 test -x %{buildroot}%{lib}/libexec/remote-play.so
 test -x %{buildroot}%{lib}/libexec/steam-shader-cache.so
+test -x %{buildroot}%{lib}/libexec/aurora-cpu-topology
 readelf -d %{buildroot}%{lib}/libexec/remote-play-va.so | grep '(RPATH)' | grep -F '[%{_libdir}/ffmpeg:%{_libdir}]'
 desktop-file-validate %{buildroot}%{_datadir}/applications/steam.desktop
 desktop-file-validate %{buildroot}%{_datadir}/applications/org.aurorasilicon.Play.desktop
@@ -136,7 +141,7 @@ done
 bash -n %{buildroot}%{lib}/proton-env
 grep -q '^userpages=${AURORA_USERPAGES_LAUNCHER:-%{_bindir}/userpages}$' %{buildroot}%{_bindir}/steam
 grep -q '^lib=%{lib}$' %{buildroot}%{_bindir}/steam
-for t in tests/test-steam-native4k-launch-env.py tests/test-offline-installer.py tests/test-steam-helper-modes.py tests/test-aurora-play-settings.py tests/test-aurora-core-pinner.py tests/test-aurora-fex-vk.py tests/test-steam-default-proton.py; do
+for t in tests/test-steam-native4k-launch-env.py tests/test-offline-installer.py tests/test-steam-helper-modes.py tests/test-aurora-play-settings.py tests/test-aurora-core-pinner.py tests/test-aurora-fex-vk.py tests/test-steam-default-proton.py tests/test-cpu-topology.py; do
   python3 -I "$t"
 done
 test -x %{buildroot}%{_bindir}/aurora-fex-vk
@@ -158,7 +163,7 @@ fi
 
 %files
 %license LICENSES/MIT.txt
-%doc README.md docs/fex-vulkan-thunks.md docs/heterogeneous-core-pinner.md
+%doc README.md docs/cpu-topology.md docs/fex-vulkan-thunks.md docs/heterogeneous-core-pinner.md
 %{lib}/
 %{_bindir}/aurora-play
 %{_bindir}/aurora-fex-vk
@@ -171,6 +176,27 @@ fi
 %{_datadir}/applications/steam.desktop
 
 %changelog
+* Wed Dec 30 2026 Ryan Murray <ryan@aurorasilicon.org> - 0-25.git4d4e948f
+- Install the FEX guest driver on Steam upgrades with Aurora Mesa.
+
+* Tue Dec 29 2026 Ryan Murray <ryan@aurorasilicon.org> - 0-24.git4d4e948f
+- Disable the ten-core Cyberpunk 2077 topology rule (#98) until patched GameMode ships on Fedora.
+
+* Tue Dec 29 2026 Ryan Murray <ryan@aurorasilicon.org> - 0-23.git4d4e948f
+- Bump aurora-steam-native to 4d4e948f9119 (#102: keep Proton on X11 by default until Wayland pacing matches).
+
+* Mon Dec 28 2026 DjDeveloperr <hey@djdev.me> - 0-22.git4cdbcf76
+- Bump aurora-steam-native to 4cdbcf763c35 (#97 GE-Proton11-9 Wine lock patches, #98 10-core Cyberpunk topology).
+
+* Mon Dec 28 2026 DjDeveloperr <hey@djdev.me> - 0-21.git4cdbcf76
+- Bump aurora-steam-native to 4cdbcf763c35: ship libexec/aurora-cpu-topology
+  for Cyberpunk 2077 single-cluster performance-core topology on >8-core Macs
+  (#83, #92), fix the core-pinner SIGTERM test on homogeneous runners (#80),
+  default PROTON_ENABLE_WAYLAND=1 in steam-native4k launch loop (#85), sync
+  GE-Proton11-9 ntdll patches (#63) and wine-arm64-fast-emulation-return.patch
+  (#84), plus #87 full-disk start, #89 ~/.steam link check, #91 alert-spin
+  setup wait, and #93/#96 root %%check fixes.
+
 * Sun Dec 27 2026 DjDeveloperr <hey@djdev.me> - 0-19.git7bec4f5
 - Require libappindicator: steamrtarm64/steam and steamui.so dlopen
   libappindicator.so.1 (GTK 2) to register Steam's StatusNotifierItem tray icon

@@ -38,7 +38,7 @@ camera picture, like Center Stage on macOS. Used only on Macs whose camera
 supports framing and only while an app turns framing on.
 
 %prep
-%autosetup -p1 -n camera-denoise-%{commit}
+%autosetup -n camera-denoise-%{commit}
 
 %build
 %meson -Ddaemon=enabled -Dgpu=disabled -Dframing=enabled -Dsystemduserunitdir=%{_userunitdir}
@@ -85,6 +85,10 @@ install -Dm644 %{SOURCE1} %{buildroot}%{_userpresetdir}/80-aurora-camera-denoise
 %{_datadir}/aurora-camera-denoise/framing/
 
 %changelog
+* Wed Dec 30 2026 DjDeveloperr <hey@djdev.me> - 0.1.0-21
+- Update to 07fa4a6e for Center Stage scaling, camera startup and low-light fixes.
+- Drop the WirePlumber portal patch now included upstream (camera-denoise#52).
+
 * Tue Dec 29 2026 J715 integration <integration@j715.invalid> - 0.1.0-21.j715msr20.1
 - Update to 07fa4a6ec715. Use upstream MSR20, retry, low-light, variable rate and portal fixes.
 

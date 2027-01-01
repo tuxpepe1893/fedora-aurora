@@ -18,8 +18,15 @@ configure = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(configure)
 
 
-# Fedora Asahi's config.sh enables its first-boot units like this.
-UPSTREAM_UNITS = """
+# Fedora Asahi's config.sh enables initial-setup on Minimal and its first-boot units like this.
+UPSTREAM_INITIAL_SETUP = """if [[ "$kiwi_profiles" != *"GNOME"* ]] && [[ "$kiwi_profiles" != *"KDE"* ]]; then
+	## Enable initial-setup
+	systemctl enable initial-setup.service
+	## Enable reconfig mode
+	touch /etc/reconfigSys
+fi
+"""
+UPSTREAM_UNITS = UPSTREAM_INITIAL_SETUP + """
 ## Enable swap setup on firstboot
 systemctl enable asahi-setup-swap-firstboot.service
 
@@ -71,9 +78,15 @@ class ConfigureTests(unittest.TestCase):
             "gawk -i inplace '$2 == \"/boot/efi\" { $4 = $4\",umask=0077,shortname=winnt\" } "
             "{ print $0 }' /etc/fstab\n")
         for name, arguments in (("workstation", "rhgb quiet"), ("minimal", "")):
+            profiles = '<profiles><profile name="Minimal"/></profiles>' if name == "minimal" else ""
+            pkgs = (
+                '<packages type="image" patternType="plusRecommended" profiles="Minimal">'
+                '<package name="fedora-release"/><package name="initial-setup"/></packages>'
+                if name == "minimal" else ""
+            )
             (cls.source / f"platforms/{name}.xml").write_text(
-                f'<image><preferences><type image="oem" kernelcmdline="{arguments}" '
-                'rootfs_label="fedora"/></preferences></image>')
+                f'<image>{profiles}<preferences><type image="oem" kernelcmdline="{arguments}" '
+                f'rootfs_label="fedora"/></preferences>{pkgs}</image>')
         for name in ("config.sh", "post_bootstrap.sh", "pre_disk_sync.sh"):
             (cls.source / name).write_text("#!/bin/bash\nset -euo pipefail\n# kernel-16k-core\n" + UPSTREAM_UNITS + "exit 0\n")
         (cls.source / "COPYING").write_text("upstream license fixture\n")
@@ -713,6 +726,9 @@ class ConfigureTests(unittest.TestCase):
         kernel = image / "usr/lib/modules/fixture/config"
         kernel.parent.mkdir(parents=True)
         kernel.write_text("CONFIG_SECURITY_SELINUX=y\nCONFIG_SND_SOC_MAX98357A=m\n")
+        autovt = image / "etc/systemd/system/autovt@.service"
+        autovt.parent.mkdir(parents=True)
+        autovt.symlink_to("/usr/lib/systemd/system/getty@.service")
         commands = self.root / "presets-commands"
         self.mock_image_commands(commands, 'echo "$*" >> "$AURORA_TEST_LOG"; printf "enabled\\n"\n')
 
@@ -746,10 +762,105 @@ class ConfigureTests(unittest.TestCase):
         self.assertEqual(receipt["excluded_packages"]["components/desktop-environments.xml"],
                          configure.EXCLUDED["components/desktop-environments.xml"][1])
 
+    def test_minimal_images_use_getty_instead_of_kmscon(self):
+        preset_rel = Path("root/usr/lib/systemd/system-preset/80-aurora-minimal-getty.preset")
+        for profile in ("fedora-kde", "fedora-gnome"):
+            out = self.root / f"getty-skip-{profile}"
+            self.prepare(out, profile=profile)
+            self.assertFalse((out / preset_rel).exists())
+            self.assertNotIn("Minimal images must not ship kmscon", (out / "config.sh").read_text())
+
+        out = self.root / "minimal-getty"
+        receipt = self.prepare(out, profile="fedora-minimal",
+                               lock={**self.lock, "fedora_release": "45"})
+        tree = ET.parse(out / "platforms/minimal.xml").getroot()
+        requested = {node.get("name") for node in tree.iter("package")}
+        self.assertNotIn("initial-setup", requested)
+        ignored = {node.get("name") for group in tree.iter("packages")
+                   if group.get("profiles") == "Minimal" for node in group.iter("ignore")}
+        self.assertTrue({"initial-setup", "kmscon", "kmscon-freetype", "kmscon-pango", "kmscon-gl"} <= ignored)
+        self.assertEqual(receipt["excluded_packages"]["platforms/minimal.xml"],
+                         configure.EXCLUDED["platforms/minimal.xml"][1])
+        preset = (out / preset_rel).read_text()
+        self.assertIn("disable kmsconvt@.service\n", preset)
+        self.assertIn("enable getty@.service\n", preset)
+        script = (out / "config.sh").read_text()
+        self.assertNotIn("systemctl enable initial-setup.service", script)
+        self.assertNotIn("touch /etc/reconfigSys", script)
+        self.assertLess(script.index("\nsystemctl preset-all\n"),
+                        script.index("Minimal images must not ship kmscon"))
+
+        image = self.root / "minimal-getty-image"
+        config = self.image_config(out, image)
+        kernel = image / "usr/lib/modules/fixture/config"
+        kernel.parent.mkdir(parents=True)
+        kernel.write_text("CONFIG_SECURITY_SELINUX=y\nCONFIG_SND_SOC_MAX98357A=m\n")
+        commands = self.root / "minimal-getty-commands"
+        self.mock_image_commands(
+            commands,
+            'case "$*" in "is-enabled getty@tty1.service") echo "$FAKE_GETTY_STATE"; '
+            '[ "$FAKE_GETTY_STATE" = enabled ] ;; *) echo enabled ;; esac\n',
+        )
+
+        def run(getty_state="enabled"):
+            env = {**os.environ, "PATH": f"{commands}:{os.environ['PATH']}",
+                   "AURORA_TEST_DEFAULT_TARGET": "multi-user.target",
+                   "FAKE_GETTY_STATE": getty_state}
+            return subprocess.run(["bash", str(config)], env=env, capture_output=True, text=True)
+
+        # Missing autovt@.service symlink fails.
+        result = run()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("autovt@.service", result.stderr)
+
+        # autovt@.service pointing at kmsconvt@.service fails.
+        autovt = image / "etc/systemd/system/autovt@.service"
+        autovt.parent.mkdir(parents=True)
+        autovt.symlink_to("/usr/lib/systemd/system/kmsconvt@.service")
+        result = run()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("autovt@.service", result.stderr)
+
+        # Correct autovt@.service passes when getty@tty1 is enabled and kmscon is absent.
+        autovt.unlink()
+        autovt.symlink_to("/usr/lib/systemd/system/getty@.service")
+        result = run("enabled")
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+        # Disabled getty@tty1 fails.
+        result = run("disabled")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("getty@tty1.service", result.stderr)
+
+        # Shipped kmsconvt@.service fails even when first-boot ordering is present.
+        kmscon_unit = image / "usr/lib/systemd/system/kmsconvt@.service"
+        kmscon_unit.parent.mkdir(parents=True)
+        kmscon_unit.touch()
+        kmscon_dropin = image / "usr/lib/systemd/system/kmsconvt@.service.d/aurora-firstboot.conf"
+        kmscon_dropin.parent.mkdir(parents=True)
+        kmscon_dropin.touch()
+        result = run("enabled")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("must not ship kmscon", result.stderr)
+        kmscon_unit.unlink()
+
+        # Shipped initial-setup.service or /etc/reconfigSys fails.
+        reconfig = image / "etc/reconfigSys"
+        reconfig.parent.mkdir(parents=True, exist_ok=True)
+        reconfig.touch()
+        result = run("enabled")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("initial-setup", result.stderr)
+        reconfig.unlink()
+
     def test_rejects_changed_upstream_units_and_desktop_profiles(self):
         def drop_units(source):
             path = source / "config.sh"
             path.write_text(path.read_text().replace(UPSTREAM_UNITS, ""))
+
+        def drop_initial_setup(source):
+            path = source / "config.sh"
+            path.write_text(path.read_text().replace(UPSTREAM_INITIAL_SETUP, ""))
 
         def rename_profile(source):
             path = source / "components/desktop-environments.xml"

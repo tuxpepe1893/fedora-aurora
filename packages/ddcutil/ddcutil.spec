@@ -2,12 +2,13 @@
 
 Name:       ddcutil
 Version:    3.0.2
-Release:    1%{?dist}.aurora
+Release:    2%{?dist}.aurora
 Summary:    Query and update monitor settings
 License:    GPL-2.0-or-later
 URL:        http://www.ddcutil.com
 Source0:    https://github.com/rockowitz/ddcutil/archive/v%{version}/%{name}-%{version}.tar.gz
 Patch0:     0001-ignore-pasemi-smbus.patch
+Patch1:     0002-dp-ddc-symlink-busno.patch
 
 ExcludeArch:    s390 s390x
 
@@ -96,6 +97,11 @@ NOCONFIGURE=1 ./autogen.sh
 %endif
 
 %changelog
+* Wed Dec 30 2026 Dj <dj@aurorasilicon.org> - 3.0.2-2.aurora
+- Resolve Apple Silicon (appledrm) DisplayPort connector i2c_busno from the
+  ddc/ symlink in get_connector_bus_numbers() when no drm_dp_aux* directory
+  is present, allowing disconnected DP connectors to be matched and skipped.
+
 * Mon Dec 14 2026 Dj <dj@aurorasilicon.org> - 3.0.2-1.aurora
 - Ignore Apple Silicon internal PA Semi SMBus adapters (i2c-apple) in
   ignorable_i2c_device_sysfs_name() to prevent libddcutil / KDE PowerDevil

@@ -114,16 +114,39 @@ class SpecTests(unittest.TestCase):
         text = (d / 'aurora-logos.spec').read_text()
         files = text.split('%files', 1)[1].split('%changelog', 1)[0]
         self.assertIn('%{_datadir}/icons/hicolor/*/places/start-here.svg', files)
+        self.assertIn('%{_datadir}/icons/hicolor/*/places/start-here-kde-fedora.svg', files)
+        self.assertIn('%{_datadir}/icons/hicolor/scalable/apps/start-here.svg', files)
         self.assertNotIn('start-here.png', text)
         installed = re.findall(r'breeze-start-here-kde-\$size\.svg \\\n\s+(\S+)', text)
         self.assertEqual(installed, ['%{buildroot}%{_datadir}/icons/hicolor/${size}x${size}/places/start-here.svg',
                                      '%{buildroot}%{_datadir}/icons/hicolor/${size}x${size}@2/places/start-here.svg'])
+        for path in (
+            '%{buildroot}%{_datadir}/icons/hicolor/48x48/places/start-here.svg',
+            '%{buildroot}%{_datadir}/icons/hicolor/scalable/places/start-here.svg',
+            '%{buildroot}%{_datadir}/icons/hicolor/32x32@2/places/start-here.svg',
+            '%{buildroot}%{_datadir}/icons/hicolor/48x48@2/places/start-here.svg',
+        ):
+            self.assertIn(path, text)
         for size in (16, 22, 24, 32, 64, 96):
             self.assertIn('class="ColorScheme-Text"', (d / f'breeze-start-here-kde-{size}.svg').read_text())
         self.assertRegex(text, r'(?m)^License: MIT AND LGPL-3\.0-or-later$')
+        self.assertRegex(text, r'(?m)^Requires: hicolor-icon-theme$')
         self.assertIn('%license breeze-COPYING-ICONS', files)
         self.assertIn('version 3 of the License, or (at your option) any later version', (d / 'breeze-COPYING-ICONS').read_text())
         self.assertIn('AuroraLogo-256.png %{buildroot}%{_datadir}/pixmaps/system-logo-white.png', text)
+        for alias in ('fedora-logo-icon', 'distributor-logo', 'fedora-asahi-remix-logo', 'fedora-asahi-remix-logo-icon'):
+            self.assertIn(f'%{{_datadir}}/icons/hicolor/*/apps/{alias}.*', files)
+        for pixmap in (
+            'fedora_logo_med.png',
+            'fedora_whitelogo_med.png',
+            'fedora-logo.png',
+            'fedora-logo-small.png',
+            'fedora-gdm-logo.png',
+            'fedora_whitelogo.svg',
+            'fedora-logo-sprite.svg',
+        ):
+            self.assertIn(f'%{{_datadir}}/pixmaps/{pixmap}', files)
+        self.assertIn('gtk-update-icon-cache -f -q %{_datadir}/icons/hicolor', text)
     def test_release_replaces_fedora_asahi_remix_identity(self):
         # fedora-asahi-remix-release-identity-* own /usr/lib/os-release and
         # provide fedora-asahi-remix-release-identity, not Fedora's names, so
@@ -475,9 +498,10 @@ class SpecTests(unittest.TestCase):
 
     def test_mthp_2m_tmpfiles_dropin(self):
         # 16 KiB Apple Silicon kernels: keep both 32 MiB PMD THP and 2 MiB
-        # contpte mTHP in madvise mode with khugepaged/max_ptes_none=0 so
-        # small desktop heaps are not blindly inflated into 2 MiB folios,
-        # while explicit MADV_HUGEPAGE callers still receive hugepages.
+        # contpte mTHP in madvise mode to avoid inflating small desktop heaps.
+        # Linux 7.4 mTHP collapse only supports max_ptes_none of 0 or
+        # COLLAPSE_MAX_PTES_LIMIT. Require 0 without touching global THP
+        # or 64 KiB mTHP.
         d = ROOT / 'packages' / 'aurora-platform'
         lines = [
             line for line in (d / '99-aurora-mthp-2m.conf').read_text().splitlines()
@@ -874,8 +898,8 @@ class SpecTests(unittest.TestCase):
         self.assertEqual(sources['mesa-aurora']['commit'], host[0])
         self.assertIn('BuildArch: noarch', guest[3])
         self.assertIn('# aurora-builder: x86_64', guest[3].splitlines())
-        self.assertIn('Requires: mesa-dri-drivers = %{version}-%{release}', guest[3])
-        self.assertIn('Requires: mesa-vulkan-drivers = %{version}-%{release}', guest[3])
+        self.assertIn('Requires: mesa-dri-drivers = %{version}-%{host_release}', guest[3])
+        self.assertIn('Requires: mesa-vulkan-drivers = %{version}-%{host_release}', guest[3])
     def test_fex_guest_layer_ships_the_expat_its_drivers_link(self):
         # Fedora 45's x86 drivers need LIBEXPAT_2.9.0; the stock FEX image has 2.8.0.
         for spec in (ROOT / 'packages/mesa-aurora-fex-guest').glob('**/mesa-aurora-fex-guest.spec'):
@@ -961,8 +985,9 @@ class SpecTests(unittest.TestCase):
             self.assertIn('%global commit ' + pin['commit'], text)
             self.assertIn('%global host_release ' + release + '%{?dist}.aurora', text)
         guest = fedoralib.recipe_files(ROOT, 'mesa-aurora-fex-guest', 45)['mesa-aurora-fex-guest.spec'].read_text()
-        self.assertIn('Requires: mesa-dri-drivers = %{epoch}:%{version}-%{release}', guest)
-        self.assertIn('Requires: mesa-vulkan-drivers = %{epoch}:%{version}-%{release}', guest)
+        self.assertIn('Release: %{host_release}', guest.splitlines())
+        self.assertIn('Requires: mesa-dri-drivers = %{epoch}:%{version}-%{host_release}', guest)
+        self.assertIn('Requires: mesa-vulkan-drivers = %{epoch}:%{version}-%{host_release}', guest)
 
     def test_mesa_disables_amd_llvm_with_empty_option_list(self):
         # Mesa 27 forwards the old boolean to an array, where "false" is invalid.
@@ -1332,6 +1357,9 @@ class SpecTests(unittest.TestCase):
             self.assertNotIn(name, pins)
         audio = (ROOT / 'packages/aurora-audio/aurora-audio.spec').read_text()
         self.assertRegex(audio, r'(?m)^Requires: speakerguardd-v2 >= 1\.0\.0~alpha\.2-0\.63 aurora-speaker-upgrade$')
+        self.assertRegex(spec, r'(?m)^Conflicts: aurora-speaker-upgrade < 0\.1-0\.63$')
+        upgrade = (ROOT / 'packages/aurora-speaker-upgrade/aurora-speaker-upgrade.spec').read_text()
+        self.assertRegex(upgrade, r'(?m)^Requires: speakerguardd-v2 >= 1\.0\.0~alpha\.2-0\.97$')
         # Targeted: only the Aurora builds this repository shipped (never stock
         # Fedora 2.0.1-1.fc*), so a speakersafetyd a user installs and selects
         # later installs cleanly and is not removed by the next upgrade.
@@ -1377,7 +1405,7 @@ class SpecTests(unittest.TestCase):
         self.assertIn('%{_mandir}/man8/aurora-speaker-stack.8*', audio)
         self.assertIn('aurora-speaker-stack migrate --on-upgrade', audio)
         upgrade = (ROOT / 'packages/aurora-speaker-upgrade/aurora-speaker-upgrade.spec').read_text()
-        self.assertRegex(upgrade, r'(?m)^Requires: speakerguardd-v2 >= 1\.0\.0~alpha\.2-0\.96$')
+        self.assertRegex(upgrade, r'(?m)^Requires: speakerguardd-v2 >= 1\.0\.0~alpha\.2-0\.97$')
         self.assertIn('%{_presetdir}/50-aurora-speaker-upgrade.preset', upgrade)
         preset = (ROOT / 'packages/aurora-speaker-upgrade/50-aurora-speaker-upgrade.preset').read_text()
         self.assertRegex(preset, r'(?m)^enable aurora-speaker-upgrade\.service$')
@@ -2039,7 +2067,7 @@ class SpecTests(unittest.TestCase):
         self.assertRegex(main, r'(?m)^Recommends:\s+\(mesa-aurora-fex-guest if mesa-aurora-dri-drivers\)$')
         self.assertNotRegex(main, r'(?m)^Requires:.*mesa-aurora-fex-guest')
         guest = (ROOT / 'packages/mesa-aurora-fex-guest/mesa-aurora-fex-guest.spec').read_text()
-        self.assertRegex(guest, r'(?m)^Requires: mesa-dri-drivers = %\{version\}-%\{release\}$')
+        self.assertRegex(guest, r'(?m)^Requires: mesa-dri-drivers = %\{version\}-%\{host_release\}$')
         host = (ROOT / 'packages/mesa-aurora/mesa-aurora.spec').read_text()
         self.assertRegex(host, r'(?m)^%package -n mesa-aurora-dri-drivers$')
         self.assertRegex(main, r'(?m)^Requires:\s+util-linux-core$')
@@ -2160,6 +2188,12 @@ class SpecTests(unittest.TestCase):
         self.assertIn('make -C remote-play install DESTDIR=%{buildroot} libexecdir=%{lib}/libexec', spec)
         self.assertIn('make -C remote-play check', spec.split('%check\n', 1)[1])
 
+    def test_steam_requires_guest_on_aurora_mesa(self):
+        spec = (ROOT / 'packages/aurora-steam-native/aurora-steam-native.spec').read_text()
+        main = spec.split('%package', 1)[0]
+        self.assertRegex(main, r'(?m)^Requires:\s+\(mesa-aurora-fex-guest if mesa-aurora-dri-drivers\)$')
+        self.assertNotRegex(main, r'(?m)^(?:Requires|Recommends):\s+mesa-aurora-fex-guest\b')
+
     def test_steam_is_the_native_arm64_launcher(self):
         d = ROOT / 'packages' / 'aurora-steam-native'
         spec = (d / 'aurora-steam-native.spec').read_text()
@@ -2178,8 +2212,17 @@ class SpecTests(unittest.TestCase):
             self.assertIn(f'%{{_bindir}}/{tool}\n', main_files)
         self.assertIn('install -Dm755 libexec/aurora-core-pinner %{buildroot}%{lib}/libexec/aurora-core-pinner\n', spec)
         check_section = spec.split('%check\n', 1)[1].split('%files\n', 1)[0]
-        for test_script in ('tests/test-aurora-core-pinner.py', 'tests/test-aurora-fex-vk.py'):
+        for test_script in ('tests/test-aurora-core-pinner.py', 'tests/test-aurora-fex-vk.py', 'tests/test-cpu-topology.py'):
             self.assertIn(test_script, check_section)
+        # Until Fedora ships patched GameMode, keep Cyberpunk 2077 on the
+        # pre-#98 six-core cluster rule so stock GameMode does not squeeze
+        # ten workers onto six cores on M5 Pro/Max laptops.
+        self.assertRegex(spec, r'(?m)^Patch1: disable-ten-core-topology\.patch$')
+        self.assertIn('%autosetup -p1 -n aurora-steam-native-%{commit}', spec)
+        patch = (d / 'disable-ten-core-topology.patch').read_text()
+        self.assertIn('Signed-off-by: ', patch)
+        self.assertIn('-SHARED_CPUS = 10\n', patch)
+        self.assertIn('+        self.check("6:0,1,2,3,4,5", M5_MAX)\n', patch)
         wrapper = (d / 'steam').read_text()
         self.assertIn('userpages=${AURORA_USERPAGES_LAUNCHER:-@USERPAGES@}\nexport AURORA_USERPAGES_LAUNCHER=$userpages\n', wrapper)
         self.assertIn('"$userpages" 4k true', wrapper)

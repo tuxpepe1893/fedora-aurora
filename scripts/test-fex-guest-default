@@ -172,10 +172,18 @@ echo stock > %{buildroot}%{_datadir}/fex-emu/RootFS/default.erofs
 %files
 %{_datadir}/fex-emu/RootFS/default.erofs
 SPEC
-# Aurora's Steam recommends the guest without a condition.
+# The old launcher recommended the guest, which could be missing on upgrade.
 stub aurora-steam-native 0 3 base <<'SPEC'
 Requires: fex-emu
 Recommends: mesa-aurora-fex-guest
+%description
+stand-in
+%files
+SPEC
+# Take the new dependency from the actual launcher spec.
+stub aurora-steam-native 0 4 a-update <<SPEC
+Requires: fex-emu
+$(dep_lines "$packages/aurora-steam-native/aurora-steam-native.spec" 'mesa-aurora-fex-guest')
 %description
 stand-in
 %files
@@ -254,17 +262,21 @@ dnfr "${a_updates[@]}" "$fedora_only" install fex-emu
 installed fex-emu-2610-6.aurora mesa-dri-drivers-26.2.0-1.fc
 refute installed mesa-aurora-fex-guest
 
-# Recorded, not required: dnf5 (exclude_from_weak_autodetect) treats a plain
-# Recommends that an installed package already has, unmet, as unwanted.
-echo '== Note: aurora-steam-native installed without the guest'
+# DNF skips previously unmet weak dependencies. A Steam upgrade must still
+# supply the guest on Aurora Mesa, and leave stock Fedora Mesa alone.
+echo '== Steam installed without the guest on Aurora Mesa'
 case_root steam
 dnfr "${a_base[@]}" --setopt=install_weak_deps=False install "${aurora_mesa[@]}" fex-emu aurora-steam-native
+refute installed mesa-aurora-fex-guest
 dnfr "${a_updates[@]}" upgrade
-if installed mesa-aurora-fex-guest; then
-  echo 'NOTE: the fex-emu upgrade added the guest beside aurora-steam-native'
-else
-  echo 'NOTE: dnf5 kept the guest out: aurora-steam-native already recommended it, unmet'
-fi
+installed aurora-steam-native-0-4 mesa-aurora-fex-guest-26.3.0-30.aurora
+
+echo '== Steam installed without the guest on Fedora Mesa'
+case_root steam-fedora
+dnfr "${a_base[@]}" "$fedora_only" --setopt=install_weak_deps=False install mesa-dri-drivers fex-emu aurora-steam-native
+dnfr "${a_updates[@]}" "$fedora_only" upgrade
+installed aurora-steam-native-0-4 mesa-dri-drivers-26.2.0-1.fc
+refute installed mesa-aurora-fex-guest
 
 # ---- The provider and FEX's RootFS under systemd ----
 provider=/usr/share/guestos/aurora-fex-mesa

@@ -4,6 +4,7 @@ import os
 import subprocess
 import tempfile
 import textwrap
+import re
 import unittest
 from pathlib import Path
 
@@ -108,10 +109,21 @@ fi
         self.assertIn("[[ -n $BUILD_RUN && ( $FEDORA_RELEASE != 44 || -n $BASE_RELEASE ) ]]", PUBLISH)
         self.assertIn('elif [[ $FEDORA_RELEASE == 44 ]]; then', PUBLISH)
         # It keeps every other package of the base and never starts builds of them.
-        self.assertIn('[[ $FEDORA_RELEASE != 44 ]] || options+=(--keep-base)', PUBLISH)
-        self.assertIn("needs.plan.outputs.dry-run != 'true' && inputs.fedora-release != '44' &&", PUBLISH)
+        self.assertIn('[[ $FEDORA_RELEASE != 44 && $KEEP_BASE != true ]] || options+=(--keep-base)', PUBLISH)
+        self.assertIn("needs.plan.outputs.dry-run != 'true' && inputs.fedora-release != '44' && !inputs.keep-base &&", PUBLISH)
         # Nothing may still wait for a Fedora 44 run to start the Fedora 45 one.
         self.assertFalse((ROOT / '.github/workflows/publish-fedora45.yml').exists())
+
+    def test_one_ordered_fix_names_its_build_and_base(self):
+        # A fix goes out alone while main holds other packages back.
+        self.assertIn('      keep-base:\n', PUBLISH)
+        guard = re.search(r"if \[\[ \$KEEP_BASE == true && .*?\n          fi\n", PUBLISH, re.S).group(0)
+        for build, base, passes in (('1', 'testing-f45-20261224.12', True), ('', 'testing-f45-20261224.12', False),
+                                    ('1', '', False), ('', '', False)):
+            result = subprocess.run(['bash', '-c', guard], capture_output=True,
+                                    env={'KEEP_BASE': 'true', 'BUILD_RUN': build, 'BASE_RELEASE': base})
+            self.assertEqual(result.returncode == 0, passes, (build, base))
+        self.assertEqual(PUBLISH.count('KEEP_BASE: ${{ inputs.keep-base || false }}'), 2)
 
 
 if __name__ == '__main__':

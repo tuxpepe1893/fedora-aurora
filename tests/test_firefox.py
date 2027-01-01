@@ -63,13 +63,15 @@ class FirefoxRecipeTests(unittest.TestCase):
     def test_spec_edit_adds_the_patch_and_an_aurora_release(self):
         text = importer.edit_spec(FEDORA_SPEC, '0' * 40, 'Wed Nov 11 2026')
         self.assertTrue(text.startswith('# aurora-builder: heavy\n'))
-        self.assertIn('Release:        2%{?dist}.aurora6\n', text)
+        self.assertIn('Release:        2%{?dist}.aurora7\n', text)
         self.assertIn('Patch604:       last.patch\n\n# Aurora: V4L2 stateless decoders in RDD', text)
         self.assertIn('Patch900:       rdd-v4l2-request.patch\n', text)
         self.assertIn('Patch901:       wayland-shm-texture2d.patch\n', text)
         self.assertIn('Patch902:       wgpu-borealis-adapter.patch\n', text)
         self.assertIn('Patch903:       sanitize-agx-renderer.patch\n', text)
         self.assertIn('Patch904:       v4l2m2m-hw-encode.patch\n', text)
+        self.assertIn('Patch905:       wgpu-dmabuf-once.patch\n', text)
+        self.assertIn('%patch -P905 -p1 -b .wgpu-dmabuf-once\n', text)
         self.assertIn('%patch -P900 -p1 -b .rdd-v4l2-request\n'
                       '%patch -P901 -p1 -b .wayland-shm-texture2d\n'
                       '%patch -P902 -p1 -b .wgpu-borealis-adapter\n'
@@ -83,7 +85,7 @@ class FirefoxRecipeTests(unittest.TestCase):
                       '%else\n%global use_bundled_cbindgen  0\n%endif\n', text)
         self.assertIn('%else\n  %bcond wasi_sdk 0\n%endif\n%endif', text)
         self.assertIn('%ifarch %{ix86} s390x ppc64le aarch64\nexport RUSTFLAGS="-Cdebuginfo=0"\n', text)
-        self.assertIn('%changelog\n* Wed Nov 11 2026 Aurora Silicon <hey@djdev.me> - 161.0-2.aurora6\n'
+        self.assertIn('%changelog\n* Wed Nov 11 2026 Aurora Silicon <hey@djdev.me> - 161.0-2.aurora7\n'
                       "- Rebuild of Fedora's firefox-161.0-2.\n", text)
         self.assertIn('* Fri Nov 06 2026 Fedora Packager', text)
 
@@ -96,6 +98,8 @@ class FirefoxRecipeTests(unittest.TestCase):
         self.assertIn('Patch902:       wgpu-borealis-adapter.patch\n', text)
         self.assertIn('Patch903:       sanitize-agx-renderer.patch\n', text)
         self.assertIn('Patch904:       v4l2m2m-hw-encode.patch\n', text)
+        self.assertIn('Patch905:       wgpu-dmabuf-once.patch\n', text)
+        self.assertIn('%patch -P905 -p1 -b .wgpu-dmabuf-once\n', text)
         self.assertIn('%patch -P900 -p1 -b .rdd-v4l2-request\n'
                       '%patch -P902 -p1 -b .wgpu-borealis-adapter\n', text)
 
@@ -141,6 +145,9 @@ class FirefoxRecipeTests(unittest.TestCase):
         self.assertRegex(spec, r'(?m)^Patch904:\s+v4l2m2m-hw-encode\.patch$')
         self.assertRegex(spec, r'(?m)^%patch -P904 -p1 ')
         self.assertTrue((PACKAGE / 'v4l2m2m-hw-encode.patch').is_file())
+        self.assertRegex(spec, r'(?m)^Patch905:\s+wgpu-dmabuf-once\.patch$')
+        self.assertRegex(spec, r'(?m)^%patch -P905 -p1 ')
+        self.assertTrue((PACKAGE / 'wgpu-dmabuf-once.patch').is_file())
         self.assertIn('pref("dom.webgpu.enabled", true);', spec)
         self.assertIn('pref("media.use-remote-encoder.video.platform", true);', spec)
 

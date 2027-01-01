@@ -3,9 +3,9 @@
 # aurora-silicon/linux compiles the kernel once for every distribution
 # (.github/workflows/kernel-dist.yml there). This recipe packages that build:
 # uname -r, the modules and their signatures are the same on each of them.
-# The published build of this commit, dist-release-7.4.0-aurora27:
-%global commit ec75a78e48849ad98960676830301ac0a168686d
-%global krel 7.4.0-aurora27
+# The published build of this commit, dist-release-7.4.0-aurora29:
+%global commit 9a13b0f009c125d7077fddde33f5e1a4610bc32a
+%global krel 7.4.0-aurora29
 %global debug_package %{nil}
 # rpm's strip passes would rewrite each .ko and drop its signature, so they are
 # off; %%check verifies the signatures.
@@ -25,7 +25,7 @@
 Name: kernel-aurora
 Version: 7.4.0
 # aurora<build>.<packaging>: the second number is this recipe's own.
-Release: aurora27.1%{?dist}
+Release: aurora29.1%{?dist}
 Summary: Aurora kernel for Apple Silicon Macs
 License: GPL-2.0-only
 URL: https://github.com/aurora-silicon/linux
@@ -543,6 +543,17 @@ fi
 %endif
 
 %changelog
+* Thu Dec 31 2026 Aurora Silicon <hey@djdev.me> - 7.4.0-aurora29.1
+- Pin Fedora 45 kernel-aurora to dist-release-7.4.0-aurora29 (9a13b0f009c1).
+
+* Thu Dec 31 2026 Aurora Silicon <hey@djdev.me> - 7.4.0-aurora28.1
+- Linux 7.4, from aurora-silicon/linux at 79c84a7.
+- Macs with M1 and M2: corrected a graphics stall that could require a restart.
+- Macs with M5: corrected how the driver and graphics chip share work lists at sign-in.
+- Macs with M5: after a program stops the graphics chip, other programs no longer wait on it.
+- M4 Pro, M4 Max and M5 models: corrected two work-reuse issues in the graphics driver.
+- M4 Pro, M4 Max, M5 models, M6 and MacBook Neo: deep sleep works again after a graphics fault.
+
 * Tue Dec 29 2026 David Tal <95068538+tuxpepe1893@users.noreply.github.com> - 7.4.0-100.aurora.sprr
 - Update the J715 SPRR kernel pin to 68bbf2afc50d (includes upstream #9043
   fanless die-temperature limits and SMC thermal-pressure sleep power cut,

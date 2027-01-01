@@ -87,12 +87,14 @@ class FedoraSpecTests(unittest.TestCase):
                      'aurora-diag', 'aurora-firstboot', 'aurora-kbd-light',
                      'aurora-neo-platform-config', 'aurora-xart', 'upower-aurora'):
             with self.subTest(name=name):
-                before = module.tl.spec_field(self.spec(name), 'Release').split('%')[0]
+                before = module.tl.spec_field(self.spec(name), 'Release')
+                number, suffix = re.fullmatch(r'(\d+)(.*)', before).groups()
                 notes = module.update_recipe(self.root, self.item(name), TODAY)
                 text = self.spec(name)
                 self.assertEqual(tracking[name]['merge'], 'manual')
                 self.assertIn(f'%global commit {NEW}\n', text)
-                self.assertEqual(int(module.tl.spec_field(text, 'Release').split('%')[0]), int(before) + 1)
+                # Preserve the full dist macro and any downstream suffix, including .j715owner1.
+                self.assertEqual(module.tl.spec_field(text, 'Release'), f'{int(number) + 1}{suffix}')
                 self.assertEqual(notes, [])
                 self.assertTrue(any(re.fullmatch(pattern, f'packages/{name}/{name}.spec')
                                     for pattern in module.PATCH_PATHS))

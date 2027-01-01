@@ -4,7 +4,7 @@
 # fex-emu.spec (f44, FEX 2604); the sysroot, its macros and the toolchain files
 # are Fedora's. The fork's submodules are pinned as extra sources in
 # sources.json at the gitlinks of %%{commit}.
-%global commit aa9bc3c5009a4b69dda18cac7a321c9ff74aba97
+%global commit 5e6559c6aaba71e11df2e2c3761b1c4adea4eb09
 %global shortcommit %(c=%{commit}; echo ${c:0:7})
 %global fex_describe FEX-%{version}-aurora-g%{shortcommit}
 %global steamtool %{_datadir}/steam/compatibilitytools.d/fex-aurora
@@ -19,7 +19,7 @@
 
 Name:       fex-emu
 Version:    2610
-Release: 25%{?dist}.aurora
+Release: 32%{?dist}.aurora
 Summary:    Fast usermode x86 and x86-64 emulator for ARM64
 
 # FEX itself is MIT, see below for the bundled libraries
@@ -418,6 +418,37 @@ fi
 %endif
 
 %changelog
+* Tue Dec 29 2026 Ryan Murray <ryan@aurorasilicon.org> - 2610-32.aurora
+- Bump aurora-silicon/fex to 5e6559c6aaba (aligns Update 2 across all five distros; includes #564-#570).
+
+* Mon Dec 28 2026 DjDeveloperr <hey@djdev.me> - 2610-31
+- Bump aurora-silicon/fex to c6ff9e8937ea (#333 code-cache validation + R4/R5 JIT/WinRT/DiskCache/AFP fixes).
+
+* Sat Dec 26 2026 DjDeveloperr <hey@djdev.me> - 2610-30.aurora
+- Bump aurora-silicon/fex to c6ff9e8937ea (+138 commits incl. #347, #362,
+  #406, #409, #410, #411, #413, #417, #420, #422, #425, #467).
+
+* Fri Dec 25 2026 DjDeveloperr <hey@djdev.me> - 2610-29.aurora
+- Bump aurora-silicon/fex to 125e8f237115 (+80 commits incl. #366, #371, #372,
+  #374, #375, #376, #377, #379, #381, #383, #386, #390, #391, #392, #393, #394, #395, #396, #397, #398, #400, #401, #402, #403, #404, #405, #407).
+
+* Fri Dec 25 2026 DjDeveloperr <hey@djdev.me> - 2610-28.aurora
+- Bump aurora-silicon/fex to 490e05937947: incremental CodeBuffer turnover (#359),
+  inline ARM64 ClearICache (#380), rare x86 fixes (#361), ARM64EC fast exception
+  guard and direct dispatch (#382, #384), AVX high-loop promotion (#385), Windows
+  SMC host page size fix (#387), and inline SIMD leaf calls (#388).
+
+* Fri Dec 25 2026 DjDeveloperr <hey@djdev.me> - 2610-27.aurora
+- Bump aurora-silicon/fex to 22fc93e530a5: fast lock-free LookupCache invalidation
+  (#368), ARM64EC wait-free LSE WritePriorityMutex / DispatcherLoopTop L1 probe /
+  direct entry-thunk dispatch (#370), and fork/copy-block/native-exit/split-atomic
+  fixes (#350-#354, #358).
+
+* Thu Dec 24 2026 DjDeveloperr <hey@djdev.me> - 2610-26.aurora
+- Update to FEX 7f2380347e: isolate FEX WinAPI last-error state from guest
+  TEB->LastErrorValue (#365), plus unaligned atomic fault, DiskCache, L1 cache,
+  x87, FPCR and stale code address fixes.
+
 * Thu Dec 24 2026 Aurora Silicon <hey@djdev.me> - 2610-25.aurora
 - Update to FEX aa9bc3c500: x86 programs built on Chromium (Electron,
   Chrome) no longer crash when a page starts web workers.

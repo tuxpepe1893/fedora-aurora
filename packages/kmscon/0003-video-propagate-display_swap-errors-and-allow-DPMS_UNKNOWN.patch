@@ -1,0 +1,92 @@
+From d0fe0ef3493a92b58b37a721764bd8879833b6e6 Mon Sep 17 00:00:00 2001
+From: Ryan Murray <ryan@aurorasilicon.org>
+Date: Thu, 31 Dec 2026 12:23:59 +1100
+Subject: [PATCH] video: propagate display_swap errors and allow DPMS_UNKNOWN
+
+display_swap() discarded the return value of disp->ops->swap(disp) and always
+returned 0, hiding swap failures from terminal.c (which already checks the
+return code and logs non-EBUSY errors).
+
+In addition, drm_display_set_dpms() treats DPMS_UNKNOWN (connectors without a
+DPMS property) as unsupported/no-op, but drm_display_swap() and show_displays()
+rejected any state other than DPMS_ON with -EINVAL, leaving such connectors
+stuck on the initial blank modeset framebuffer with no log output.
+
+Propagate the backend swap return value in display_swap() and accept
+DPMS_UNKNOWN alongside DPMS_ON in drm_display_swap() and show_displays().
+
+Signed-off-by: Ryan Murray <ryan@aurorasilicon.org>
+---
+ src/video/drm2d_video.c | 2 +-
+ src/video/drm3d_video.c | 7 +++++--
+ src/video/drm_shared.c  | 2 +-
+ src/video/video.c       | 2 +-
+ 4 files changed, 8 insertions(+), 5 deletions(-)
+
+diff --git a/src/video/drm2d_video.c b/src/video/drm2d_video.c
+index c02a56b..045f22a 100644
+--- a/src/video/drm2d_video.c
++++ b/src/video/drm2d_video.c
+@@ -254,7 +254,7 @@ static void show_displays(struct video *video)
+ 	{
+ 		if (!display_is_online(disp))
+ 			continue;
+-		if (disp->dpms != DPMS_ON)
++		if (disp->dpms != DPMS_ON && disp->dpms != DPMS_UNKNOWN)
+ 			continue;
+ 
+ 		/* We use double-buffering so there might be no free back-buffer
+diff --git a/src/video/drm3d_video.c b/src/video/drm3d_video.c
+index 451d57f..8b8960c 100644
+--- a/src/video/drm3d_video.c
++++ b/src/video/drm3d_video.c
+@@ -452,7 +452,7 @@ static void show_displays(struct video *video)
+ 	{
+ 		if (!display_is_online(disp))
+ 			continue;
+-		if (disp->dpms != DPMS_ON)
++		if (disp->dpms != DPMS_ON && disp->dpms != DPMS_UNKNOWN)
+ 			continue;
+ 
+ 		ret = drm3d_display_use(disp);
+@@ -461,7 +461,10 @@ static void show_displays(struct video *video)
+ 
+ 		glClearColor(0, 0, 0, 1);
+ 		glClear(GL_COLOR_BUFFER_BIT);
+-		display_swap(disp);
++		ret = display_swap(disp);
++		if (ret && ret != -EBUSY)
++			log_warn("cannot swap display [%s] during wake-up: %d",
++				 display_name(disp), ret);
+ 	}
+ }
+ 
+diff --git a/src/video/drm_shared.c b/src/video/drm_shared.c
+index 15357f4..da2dfb7 100644
+--- a/src/video/drm_shared.c
++++ b/src/video/drm_shared.c
+@@ -1108,7 +1108,7 @@ int drm_display_swap(struct display *disp, uint32_t fb)
+ 	struct drm_video *vdrm = disp->video->data;
+ 	int ret;
+ 
+-	if (disp->dpms != DPMS_ON)
++	if (disp->dpms != DPMS_ON && disp->dpms != DPMS_UNKNOWN)
+ 		return -EINVAL;
+ 
+ 	if ((disp->flags & DISPLAY_VSYNC))
+diff --git a/src/video/video.c b/src/video/video.c
+index bceb660..774d814 100644
+--- a/src/video/video.c
++++ b/src/video/video.c
+@@ -298,7 +298,7 @@ int display_swap(struct display *disp)
+ 	if (!disp || !display_is_online(disp) || !video_is_awake(disp->video))
+ 		return -EINVAL;
+ 	if (disp->ops->swap)
+-		disp->ops->swap(disp);
++		return disp->ops->swap(disp);
+ 	return 0;
+ }
+ 
+-- 
+2.98.0
+
