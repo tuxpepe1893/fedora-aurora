@@ -31,12 +31,32 @@ class SprrBuild(unittest.TestCase):
         self.assertNotIn('sprr-eval.config', spec)
         self.assertNotIn('private-bindgen', spec)
 
+    def test_owner_release_guard_rejects_decorated_names(self):
+        spec = expanded('--with', 'sprr_eval')
+        command = next(line for line in spec.splitlines()
+                       if line.startswith("printf '%s\\n' ") and 'aurora' in line and 'grep -Eq ' in line)
+        pattern = re.search(r"grep -Eq '([^']+)'", command)[1]
+        good = '7.4.0-102.fc45.aurora.sprr.aarch64'
+        for text, expected in [(good, 0), (good.replace('-102.', '-103.'), 0),
+                               (good.replace('-102.', '-102.j715trial1.'), 1),
+                               (good + '.trial', 1), (good + '-dirty', 1),
+                               (good.replace('.sprr', ''), 1),
+                               (good.replace('aarch64', 'x86_64'), 1)]:
+            with self.subTest(release=text):
+                result = subprocess.run(['grep', '-Eq', pattern], input=text + '\n', text=True)
+                self.assertEqual(result.returncode, expected)
+
     def test_owner_source_pin_config_and_kernel_paths(self):
         spec = expanded('--with', 'sprr_eval')
         self.assertNotIn('kernel-dist-', spec)
         version = re.search(r'^Version: (\S+)$', spec, re.M)[1]
         release = re.search(r'^Release: (\S+)$', spec, re.M)[1]
-        self.assertTrue(release.endswith('.fc45.aurora.sprr'))
+        krel = f'{version}-{release}.aarch64'
+        self.assertRegex(krel, r'^[0-9]+\.[0-9]+\.[0-9]+-[1-9][0-9]*\.fc45\.aurora\.sprr\.aarch64$')
+        self.assertIn(f'Provides: kernel-uname-r = {krel}', spec)
+        self.assertIn(f'kernel-install remove {krel} ||', spec)
+        self.assertIn(f'kernel-install add {krel} /usr/lib/modules/{krel}/vmlinuz', spec)
+        self.assertEqual(set(re.findall(r'LOCALVERSION=-(\S+)', spec)), {release + '.aarch64'})
         commit = re.search(r'^Source0: kernel-aurora-([a-f0-9]{40})\.tar\.gz$', spec, re.M)[1]
         self.assertIn(f"cd 'linux-{commit}'", spec)
         apfs = re.search(r'^Source7: apfs-([a-f0-9]{40})\.tar\.gz$', spec, re.M)[1]

@@ -287,6 +287,9 @@ fi
 
 %else
 # The owner SPRR build needs a separately pinned kernel and APFS sources.
+# J715 owner rule, including private builds: keep the installed release in
+# the form 7.4.0-102.fc45.aurora.sprr.aarch64. Increment the numeric release
+# for new binaries of the same version. Test labels belong outside the name.
 %define commit e207b7eeb1e11b20f0f8ee72d241356ef9a14af7
 %define apfs_commit 6f2a09be0cebb7a5fb27dfd4408df38e7081fa1e
 %define krel %{version}-%{release}.aarch64
@@ -400,6 +403,11 @@ prctl interface it uses. The kernel offers 4K userspace pages by default;
 user4k=off on the kernel command line turns them off.
 
 %prep
+# Reject suffixes before compiling or creating any kernel installation paths.
+printf '%%s\n' '%{krel}' | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+-[1-9][0-9]*\.fc45\.aurora\.sprr\.aarch64$' || {
+  echo 'kernel-aurora.spec: invalid J715 SPRR release %{krel}' >&2
+  exit 1
+}
 %autosetup -p1 -n linux-%{commit}
 tar -xzf %{SOURCE7}
 cp %{SOURCE1} .config
